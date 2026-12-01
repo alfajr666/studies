@@ -1,0 +1,36 @@
+---
+title: "__TITLE__"
+subtitle: "ONE-SENTENCE QUESTION THIS STUDY ANSWERS"
+date: 2026-12-15
+categories: [__CATEGORY__]
+description: "≤160 characters for listings, SEO and social cards."
+image: figures/hero.png
+toc: false
+params:
+  cutoff: "YYYY-MM-DD"
+  window: "YYYY-MM-DD → YYYY-MM-DD"
+---
+
+<span class="cutoff-badge">Data as of {{< meta params.cutoff >}} · Window {{< meta params.window >}}</span>
+
+::: {.key-finding}
+**In one line:** THE MAIN FINDING, WITH A NUMBER.
+:::
+
+::: {.study-links}
+[**▶ Simulator**Try it yourself on the frozen data.](simulator.qmd)
+[**Story**What happened, told as a narrative.](story.qmd)
+[**Case study**Context, method, results and what to do about it.](case-study.qmd)
+[**Data & code**Frozen files, manifest and scripts.](https://github.com/alfajr666/studies/tree/main/studies/__SLUG__)
+:::
+
+## Reproduce
+
+```bash
+git clone https://github.com/alfajr666/studies && cd studies
+uv sync
+just check __SLUG__        # verify frozen data hashes
+just render                # rebuild every page from frozen data
+```
+
+{{< include /_partials/disclaimer.md >}}

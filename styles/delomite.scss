@@ -1,0 +1,93 @@
+/*-- scss:defaults --*/
+$body-bg: #0e0e10;
+$body-color: #e6e6e6;
+$primary: #d4a843;
+$secondary: #4fb3bf;
+$link-color: #d4a843;
+$font-family-monospace: "IBM Plex Mono", monospace;
+$headings-font-family: "IBM Plex Mono", monospace;
+$border-color: #2a2a2e;
+$navbar-bg: #0e0e10;
+$navbar-fg: #e6e6e6;
+$navbar-hl: #d4a843;
+
+/*-- scss:rules --*/
+.cutoff-badge {
+  display: inline-block;
+  font-family: "IBM Plex Mono", monospace;
+  font-size: 0.85rem;
+  padding: 0.2rem 0.6rem;
+  border: 1px solid $primary;
+  color: $primary;
+  border-radius: 3px;
+  margin-bottom: 1rem;
+}
+
+.piece-tag {
+  display: inline-block;
+  font-family: "IBM Plex Mono", monospace;
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  padding: 0.1rem 0.5rem;
+  background: #1c1c21;
+  color: $secondary;
+  border-radius: 3px;
+  margin-right: 0.4rem;
+}
+
+.key-finding {
+  border-left: 3px solid $primary;
+  padding: 0.6rem 1rem;
+  background: #16161a;
+  margin: 1.2rem 0;
+}
+
+.study-links {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 0.8rem;
+  margin: 1.5rem 0;
+
+  a {
+    display: block;
+    border: 1px solid $border-color;
+    padding: 1rem;
+    border-radius: 4px;
+    text-decoration: none;
+    color: $body-color;
+    background: #141418;
+
+    &:hover { border-color: $primary; }
+
+    strong {
+      display: block;
+      font-family: "IBM Plex Mono", monospace;
+      color: $primary;
+      margin-bottom: 0.3rem;
+    }
+  }
+}
+
+.sim-panel {
+  border: 1px solid $border-color;
+  background: #141418;
+  padding: 1rem 1.2rem;
+  border-radius: 4px;
+  margin: 1rem 0;
+}
+
+.sim-readout {
+  font-family: "IBM Plex Mono", monospace;
+  font-size: 1.05rem;
+  color: $primary;
+}
+
+.study-links p { display: contents; }
+
+p code, li code, .callout code {
+  background: #1c1c21 !important;
+  color: $primary !important;
+  padding: 0.05rem 0.3rem;
+  border-radius: 3px;
+}

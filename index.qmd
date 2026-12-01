@@ -1,0 +1,19 @@
+---
+title: "Studies"
+subtitle: "Snapshot research on crypto market structure, Indonesian bonds and IDX equities. Each study comes with an interactive simulator, a story and a case study."
+toc: false
+listing:
+  id: studies
+  contents: "studies/*/index.qmd"
+  sort: "date desc"
+  type: table
+  fields: [date, title, categories, description]
+  field-display-names:
+    date: "Published"
+  categories: true
+  sort-ui: false
+  filter-ui: true
+---
+
+::: {#studies}
+:::

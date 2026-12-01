@@ -1,0 +1,92 @@
+---
+title: "Case study · __TITLE__"
+subtitle: "ONE-SENTENCE QUESTION"
+date: 2026-12-15
+categories: [__CATEGORY__, case-study]
+description: "≤160 characters."
+image: figures/hero.png
+params:
+  cutoff: "YYYY-MM-DD"
+  window: "YYYY-MM-DD → YYYY-MM-DD"
+---
+
+<span class="piece-tag">Case study</span><span class="cutoff-badge">Data as of {{< meta params.cutoff >}} · Window {{< meta params.window >}}</span>
+
+```{python}
+#| include: false
+import polars as pl
+from qlib.charts import apply_theme
+from qlib import stats
+CUTOFF = "YYYY-MM-DD"
+SOURCE = "SOURCE NAME"
+# df = pl.read_parquet("data/frozen/main.parquet")
+```
+
+::: {.key-finding}
+**Summary**
+
+- Finding 1 with a number.
+- Finding 2 with a number.
+- Finding 3 with a number.
+:::
+
+<!--
+CASE STUDY STRUCTURE (1,500–3,000 words, practitioner / hiring-manager reader)
+Context → Problem → Data → Approach → Analysis → Results → Implications → Limitations → What would change my view → Appendix
+-->
+
+## Context
+
+Who is affected (exchange, listings team, treasury desk, investors) and the market background.
+
+## Problem
+
+The decision or risk this study informs.
+
+## Data
+
+| Source | Coverage | Notes |
+|---|---|---|
+|  |  |  |
+
+Universe, exclusions (with counts), cutoff. Frozen files: [`data/frozen/`](https://github.com/alfajr666/studies/tree/main/studies/__SLUG__/data/frozen).
+
+## Approach
+
+Plain language first.
+
+::: {.callout-note collapse="true"}
+## Method details
+Formulas, estimators, robustness checks.
+:::
+
+## Analysis
+
+```{python}
+#| label: fig-cs-1
+#| fig-cap: "TAKEAWAY SENTENCE."
+# fig = ...
+# apply_theme(fig, source=SOURCE, cutoff=CUTOFF).show()
+```
+
+## Results
+
+## Implications
+
+What an exchange, listings team or treasury desk would do with this. Concrete, not recommendations to trade.
+
+## Limitations
+
+1.
+2.
+3.
+
+## What would change my view
+
+## Appendix
+
+Robustness tables, full regression output.
+
+[▶ Simulator](simulator.qmd) · [Story](story.qmd) · [← Study home](index.qmd)
+
+{{< include /_partials/disclaimer.md >}}

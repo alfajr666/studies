@@ -1,0 +1,55 @@
+---
+title: "STORY HEADLINE — CONCRETE, NOT CLICKBAIT"
+subtitle: "One line that sets up the tension."
+date: 2026-12-15
+categories: [__CATEGORY__, story]
+description: "≤160 characters."
+image: figures/hero.png
+params:
+  cutoff: "YYYY-MM-DD"
+---
+
+<span class="piece-tag">Story</span><span class="cutoff-badge">Data as of {{< meta params.cutoff >}}</span>
+
+```{python}
+#| include: false
+import polars as pl
+from qlib.charts import apply_theme
+CUTOFF = "YYYY-MM-DD"
+SOURCE = "SOURCE NAME"
+# df = pl.read_parquet("data/frozen/main.parquet")
+```
+
+<!--
+STORY STRUCTURE (800–1,500 words, general reader, no jargon without a gloss)
+1. Opening scene — a specific moment, day or number that pulls the reader in.
+2. The tension — what people assumed vs what was actually going on.
+3. What the data shows — 2–3 charts max, each with a one-sentence takeaway.
+4. The turn — the finding that changes how you see it.
+5. Landing — why it matters for ordinary investors / the market.
+6. Invite — "Try it yourself" link to the simulator.
+-->
+
+## Opening
+
+## What everyone assumed
+
+## What the data shows
+
+```{python}
+#| label: fig-story-1
+#| fig-cap: "TAKEAWAY SENTENCE."
+# fig = ...
+# apply_theme(fig, source=SOURCE, cutoff=CUTOFF).show()
+```
+
+## The turn
+
+## Why it matters
+
+::: {.study-links}
+[**▶ Try the simulator**Change the inputs and see for yourself.](simulator.qmd)
+[**Read the case study**The method, numbers and limitations.](case-study.qmd)
+:::
+
+{{< include /_partials/disclaimer.md >}}

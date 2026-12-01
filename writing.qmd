@@ -1,0 +1,17 @@
+---
+title: "Writing"
+subtitle: "Stories and case studies that accompany each simulator."
+toc: false
+listing:
+  id: writing
+  contents:
+    - "studies/*/story.qmd"
+    - "studies/*/case-study.qmd"
+  sort: "date desc"
+  type: default
+  fields: [date, title, subtitle, categories]
+  categories: true
+---
+
+::: {#writing}
+:::

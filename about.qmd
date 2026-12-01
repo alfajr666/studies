@@ -1,0 +1,29 @@
+---
+title: "Method & About"
+toc: true
+---
+
+## Who
+
+Gilang Fajar Wijayanto (Fajar). I work in crypto and fintech operations in Indonesia, across treasury, OTC desk management, exchange operations, DeFi analytics and compliance. I hold CFA Level I and FRM Part I, plus OJK WMI and WPPE licences. More at [delomite.com](https://delomite.com).
+
+## What a study is
+
+Every study answers one question and ships as three pieces:
+
+| Piece | For whom | What it is |
+|---|---|---|
+| **Simulator** | Anyone who wants to try it | An interactive tool that runs in your browser on the study's frozen data. Change the inputs and see the outcome. |
+| **Story** | General readers | A narrative account of what happened and why it matters. |
+| **Case study** | Practitioners, hiring managers | The structured version: context, problem, approach, analysis, results and what a desk or exchange would do with it. |
+
+## Snapshot standard
+
+- **Every study states a data cutoff.** Nothing on this site refreshes automatically. If a study is revised, it gets a new version and the original stays up.
+- **Data is frozen in the repository** as Parquet and CSV, with a `manifest.json` listing every source URL, retrieval time and file hash.
+- **Reproducible.** Clone the repo and run the documented commands to rebuild any chart from the frozen data.
+- **Honest.** Every study lists its limitations and what would change the conclusion. Null results get published too.
+
+## Disclaimer
+
+{{< include _partials/disclaimer.md >}}

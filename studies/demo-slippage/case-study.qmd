@@ -1,0 +1,107 @@
+---
+title: "Case Study · Scoring Orderbook Depth for a Listing Decision"
+subtitle: "How would a listings desk turn depth and slippage into a ready / not-ready call? (Template demo, synthetic data.)"
+date: 2026-12-01
+categories: [crypto, case-study, demo]
+description: "Template demo case study: depth, spread and slippage metrics rolled into a listing-readiness tier."
+params:
+  cutoff: "2026-12-01"
+  window: "single synthetic snapshot"
+---
+
+<span class="piece-tag">Case study</span><span class="cutoff-badge">Synthetic data · {{< meta params.cutoff >}}</span>
+
+```{python}
+#| include: false
+import polars as pl
+import plotly.graph_objects as go
+from qlib.charts import apply_theme, GOLD
+from qlib.crypto import walk_book
+
+CUTOFF = "2026-12-01"
+SOURCE = "Synthetic orderbooks (demo)"
+book = pl.read_parquet("data/frozen/book.parquet")
+
+def metrics(token):
+    a = book.filter((pl.col("token") == token) & (pl.col("side") == "ask")).sort("level")
+    b = book.filter((pl.col("token") == token) & (pl.col("side") == "bid")).sort("level")
+    mid = a["mid"][0]
+    spread = (a["price"][0] - b["price"][0]) / mid * 1e4
+    within = lambda df, bps: float((df["price"] * df["qty"]).filter((df["price"] - mid).abs() / mid * 1e4 <= bps).sum())
+    s = lambda usd: walk_book(a["price"].to_list(), a["qty"].to_list(), usd, mid)["slippage_bps"]
+    return {"token": token, "spread_bps": spread, "depth_1pct_usd": within(a, 100) + within(b, 100),
+            "slip_10k": s(10_000), "slip_50k": s(50_000), "slip_250k": s(250_000)}
+
+tbl = pl.DataFrame([metrics(t) for t in ["Deep", "Medium", "Thin"]])
+tier = lambda r: "Ready" if r["slip_50k"] < 10 else ("Conditional" if r["slip_50k"] < 50 else "Not ready")
+tbl = tbl.with_columns(pl.Series("tier", [tier(r) for r in tbl.iter_rows(named=True)]))
+```
+
+::: {.key-finding}
+**Summary**
+
+- The "Deep" book absorbs a $50k buy at `{python} f"{tbl['slip_50k'][0]:.1f}"` bps of slippage. "Thin" needs `{python} f"{tbl['slip_50k'][2]:.0f}"` bps.
+- Depth within ±1% ranges from about $`{python} f"{tbl['depth_1pct_usd'][0]/1e6:.1f}"`M down to $`{python} f"{tbl['depth_1pct_usd'][2]/1e3:.0f}"`k.
+- Under the demo thresholds, the tiers come out as: `{python} ", ".join(f"{t} = {r}" for t, r in zip(tbl['token'], tbl['tier']))`.
+:::
+
+## Context
+
+A listings team has to judge whether a token can be traded in realistic sizes without hurting users.
+
+## Problem
+
+Reported volume can be inflated. Depth and slippage are harder to fake.
+
+## Data
+
+Three synthetic books, 200 levels per side (seed 42). See `data/frozen/manifest.json`.
+
+## Approach
+
+Measure spread, depth within ±1%, and slippage for $10k, $50k and $250k market buys. Then apply tier thresholds on $50k slippage.
+
+::: {.callout-note collapse="true"}
+## Method details
+Slippage = |VWAP − mid| / mid × 10⁴. Demo tier thresholds: Ready < 10 bps, Conditional < 50 bps, otherwise Not ready. A real study publishes its weights and runs a sensitivity analysis.
+:::
+
+## Analysis
+
+```{python}
+#| label: tbl-cs-1
+#| tbl-cap: "Liquidity metrics by book."
+from IPython.display import Markdown
+show = tbl.with_columns(
+    pl.col("spread_bps").round(1), (pl.col("depth_1pct_usd") / 1e3).round(0).alias("depth_1pct_usd_k"),
+    pl.col("slip_10k").round(1), pl.col("slip_50k").round(1), pl.col("slip_250k").round(1),
+).select(["token", "spread_bps", "depth_1pct_usd_k", "slip_10k", "slip_50k", "slip_250k", "tier"])
+hdr = "| " + " | ".join(show.columns) + " |\n|" + "---|" * len(show.columns) + "\n"
+Markdown(hdr + "\n".join("| " + " | ".join(str(v) for v in r) + " |" for r in show.iter_rows()))
+```
+
+```{python}
+#| label: fig-cs-1
+#| fig-cap: "Slippage on a $50k order compared with the demo tier thresholds."
+fig = go.Figure(go.Bar(x=tbl["token"].to_list(), y=tbl["slip_50k"].to_list(), marker_color=GOLD))
+fig.add_hline(y=10, line=dict(dash="dot", color="#8a8a93"), annotation_text="Ready < 10 bps")
+fig.add_hline(y=50, line=dict(dash="dot", color="#8a8a93"), annotation_text="Conditional < 50 bps")
+fig.update_layout(yaxis_title="Slippage (bps)")
+apply_theme(fig, title="$50k market buy slippage", source=SOURCE, cutoff=CUTOFF).show()
+```
+
+## Results
+
+## Implications
+
+## Limitations
+
+1. Synthetic data.
+2. Single snapshot; real studies use 14+ days of collected snapshots.
+3. The thresholds are illustrative.
+
+## What would change my view
+
+[▶ Simulator](simulator.qmd) · [Story](story.qmd) · [← Study home](index.qmd)
+
+{{< include /_partials/disclaimer.md >}}

@@ -1,0 +1,87 @@
+---
+title: "Simulator · Walk the Book"
+subtitle: "Pick a liquidity profile and an order size, and see what a market order actually pays."
+date: 2026-12-01
+categories: [crypto, simulator, demo]
+toc: false
+params:
+  cutoff: "2026-12-01"
+---
+
+<span class="piece-tag">Simulator</span><span class="cutoff-badge">Synthetic data · {{< meta params.cutoff >}}</span>
+
+Choose a book and an order size. The simulator fills your market order level by level, the way a matching engine does, and reports the average price you'd pay against the mid price. It runs in your browser on the study's frozen data.
+
+```{ojs}
+//| echo: false
+book = FileAttachment("data/frozen/book.csv").csv({typed: true})
+gold = "#d4a843"; teal = "#4fb3bf"; grey = "#8a8a93"
+```
+
+::: {.sim-panel}
+```{ojs}
+//| echo: false
+viewof token = Inputs.radio(["Deep", "Medium", "Thin"], {value: "Medium", label: "Liquidity profile"})
+viewof side = Inputs.radio(["buy", "sell"], {value: "buy", label: "Side"})
+viewof sizeK = Inputs.range([1, 500], {value: 50, step: 1, label: "Order size ($k)"})
+```
+:::
+
+```{ojs}
+//| echo: false
+function levels(tok, sd) {
+  const s = sd === "buy" ? "ask" : "bid";
+  return book.filter(d => d.token === tok && d.side === s).sort((a, b) => a.level - b.level);
+}
+function walk(lv, usd) {
+  let rem = usd, cost = 0, qty = 0, used = 0;
+  for (const l of lv) {
+    if (rem <= 0) break;
+    const take = Math.min(rem, l.price * l.qty);
+    qty += take / l.price; cost += take; rem -= take; used += 1;
+  }
+  const mid = lv[0].mid, vwap = cost / qty;
+  return {vwap, bps: Math.abs(vwap - mid) / mid * 1e4, used, filled: cost, short: rem > 0};
+}
+res = walk(levels(token, side), sizeK * 1000)
+curve = ["Deep", "Medium", "Thin"].flatMap(t => {
+  const lv = levels(t, side);
+  return d3.range(1, 501, 5).map(k => ({token: t, sizeK: k, bps: walk(lv, k * 1000).bps}));
+})
+```
+
+::: {.sim-readout}
+```{ojs}
+//| echo: false
+md`Average fill **${res.vwap.toFixed(4)}** vs mid 100.0000 → slippage **${res.bps.toFixed(1)} bps** (≈ $${(res.bps / 1e4 * res.filled).toFixed(0)} on $${(res.filled/1000).toFixed(0)}k) · ${res.used} price levels consumed${res.short ? " · **book exhausted before fill**" : ""}`
+```
+:::
+
+```{ojs}
+//| echo: false
+Plot.plot({
+  title: "Slippage vs order size, all three books",
+  style: {background: "transparent", color: "#e6e6e6", fontFamily: "IBM Plex Mono"},
+  width: 760, height: 360, grid: true,
+  x: {label: "Order size ($k) →"},
+  y: {label: "↑ Slippage (bps)", type: "log"},
+  color: {domain: ["Deep", "Medium", "Thin"], range: [teal, gold, grey], legend: true},
+  marks: [
+    Plot.line(curve, {x: "sizeK", y: "bps", stroke: "token", strokeWidth: 2}),
+    Plot.ruleX([sizeK], {stroke: "#e6e6e6", strokeDasharray: "3,3"}),
+    Plot.dot([{sizeK, bps: res.bps}], {x: "sizeK", y: "bps", r: 5, fill: "#e6e6e6"})
+  ]
+})
+```
+
+## How the model works
+
+A market order takes liquidity from the best price level first, then the next, until the order is filled. Average fill price = total dollars spent ÷ total quantity received. Slippage = |average fill − mid| ÷ mid, in basis points (1 bp = 0.01%).
+
+## Limits of this simulator
+
+- One static snapshot. Real books refill, and other traders react to your order.
+- No fees and no latency.
+- Synthetic data. A real study uses collected orderbook snapshots.
+
+[← Back to the study](index.qmd) · [Story](story.qmd) · [Case study](case-study.qmd)

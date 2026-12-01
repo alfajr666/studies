@@ -1,0 +1,55 @@
+project:
+  type: website
+  output-dir: _site
+  resources:
+    - CNAME
+  render:
+    - "*.qmd"
+    - "studies/**/*.qmd"
+    - "!_templates/"
+
+website:
+  title: "Delomite Research"
+  site-url: "https://research.delomite.com"
+  repo-url: "https://github.com/alfajr666/studies"
+  description: "Snapshot quant studies on crypto market structure, Indonesian bonds and IDX equities — each with a simulator, a story and a case study."
+  navbar:
+    left:
+      - href: index.qmd
+        text: Studies
+      - href: writing.qmd
+        text: Writing
+      - href: about.qmd
+        text: Method & About
+    right:
+      - icon: github
+        href: https://github.com/alfajr666/studies
+      - text: "delomite.com"
+        href: https://delomite.com
+  page-footer:
+    center: "Research and education only — not investment advice. Data frozen at each study's stated cutoff."
+  open-graph: true
+  twitter-card: true
+
+format:
+  html:
+    theme:
+      - darkly
+      - styles/delomite.scss
+    mainfont: "IBM Plex Sans"
+    monofont: "IBM Plex Mono"
+    toc: true
+    toc-depth: 2
+    code-fold: true
+    code-summary: "Show code"
+    smooth-scroll: true
+    link-external-newwindow: true
+    include-in-header:
+      text: |
+        <link rel="preconnect" href="https://fonts.googleapis.com">
+        <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600&family=IBM+Plex+Sans:wght@400;600&display=swap" rel="stylesheet">
+
+execute:
+  freeze: auto
+  echo: false
+  warning: false

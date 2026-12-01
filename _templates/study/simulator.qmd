@@ -1,0 +1,66 @@
+---
+title: "Simulator · __TITLE__"
+subtitle: "WHAT THE READER CAN EXPLORE, IN ONE LINE"
+date: 2026-12-15
+categories: [__CATEGORY__, simulator]
+toc: false
+params:
+  cutoff: "YYYY-MM-DD"
+---
+
+<span class="piece-tag">Simulator</span><span class="cutoff-badge">Data as of {{< meta params.cutoff >}}</span>
+
+How to use it: 1–2 sentences. Everything runs in your browser on the study's frozen data. Nothing is sent anywhere.
+
+```{ojs}
+//| echo: false
+// Load frozen data written by build.py (CSV, typed).
+data = FileAttachment("data/frozen/main.csv").csv({typed: true})
+```
+
+::: {.sim-panel}
+```{ojs}
+//| echo: false
+viewof param1 = Inputs.range([0, 100], {value: 50, step: 1, label: "Parameter 1"})
+viewof choice = Inputs.select(["Option A", "Option B"], {label: "Scenario"})
+```
+:::
+
+```{ojs}
+//| echo: false
+// Pure function: inputs -> result. Keep the model here so readers can audit it.
+function model(rows, p1, scenario) {
+  return {headline: p1, rows};
+}
+result = model(data, param1, choice)
+```
+
+::: {.sim-readout}
+```{ojs}
+//| echo: false
+md`**Result:** ${result.headline.toFixed(1)}`
+```
+:::
+
+```{ojs}
+//| echo: false
+gold = "#d4a843"; teal = "#4fb3bf"; grid = "#24242a"
+Plot.plot({
+  style: {background: "transparent", color: "#e6e6e6", fontFamily: "IBM Plex Mono"},
+  grid: true,
+  marks: [
+    Plot.ruleY([0], {stroke: grid}),
+    // Plot.lineY(result.rows, {x: "x", y: "y", stroke: gold})
+  ]
+})
+```
+
+## How the model works
+
+Plain-language explanation, then the formula. State every assumption a reader can't change.
+
+## Limits of this simulator
+
+- What it does not model.
+
+[← Back to the study](index.qmd) · [Story](story.qmd) · [Case study](case-study.qmd)

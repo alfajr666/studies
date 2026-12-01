@@ -1,0 +1,39 @@
+---
+title: "Demo · How Deep Is the Book?"
+subtitle: "How much does a market order really cost when liquidity is thin? (Template demo on synthetic data.)"
+date: 2026-12-01
+categories: [crypto, demo]
+description: "Template demo: simulator, story and case study on synthetic orderbooks. Delete before launch."
+toc: false
+params:
+  cutoff: "2026-12-01"
+  window: "single synthetic snapshot"
+---
+
+<span class="cutoff-badge">Synthetic data · generated {{< meta params.cutoff >}}</span>
+
+::: {.callout-warning}
+**Template demo.** This study uses synthetic orderbooks to show how a study fits together. It is not market data. Delete `studies/demo-slippage/` before publishing the first real study.
+:::
+
+::: {.key-finding}
+**In one line:** in the synthetic "Thin" book, a $50k market buy costs about 100 times more in slippage than in the "Deep" book, even though both show a price of 100.
+:::
+
+::: {.study-links}
+[**▶ Simulator**Walk an order through the book yourself.](simulator.qmd)
+[**Story**Why the screen price lies.](story.qmd)
+[**Case study**Turning depth into a listing decision.](case-study.qmd)
+[**Data & code**Frozen files, manifest and scripts.](https://github.com/alfajr666/studies/tree/main/studies/demo-slippage)
+:::
+
+## Reproduce
+
+```bash
+git clone https://github.com/alfajr666/studies && cd studies
+uv sync
+just build demo-slippage && just check demo-slippage
+just render
+```
+
+{{< include /_partials/disclaimer.md >}}
