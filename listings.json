@@ -1,0 +1,15 @@
+[
+  {
+    "listing": "/writing.html",
+    "items": [
+      "/studies/demo-slippage/story.html",
+      "/studies/demo-slippage/case-study.html"
+    ]
+  },
+  {
+    "listing": "/index.html",
+    "items": [
+      "/studies/demo-slippage/index.html"
+    ]
+  }
+]
