@@ -1,0 +1,508 @@
+---
+title: "Case Study · Holder Concentration as a Market-Depth Risk for SBN"
+subtitle: "How has Indonesia's tradable SBN ownership shifted across foreign, central bank, and domestic institutional balance sheets — and what does that mean for market depth, FX sensitivity, and funding resilience?"
+date: 2027-01-02
+categories: [bonds, case-study]
+description: "Practitioner analysis of Indonesia's Rp 7,119 T tradable SBN market (2019–Nov 2026): holder concentration, foreign maturity shortening, FX beta decay, and SRBI crowding-out."
+image: figures/hero.png
+params:
+  cutoff: "2026-11-30"
+  window: "2019-01-02 → 2026-11-30"
+---
+
+<span class="piece-tag">Case study</span><span class="cutoff-badge">Data as of {{< meta params.cutoff >}} · Window {{< meta params.window >}}</span>
+
+```{python}
+#| include: false
+import numpy as np
+import polars as pl
+import plotly.graph_objects as go
+from plotly.subplots import make_subplots
+from scipy import stats as sp_stats
+import statsmodels.api as sm
+from IPython.display import Markdown
+from qlib.charts import apply_theme, annotate_event, GOLD, TEAL, GREY, GREY_DARK, RED
+
+CUTOFF = "2026-11-30"
+SRC_DJPPR = "DJPPR Ministry of Finance (daily SBN ownership, nominal par value)"
+SRC_MAT = "DJPPR Investor Updates / BI-SSSS (foreign SBN maturity shares)"
+SRC_FX = "DJPPR SBN ownership & ECB USD/IDR via Frankfurter API"
+SRC_BI = "DJPPR SBN ownership & Bank Indonesia Monetary Operations Position"
+
+daily = pl.read_parquet("data/frozen/ownership_daily.parquet")
+monthly = pl.read_parquet("data/frozen/ownership_monthly.parquet")
+weekly = pl.read_parquet("data/frozen/ownership_weekly.parquet")
+annual = pl.read_parquet("data/frozen/annual_flows.parquet")
+mat = pl.read_parquet("data/frozen/foreign_maturity_monthly.parquet")
+latest = pl.read_parquet("data/frozen/ownership_latest.parquet")
+
+first = daily.head(1).row(0, named=True)
+last = daily.tail(1).row(0, named=True)
+peak_for_pct = daily.sort("foreign_pct", descending=True).head(1).row(0, named=True)
+low_for_pct = daily.sort("foreign_pct", descending=False).head(1).row(0, named=True)
+peak_bi_pct = daily.sort("bi_net_pct", descending=True).head(1).row(0, named=True)
+peak_banks_pct = daily.sort("banks_pct", descending=True).head(1).row(0, named=True)
+peak_srbi = daily.filter(pl.col("srbi_idr_t").is_not_null()).sort("srbi_idr_t", descending=True).head(1).row(0, named=True)
+
+# Maturity regression
+t_mat = np.arange(mat.height)
+sl_short, _, r_short, p_short, _ = sp_stats.linregress(t_mat, mat["short_le5y_pct"].to_numpy())
+sl_long, _, r_long, p_long, _ = sp_stats.linregress(t_mat, mat["tenor_gt10y_pct"].to_numpy())
+
+# FX regressions
+def fx_ols(df_in):
+    d = df_in.drop_nulls(subset=["d_foreign_idr_t", "usdidr_pct_chg"])
+    x = d["d_foreign_idr_t"].to_numpy()
+    y = d["usdidr_pct_chg"].to_numpy()
+    r, p = sp_stats.pearsonr(x, y)
+    rho, _ = sp_stats.spearmanr(x, y)
+    fit = sm.OLS(y, sm.add_constant(x)).fit(cov_type="HC3")
+    return dict(n=len(x), r=r, p=p, rho=rho, beta=fit.params[1], se=fit.bse[1], t=fit.tvalues[1], r2=fit.rsquared)
+
+fx_w_all = fx_ols(weekly)
+fx_w_hi = fx_ols(weekly.filter(pl.col("year") <= 2021))
+fx_w_lo = fx_ols(weekly.filter(pl.col("year") >= 2022))
+fx_m_all = fx_ols(monthly)
+fx_m_hi = fx_ols(monthly.filter(pl.col("year") <= 2021))
+fx_m_lo = fx_ols(monthly.filter(pl.col("year") >= 2022))
+
+# SRBI crowding-out stats (Sep 2023 -> Nov 2026)
+srbi_m = monthly.filter((pl.col("date") >= pl.date(2023, 9, 1)) & pl.col("srbi_idr_t").is_not_null())
+srbi_w = weekly.filter((pl.col("date") >= pl.date(2023, 9, 1)) & pl.col("srbi_idr_t").is_not_null())
+r_srbi_bank_pct, p_srbi_bank_pct = sp_stats.pearsonr(srbi_m["srbi_idr_t"].to_numpy(), srbi_m["banks_pct"].to_numpy())
+r_srbi_rr, p_srbi_rr = sp_stats.pearsonr(srbi_m["srbi_idr_t"].to_numpy(), srbi_m["reverse_repo_sbn_idr_t"].to_numpy())
+dm = srbi_m.drop_nulls(subset=["d_srbi_idr_t", "d_banks_idr_t"])
+r_dsrbi_m, p_dsrbi_m = sp_stats.pearsonr(dm["d_srbi_idr_t"].to_numpy(), dm["d_banks_idr_t"].to_numpy())
+dw = srbi_w.drop_nulls(subset=["d_srbi_idr_t", "d_banks_idr_t"])
+r_dsrbi_w, p_dsrbi_w = sp_stats.pearsonr(dw["d_srbi_idr_t"].to_numpy(), dw["d_banks_idr_t"].to_numpy())
+```
+
+::: {.key-finding}
+**Summary**
+
+- **H1 confirmed (with a dilution twist):** Tradable domestic SBN tripled from **Rp `{python} f"{first['total']:,.1f}"` T** (`2019-01-02`) to **Rp `{python} f"{last['total']:,.1f}"` T** (`2026-11-30`). Foreign share fell from a **`{python} f"{peak_for_pct['foreign_pct']:.1f}%"`** peak (`2019-07-17`) to **`{python} f"{last['foreign_pct']:.1f}%"`** (trough **`{python} f"{low_for_pct['foreign_pct']:.1f}%"`** on `2026-06-11`), even though nominal foreign holdings rose **+Rp `{python} f"{last['foreign'] - first['foreign']:.1f}"` T** to **Rp `{python} f"{last['foreign']:.1f}"` T**. Bank Indonesia (net) climbed from **`{python} f"{first['bi_net_pct']:.1f}%"`** to **`{python} f"{last['bi_net_pct']:.1f}%"`** (peaking at **`{python} f"{peak_bi_pct['bi_net_pct']:.1f}%"`** on `2026-06-18`), leaving **BI + Commercial Banks** at **`{python} f"{last['bi_plus_banks_pct']:.1f}%"`** and **BI + Banks + Insurance/Pension** at **`{python} f"{last['bi_net_pct'] + last['banks_pct'] + last['insurance_pension_pct']:.1f}%"`**.
+- **H2 confirmed:** Across 59 months of BI-SSSS maturity data (`2022-01` → `2026-11`), foreign holdings in `<=5Y` tenors rose from **32.1%** to **43.5%** (**`{python} f"{sl_short * 12:+.2f}"` pp/yr**, $p < 10^{-7}$) while long-end `>10Y` exposure nearly halved from **29.5%** to **15.1%** (**`{python} f"{sl_long * 12:+.2f}"` pp/yr**, $p < 10^{-17}$). Meanwhile, foreign sovereigns and central banks grew from **18.3%** to **32.5%** of the foreign book.
+- **H3 confirmed:** Since SRBI launched in September 2023 (peaking at **Rp `{python} f"{peak_srbi['srbi_idr_t']:,.1f}"` T** in July 2026, **Rp `{python} f"{last['srbi_idr_t']:.1f}"` T** at cutoff), SRBI outstanding correlated at **$r = `{python} f"{r_srbi_bank_pct:.3f}"`$** with commercial bank SBN share and **$r = `{python} f"{r_srbi_rr:.3f}"`$** with BI Reverse Repo SBN. Even in first differences, monthly $\Delta\text{SRBI}$ and $\Delta\text{Banks SBN}$ moved inversely at **$r = `{python} f"{r_dsrbi_m:.3f}"`$** ($p = 3.8 \times 10^{-5}$).
+:::
+
+## Context
+
+In any sovereign bond market, secondary-market liquidity and crisis resilience are functions of *who* holds the stock, not merely its headline size. Foreign real-money funds, domestic commercial banks, insurers and pension funds, retail households, and the central bank operate under fundamentally different funding constraints, accounting regimes, and mark-to-market tolerances.
+
+Indonesia's tradable rupiah government bond (SBN — conventional SUN plus sharia SBSN) market underwent one of the fastest structural ownership handovers in emerging markets between 2019 and 2026. Entering 2019, Indonesia carried the classic EM external-vulnerability signature: nearly 38–39% foreign ownership, making domestic yields and the rupiah acutely sensitive to global dollar funding shocks. By late 2026, following pandemic deficit financing, BI burden-sharing programs, the launch of Bank Indonesia Rupiah Securities (SRBI), and rapid domestic retail and pension-fund accumulation, the investor map looks unrecognizable.
+
+For bank ALM/treasury desks, fixed-income risk teams, and sovereign debt managers, the practical question is no longer whether domestic institutions can replace foreign demand — they already have — but what **new structural vulnerabilities** arise when nearly two-thirds of the market sits on policy, bank-LCR, and long-term hold-to-maturity balance sheets.
+
+## Problem
+
+Headline commentary frequently treats declining foreign ownership (`39.4% → 13.2%`) as an unambiguous reduction in sovereign market risk. That view conflates **external sudden-stop risk** with **overall market depth and absorption risk**.
+
+Specifically, treasury and risk desks face three concrete questions:
+
+1. **Marginal-buyer concentration (H1):** How much of the Rp 4,750 T post-2019 SBN expansion was absorbed by Bank Indonesia and commercial banks versus diversified private long-term savings, and how does BI's gross vs net monetary-operations accounting affect reported shares?
+2. **Foreign duration retreat (H2):** Has the smaller foreign investor base stayed committed to Indonesia's long end, or has it shortened down the curve — increasing roll-off concentration even as headline foreign share fell?
+3. **Instrument crowding-out & FX transmission (H3):** Did BI's SRBI expansion crowd commercial banks out of SBN (and out of Reverse Repo SBN), and how much did weekly/monthly rupiah sensitivity to foreign SBN flows attenuate in the low-foreign-share regime?
+
+## Data
+
+| Source | Coverage | Frequency & Format | Notes |
+|---|---|---|---|
+| DJPPR Tradable Domestic SBN Ownership (`S6`) | `2019-01-02` → `2026-11-30` (1,915 trading days) | Daily; 6 annual XLSX (2019–2024) + 23 monthly PDF (Jan 2025–Nov 2026) | Nominal par value (`Rp T`) across 7 mutually exclusive holder buckets + BI gross/monops & foreign sovereign sub-rows |
+| DJPPR Investor Updates (`S6`, BI-SSSS) | `2022-01` → `2026-11` (59 months) | Monthly; extracted from 3 bi-weekly PDFs (`Dec 2023`, `Dec 2024`, `Nov 2026`) | 5 tenor buckets (`0-1Y`, `>1-2Y`, `>2-5Y`, `>5-10Y`, `>10Y`); overlaps cross-verified within `0.15` pp L1 |
+| USD/IDR Reference Rate (`S13`, open fallback) | `2019-01-01` → `2026-11-30` (2,028 days) | Daily JSON via `api.frankfurter.app` (ECB reference rates) | Sanctioned open fallback for BI JISDOR multi-year daily history; aligned via backward `asof` join (≤5d) |
+| Bank Indonesia Monetary Operations (`S8` supplement) | `2021-01-04` → `2026-11-30` (1,427 trading days) | Daily XLSX inside `Posisi-Operasi-Moneter - 01122026.zip` | Total SRBI outstanding (by tenor), Reverse Repo SBN, Repo, and total OPT (`Rp B` converted to `Rp T`) |
+
+**Universe, data hygiene & transparency notes:**
+
+- **Accounting verification:** Every one of the 1,915 daily DJPPR observations passed three strict accounting checks in `build.py` (`|Banks + BI_net + NonBank − Total| ≤ 0.15 T`, `|sum(NonBank buckets) − NonBank| ≤ 0.15 T`, and `|(BI_gross − BI_monops) − BI_net| ≤ 0.15 T`). Zero weekend dates or duplicate trading dates remain.
+- **2020 classification change:** In 2019, DJPPR reported `Asuransi` and `Dana Pensiun` separately; from January 2020 onward, DJPPR merged them into `Asuransi dan Dana Pensiun`. For 2019 continuity, both rows are summed into `insurance_pension`.
+- **Source date-typo correction:** In DJPPR's `sbn_ownership_2022.xlsx` (`Dec` sheet), the final column (`30 December 2022`, total Rp 5,309.43 T) was mis-typed as `2023-12-30` (a Saturday). `build.py` deterministically aligns any cell year mismatch to its source workbook year and verifies `2022-12-30` against DJPPR's own investor presentation summary.
+- **SRBI ownership split unavailable at daily/weekly frequency:** BI's daily Monetary Operations workbook reports *total* SRBI outstanding (not a foreign-vs-bank SRBI holder split). Consequently, H3 tests commercial bank SBN share and flows against *total* SRBI outstanding and Reverse Repo SBN, and we do not fabricate a foreign SRBI series.
+
+Frozen Parquet/CSV outputs and SHA-256 hashes are committed in [`data/frozen/`](https://github.com/alfajr666/studies/tree/main/studies/2026-12-31-who-owns-sbn/data/frozen) (`manifest.json` validated for `2026-11-30`).
+
+## Approach
+
+We evaluate the structural handover across four analytical lenses:
+
+1. **Stock & concentration dynamics (H1):** Track all seven mutually exclusive holder shares daily and monthly, separate **BI net** from **BI gross** (`BI_net = BI_gross − SBN used in monetary operations with Banks`), and measure concentration via both the **7-bucket Herfindahl-Hirschman Index (HHI)** and the policy/banking combined share (**BI + Banks**).
+2. **Annual net absorption decomposition:** Compute year-end-to-year-end nominal changes ($\Delta H_{i,t}$) by holder type for 2019–2026 YTD to identify who actually financed net sovereign supply each year and establish empirical peak-annual absorption ceilings for the interactive stress simulator.
+3. **Foreign maturity & investor-type composition (H2):** Fit linear time trends to monthly BI-SSSS tenor shares (`<=5Y` vs `>10Y`, `2022-01` → `2026-11`) and track the share of foreign governments and central banks within total non-resident SBN.
+4. **Cross-market co-movement (FX & H3):** Estimate Pearson/Spearman correlations and HC3 heteroskedasticity-robust OLS regressions of $\Delta\text{USD/IDR}$ (`%`) on $\Delta\text{Foreign SBN}$ (`Rp T`) across the full sample and split by ownership regime (`2019–2021` high-foreign vs `2022–2026` low-foreign). For H3, test level and first-difference correlations between SRBI outstanding, Reverse Repo SBN, and commercial bank SBN holdings from September 2023 through November 2026.
+
+::: {.callout-note collapse="true"}
+## Method details
+- **Mutually exclusive holder shares:** For holder $i \in \{\text{Banks}, \text{BI}_{\text{net}}, \text{Foreign}, \text{Ins\&Pen}, \text{Mutual Funds}, \text{Individuals}, \text{Others}\}$, $s_{i,t} = 100 \times H_{i,t} / \sum_j H_{j,t}$.
+- **Herfindahl-Hirschman Index (HHI):** $\text{HHI}_t = \sum_{i=1}^{7} s_{i,t}^2 \in [1429, 10000]$. Lower HHI indicates more even dispersion across the 7 institutional buckets, but does *not* distinguish active two-way traders from buy-and-hold balance sheets — hence we pair HHI with `BI + Banks` and `BI + Banks + Ins&Pen` shares.
+- **BI net vs gross accounting:** DJPPR reports $\text{BI}_{\text{net}} = \text{BI}_{\text{gross}} - \text{SBN}_{\text{monops}}$, where $\text{SBN}_{\text{monops}}$ is SBN temporarily transferred to banks via monetary operations (primarily Reverse Repo SBN, net of Repo). When BI shifted from Reverse Repo SBN to SRBI in 2023–2024, $\text{SBN}_{\text{monops}}$ collapsed toward zero (and briefly turned negative during Repo injections), mechanically lifting `BI_net` toward `BI_gross` while lowering reported `Banks` holdings.
+- **FX regression:** $\Delta\%\text{USD/IDR}_t = \alpha + \beta \cdot \Delta\text{Foreign}_{t} + \varepsilon_t$ estimated via OLS with MacKinnon–White `HC3` heteroskedasticity-consistent standard errors at both weekly (`iso_week`, $n = 409$) and monthly (`year_month`, $n = 94$) horizons.
+:::
+
+## Analysis
+
+### 1. Ownership handover, BI gross-vs-net accounting, and concentration (H1)
+
+```{python}
+#| label: fig-cs-1
+#| fig-cap: "BI + Commercial Banks combined peaked at 51.2% in Dec 2022 and still represent 44.0% of tradable SBN, even as 7-bucket HHI fell from 2,403 to 1,768."
+fig = make_subplots(
+    rows=1,
+    cols=2,
+    subplot_titles=("Key holder shares (% of tradable SBN)", "Concentration: BI + Banks (%) vs 7-bucket HHI"),
+    specs=[[{"secondary_y": False}, {"secondary_y": True}]],
+    horizontal_spacing=0.10,
+)
+# Left panel: key shares + BI gross dashed
+for col, name, color, dash in [
+    ("foreign_pct", "Foreign", GOLD, "solid"),
+    ("bi_net_pct", "BI (net)", TEAL, "solid"),
+    ("bi_gross_pct", "BI (gross)", TEAL, "dot"),
+    ("banks_pct", "Banks", GREY, "solid"),
+    ("insurance_pension_pct", "Ins & Pen", "#b07cc6", "solid"),
+    ("individuals_pct", "Individuals", "#7fb069", "solid"),
+]:
+    fig.add_trace(
+        go.Scatter(
+            x=monthly["date"].to_list(),
+            y=monthly[col].to_list(),
+            name=name,
+            line=dict(color=color, width=2 if dash == "solid" else 1.5, dash=dash),
+        ),
+        row=1,
+        col=1,
+    )
+
+# Right panel: BI+Banks % and HHI
+fig.add_trace(
+    go.Scatter(
+        x=monthly["date"].to_list(),
+        y=monthly["bi_plus_banks_pct"].to_list(),
+        name="BI + Banks (%)",
+        line=dict(color=GOLD, width=2.3),
+    ),
+    row=1,
+    col=2,
+    secondary_y=False,
+)
+fig.add_trace(
+    go.Scatter(
+        x=monthly["date"].to_list(),
+        y=monthly["hhi"].to_list(),
+        name="7-bucket HHI (rhs)",
+        line=dict(color=TEAL, width=2, dash="dash"),
+    ),
+    row=1,
+    col=2,
+    secondary_y=True,
+)
+fig.update_yaxes(title_text="Share (%)", range=[0, 45], row=1, col=1)
+fig.update_yaxes(title_text="BI + Banks (%)", range=[25, 56], row=1, col=2, secondary_y=False)
+fig.update_yaxes(title_text="HHI (0–10,000)", range=[1500, 2800], row=1, col=2, secondary_y=True)
+fig.update_layout(height=430, margin=dict(l=55, r=60, t=75, b=95))
+apply_theme(
+    fig,
+    title="Structural ownership shift and the HHI vs policy-concentration divergence",
+    source=SRC_DJPPR,
+    cutoff=CUTOFF,
+).show()
+```
+
+Two structural facts stand out in @fig-cs-1:
+
+1. **HHI fell while buy-and-hold concentration rose.** Because foreign ownership dropped from **39.4%** to **13.2%**, the mathematical 7-bucket HHI declined from **2,403** (`2019-01-02`, peaking at **2,636** in January 2020) to **1,768** (`2026-11-30`). On paper, ownership looks *more* diversified. In market-microstructure terms, however, the three largest domestic balance sheets — Bank Indonesia (`24.8%`), Insurance & Pension Funds (`20.2%`), and Commercial Banks (`19.3%`) — now control **64.3%** of total supply, up from **48.5%** in January 2019.
+2. **BI gross vs net convergence explains half of BI's 2024 jump.** Between 2020 and 2022, BI's *gross* SBN share already sat between **22.6%** and **27.4%**, while `BI net` appeared lower (`11.7%` to `19.2%`) because Rp 300–430 T of BI's bonds were pledged out to commercial banks in Reverse Repo SBN operations. When BI replaced Reverse Repo SBN with SRBI in 2023–2024, those bonds rotated back onto `BI net`, closing the gross-vs-net gap from **Rp 433.6 T** at end-2022 to just **Rp 16.7 T** on 30 November 2026.
+
+### 2. Annual net supply absorption decomposition
+
+```{python}
+#| label: tbl-cs-annual
+#| tbl-cap: "Annual net change in tradable SBN holdings by institutional bucket (Rp Trillion, nominal par value; 2019 measured from 2 Jan 2019, 2026 YTD through 30 Nov 2026)."
+tbl_ann = annual.select(
+    [
+        pl.col("period_label").alias("Period"),
+        pl.col("total_end_idr_t").alias("End Stock"),
+        pl.col("d_total_idr_t").alias("Net Supply"),
+        pl.col("d_bi_net_idr_t").alias("BI (net)"),
+        pl.col("d_banks_idr_t").alias("Banks"),
+        pl.col("d_insurance_pension_idr_t").alias("Ins & Pen"),
+        pl.col("d_foreign_idr_t").alias("Foreign"),
+        pl.col("d_individuals_idr_t").alias("Retail"),
+        pl.col("d_others_idr_t").alias("Others"),
+        pl.col("d_mutual_funds_idr_t").alias("Mut. Funds"),
+    ]
+)
+hdr = "| " + " | ".join(tbl_ann.columns) + " |\n|" + "---|" * len(tbl_ann.columns) + "\n"
+rows_md = []
+for r in tbl_ann.iter_rows():
+    cells = [str(r[0]), f"{r[1]:,.1f}"] + [f"{v:+.1f}" for v in r[2:]]
+    rows_md.append("| " + " | ".join(cells) + " |")
+Markdown(hdr + "\n".join(rows_md))
+```
+
+```{python}
+#| label: fig-cs-2
+#| fig-cap: "Cumulative 2019–Nov 2026 net supply of Rp 4,750 T was absorbed 33.3% by BI (net), 21.6% by Insurance & Pension, 17.2% by Banks, and just 1.0% by Foreign investors."
+cum_labels = ["BI (net)", "Ins & Pen", "Banks", "Others", "Individuals", "Mutual Funds", "Foreign"]
+cum_cols = ["bi_net", "insurance_pension", "banks", "others", "individuals", "mutual_funds", "foreign"]
+cum_vals = [last[c] - first[c] for c in cum_cols]
+net_tot = last["total"] - first["total"]
+cum_pcts = [v / net_tot * 100.0 for v in cum_vals]
+colors = [TEAL, "#b07cc6", GREY, "#585863", "#7fb069", GREY_DARK, GOLD]
+
+fig = go.Figure(
+    go.Bar(
+        x=cum_labels,
+        y=cum_vals,
+        marker_color=colors,
+        text=[f"Rp {v:,.0f} T<br>({p:.1f}%)" for v, p in zip(cum_vals, cum_pcts)],
+        textposition="outside",
+        hovertemplate="%{x}: +Rp %{y:,.1f} T<extra></extra>",
+    )
+)
+fig.update_layout(
+    height=420,
+    yaxis=dict(title="Cumulative net absorption 2019–Nov 2026 (Rp T)", range=[0, 1900]),
+    margin=dict(l=60, r=20, t=65, b=80),
+)
+apply_theme(
+    fig,
+    title="Who financed Rp 4,750 T of net SBN expansion (Jan 2019 → Nov 2026)?",
+    source=SRC_DJPPR,
+    cutoff=CUTOFF,
+).show()
+```
+
+@tbl-cs-annual exposes a crucial operational asymmetry for stress-testing: **Insurance & Pension Funds** were the *only* major private domestic buyer with positive net absorption in every single year from 2019 through 2026 YTD (between **+Rp 57.3 T** and **+Rp 217.8 T** per year, averaging **+Rp 128.4 T/yr**). **Commercial Banks**, by contrast, behaved like an accordion — absorbing **+Rp 794.2 T** in 2020 when credit stalled, then divesting **−Rp 646.0 T** across 2023–2024 as SRBI expanded and loan growth returned. Whenever banks step back or foreigners sell, Bank Indonesia (`+Rp 522.5 T` peak annual net absorption in 2024) has acted as the sole elastic backstop.
+
+### 3. Foreign maturity shortening and official-sector stickiness (H2)
+
+```{python}
+#| label: fig-cs-3
+#| fig-cap: "Foreign investors cut >10Y exposure from 29.5% to 15.1% while expanding <=5Y holdings to 43.5% (2022–Nov 2026); meanwhile, foreign sovereigns & central banks rose to 32.5% of the foreign book."
+fig = make_subplots(
+    rows=1,
+    cols=2,
+    subplot_titles=("Foreign SBN by remaining maturity (%, 2022–Nov 2026)", "Foreign Sovereign & CB share of foreign SBN (%)"),
+    horizontal_spacing=0.10,
+)
+mat_spec = [
+    ("tenor_0_1y_pct", "0–1Y", RED),
+    ("tenor_1_2y_pct", ">1–2Y", GOLD),
+    ("tenor_2_5y_pct", ">2–5Y", TEAL),
+    ("tenor_5_10y_pct", ">5–10Y", "#7b8a99"),
+    ("tenor_gt10y_pct", ">10Y", "#4a4a52"),
+]
+for col, name, color in mat_spec:
+    fig.add_trace(
+        go.Scatter(
+            x=mat["month_date"].to_list(),
+            y=mat[col].to_list(),
+            name=name,
+            mode="lines",
+            stackgroup="mat",
+            line=dict(width=0.6, color=color),
+            fillcolor=color,
+            hovertemplate=f"{name}: %{{y:.1f}}%<extra></extra>",
+        ),
+        row=1,
+        col=1,
+    )
+
+fig.add_trace(
+    go.Scatter(
+        x=monthly["date"].to_list(),
+        y=monthly["foreign_sovereign_share_of_foreign_pct"].to_list(),
+        name="Foreign Sov & CB (% of foreign)",
+        line=dict(color=GOLD, width=2.4),
+        hovertemplate="%{x|%b %Y}: %{y:.1f}%<extra></extra>",
+    ),
+    row=1,
+    col=2,
+)
+fig.update_yaxes(title_text="Share of foreign SBN (%)", range=[0, 100], row=1, col=1)
+fig.update_yaxes(title_text="Official-sector share (%)", range=[14, 38], row=1, col=2)
+fig.update_layout(height=430, margin=dict(l=55, r=20, t=75, b=95))
+apply_theme(
+    fig,
+    title="Inside the foreign book: shorter duration, higher official-reserve share",
+    source=f"{SRC_MAT} & {SRC_DJPPR}",
+    cutoff=CUTOFF,
+).show()
+```
+
+H2 is strongly supported. Between January 2022 and November 2026 (`n = 59` months), foreign SBN holdings with remaining maturity `<=5Y` expanded from **32.1%** to **43.5%** (averaging **45.2%** in 2026 vs **35.0%** in 2022; OLS trend **`{python} f"{sl_short * 12:+.2f}"` pp/yr**, $r = `{python} f"{r_short:.3f}"`$, $p = 4.6 \times 10^{-8}$), driven primarily by the `>2–5Y` belly (`23.8% → 31.7%`) and `0–1Y` front end (`2.9% → 4.9%`). Over the exact same period, foreign exposure to `>10Y` bonds fell nearly in half from **29.5%** to **15.1%** (trend **`{python} f"{sl_long * 12:+.2f}"` pp/yr**, $r = `{python} f"{r_long:.3f}"`$, $p = 3.6 \times 10^{-18}$).
+
+In parallel, the right panel of @fig-cs-3 reveals a structural shift in *which* foreigners remain: **Foreign Governments and Central Banks** climbed from **18.3%** (**Rp 163.8 T**) of foreign SBN in January 2019 to **32.5%** (**Rp 306.7 T**) by November 2026. That leaves roughly **Rp 636.5 T** (`8.9%` of total tradable SBN) held by private foreign investors — concentrated more heavily in short-to-medium maturities than in 2022.
+
+### 4. Regime shift in foreign-flow FX sensitivity
+
+```{python}
+#| label: fig-cs-4
+#| fig-cap: "Monthly USD/IDR co-movement with foreign SBN flows fell from r = -0.669 (R² = 0.447) in 2019–2021 to r = -0.280 (R² = 0.078) in 2022–2026 as foreign share shrank."
+m_fx = monthly.drop_nulls(subset=["d_foreign_idr_t", "usdidr_pct_chg"])
+m_hi = m_fx.filter(pl.col("year") <= 2021)
+m_lo = m_fx.filter(pl.col("year") >= 2022)
+
+fig = go.Figure()
+for sub, name, color, sym in [
+    (m_hi, "2019–2021 (High foreign share: 19–39%)", GOLD, "circle"),
+    (m_lo, "2022–2026 (Low foreign share: 13–19%)", TEAL, "diamond"),
+]:
+    x = sub["d_foreign_idr_t"].to_numpy()
+    y = sub["usdidr_pct_chg"].to_numpy()
+    fig.add_trace(
+        go.Scatter(
+            x=x,
+            y=y,
+            mode="markers",
+            name=name,
+            marker=dict(color=color, size=7, symbol=sym, opacity=0.82),
+            text=sub["year_month"].to_list(),
+            hovertemplate="%{text}<br>Δ Foreign SBN: Rp %{x:+.1f} T<br>Δ USD/IDR: %{y:+.2f}%<extra></extra>",
+        )
+    )
+    slope, intercept = np.polyfit(x, y, 1)
+    xs = np.linspace(x.min(), x.max(), 50)
+    fig.add_trace(
+        go.Scatter(
+            x=xs,
+            y=intercept + slope * xs,
+            mode="lines",
+            showlegend=False,
+            line=dict(color=color, width=2, dash="dash"),
+        )
+    )
+
+fig.add_hline(y=0, line=dict(color="#2a2a2e", width=1))
+fig.add_vline(x=0, line=dict(color="#2a2a2e", width=1))
+fig.add_annotation(x=-121.3, y=13.68, text="Mar 2020 (−Rp 121 T, +13.7%)", showarrow=True, arrowhead=2, ax=70, ay=-10, font=dict(size=10, color=GOLD))
+fig.add_annotation(x=-45.8, y=1.22, text="Sep 2025 (−Rp 46 T, +1.2%)", showarrow=True, arrowhead=2, ax=-40, ay=-35, font=dict(size=10, color=TEAL))
+fig.update_layout(
+    height=430,
+    xaxis_title="Monthly Δ Foreign SBN holdings (Rp Trillion)",
+    yaxis_title="Monthly Δ USD/IDR (%, + = IDR depreciation)",
+    margin=dict(l=60, r=20, t=65, b=90),
+)
+apply_theme(
+    fig,
+    title="Foreign SBN flows vs USD/IDR returns: regime attenuation after 2021",
+    source=SRC_FX,
+    cutoff=CUTOFF,
+).show()
+```
+
+@fig-cs-4 confirms that domestic absorption materially weakened the direct monthly and weekly link between foreign SBN flows and rupiah volatility. In `2019–2021`, a **−Rp 50 T** monthly foreign SBN outflow coincided on average with **+3.9%** rupiah depreciation (`beta = -0.077%` per Rp 1 T, $r = -0.669$, $R^2 = 0.447$). In `2022–2026`, the estimated slope shrank by three-quarters to **`beta = -0.019%`** per Rp 1 T ($r = -0.280$, $R^2 = 0.078$). At weekly frequency (`n = 254` weeks in 2022–2026), the linear correlation dropped to **$r = -0.086$** ($p = 0.173$, $R^2 = 0.007$) — statistically indistinguishable from noise. Notably, USD/IDR still depreciated from **14,463** in January 2019 to **18,395** in November 2026, underscoring that macro rate differentials, trade balances, and broader capital flows — not foreign SBN liquidation alone — now dominate rupiah pricing.
+
+### 5. SRBI crowding-out and bank vs BI balance-sheet rotation (H3)
+
+```{python}
+#| label: fig-cs-5
+#| fig-cap: "Since Sep 2023, SRBI expansion (to Rp 1,097 T peak) tracked commercial bank SBN share at r = -0.963 and displaced Reverse Repo SBN almost one-for-one (r = -0.962)."
+sub21 = monthly.filter(pl.col("date") >= pl.date(2021, 1, 1))
+fig = make_subplots(
+    rows=1,
+    cols=2,
+    subplot_titles=("BI (net) vs Commercial Banks SBN (Rp T) & SRBI", "BI Monetary Ops swap: SRBI vs Reverse Repo SBN (Rp T)"),
+    horizontal_spacing=0.09,
+)
+fig.add_trace(
+    go.Scatter(x=sub21["date"].to_list(), y=sub21["bi_net"].to_list(), name="BI SBN (net, Rp T)", line=dict(color=TEAL, width=2.4)),
+    row=1, col=1,
+)
+fig.add_trace(
+    go.Scatter(x=sub21["date"].to_list(), y=sub21["banks"].to_list(), name="Banks SBN (Rp T)", line=dict(color=GREY, width=2.4)),
+    row=1, col=1,
+)
+fig.add_trace(
+    go.Scatter(x=sub21["date"].to_list(), y=sub21["srbi_idr_t"].to_list(), name="SRBI Outstanding (Rp T)", line=dict(color=GOLD, width=2.4)),
+    row=1, col=1,
+)
+fig.add_trace(
+    go.Scatter(x=sub21["date"].to_list(), y=sub21["srbi_idr_t"].to_list(), name="SRBI (Rp T)", showlegend=False, line=dict(color=GOLD, width=2.4)),
+    row=1, col=2,
+)
+fig.add_trace(
+    go.Scatter(x=sub21["date"].to_list(), y=sub21["reverse_repo_sbn_idr_t"].to_list(), name="Reverse Repo SBN (Rp T)", line=dict(color=RED, width=2.2, dash="dash")),
+    row=1, col=2,
+)
+fig.add_trace(
+    go.Scatter(x=sub21["date"].to_list(), y=sub21["bi_monops"].to_list(), name="DJPPR BI monops SBN (Rp T)", line=dict(color="#b07cc6", width=1.8, dash="dot")),
+    row=1, col=2,
+)
+fig.update_yaxes(title_text="Nominal stock (Rp Trillion)", row=1, col=1)
+fig.update_yaxes(title_text="Nominal stock (Rp Trillion)", row=1, col=2)
+fig.update_layout(height=430, margin=dict(l=60, r=20, t=75, b=95))
+apply_theme(
+    fig,
+    title="H3 test: SRBI expansion displaced both Reverse Repo SBN and commercial bank SBN holdings",
+    source=SRC_BI,
+    cutoff=CUTOFF,
+).show()
+```
+
+@fig-cs-5 demonstrates the exact balance-sheet mechanics behind H3. When Bank Indonesia launched SRBI in September 2023 (collateralized by BI's own SBN portfolio), two shifts happened simultaneously:
+
+1. **Direct monetary-operations replacement:** BI's Reverse Repo SBN stock fell from **Rp 369.4 T** in December 2023 to **Rp 73.9 T** by November 2026 ($r = `{python} f"{r_srbi_rr:.3f}"`$, $p = 2.0 \times 10^{-22}$ vs SRBI). Because Reverse Repo SBN sits inside DJPPR's `bi_monops` deduction ($r = +0.925$ with BI's Reverse Repo SBN series), unwinding Reverse Repo SBN mechanically moved bonds out of `Banks` and back into `BI net`.
+2. **Active portfolio crowding-out:** Beyond accounting reclassification, commercial banks actively preferred shorter, higher-yielding SRBI over adding duration in SBN. Across the 39 months from September 2023 through November 2026, monthly SRBI outstanding correlated at **$r = `{python} f"{r_srbi_bank_pct:.3f}"`$** with bank SBN share (`Spearman` $\rho = -0.931$) and **$r = -0.875$** with nominal bank SBN holdings. Crucially, the inverse relationship survives first-differencing: monthly $\Delta\text{SRBI}$ vs $\Delta\text{Banks SBN}$ gives **$r = `{python} f"{r_dsrbi_m:.3f}"`$** ($p = 3.8 \times 10^{-5}$), and weekly $\Delta\text{SRBI}$ vs $\Delta\text{Banks SBN}$ (`n = 169` weeks) gives **$r = `{python} f"{r_dsrbi_w:.3f}"`$** ($p = 6.0 \times 10^{-5}$).
+
+## Results
+
+| Hypothesis | Verdict | Empirical Evidence (Frozen Data through `2026-11-30`) |
+|---|---|---|
+| **H1:** BI share rose to structural highs while foreign share fell to multi-year lows | **Confirmed (via dilution)** | Foreign share fell from `39.4%` (`2019-07-17`) to `13.2%` (`2026-11-30`, low `12.5%` in Jun 2026) while nominal foreign stock rose `+Rp 49.7 T` to `Rp 943.2 T`. BI (net) rose from `7.6%` to `24.8%` (high `30.2%` in Jun 2026); `BI + Banks = 44.0%`, `BI + Banks + Ins&Pen = 64.3%`. |
+| **H2:** Foreign holdings shifted toward shorter maturities | **Confirmed** | Across 59 months (`2022-01` → `2026-11`), foreign `<=5Y` share rose from `32.1%` to `43.5%` (`+2.36 pp/yr`, $p = 4.6 \times 10^{-8}$) while `>10Y` share fell from `29.5%` to `15.1%` (`-2.55 pp/yr`, $p = 3.6 \times 10^{-18}$). Foreign Sov/CB share of foreign stock rose from `18.3%` to `32.5%`. |
+| **H3:** Bank SBN share moved inversely with SRBI expansion | **Confirmed** | Sep 2023 → Nov 2026 (`n = 39` months): SRBI vs Bank SBN share $r = -0.963$ ($p = 1.4 \times 10^{-22}$); SRBI vs Reverse Repo SBN $r = -0.962$; monthly $\Delta\text{SRBI}$ vs $\Delta\text{Banks SBN}$ $r = -0.609$ ($p = 3.8 \times 10^{-5}$); weekly $r = -0.304$ ($p = 6.0 \times 10^{-5}$). |
+
+## Implications
+
+These findings do not constitute a market call on bond yields or FX direction; rather, they define a concrete monitoring framework for sovereign risk, treasury ALM, and fixed-income liquidity teams:
+
+1. **Track `BI gross` alongside `BI net` and `Reverse Repo SBN`.** Looking only at `BI net` misattributes monetary-operations collateral swaps (Reverse Repo SBN → SRBI) to outright fiscal monetization. A treasury risk dashboard should decompose monthly `BI net` changes into outright secondary/primary purchases ($\Delta\text{BI}_{\text{gross}}$) versus repo/SRBI collateral movements ($\Delta\text{SBN}_{\text{monops}}$).
+2. **Monitor *tradable free-float* rather than total SBN stock.** With **64.3%** of the Rp 7,119 T market sitting in BI (`24.8%`), Insurance & Pension (`20.2%`), and Commercial Banks (`19.3%`), plus another **8.4%** in retail accounts and **4.3%** in foreign sovereigns/central banks, roughly **three-quarters of nominal SBN is held by structurally slow-moving balance sheets**. Secondary-market liquidity risk therefore shows up not as chronic foreign selling, but as wider bid-ask spreads and auction tails whenever domestic bank liquidity tightens (e.g., tax seasons, credit surges, or heavy SRBI issuance).
+3. **Measure bank sovereign exposure as `SBN + SRBI` combined.** Because SRBI and SBN compete directly for the same domestic bank HQLA/liquidity pool ($\Delta\text{SRBI}$ vs $\Delta\text{Banks SBN}$ $r = -0.609$), evaluating bank capacity to absorb government auctions without adjusting for BI's SRBI issuance schedule misses half the balance-sheet constraint.
+4. **Benchmark stress shocks against historical annual absorption ceilings.** As demonstrated in the [interactive simulator](simulator.qmd), a 25% foreign exit (**Rp 235.8 T**) equals nearly **2×** March 2020's worst monthly outflow, yet under a 70/30 BI backstop requires **Rp 165.0 T** from BI (**31.6%** of BI's 2024 peak annual net absorption of Rp 522.5 T) — absorbable in stock terms, provided domestic bank liquidity is not simultaneously drained by SRBI expansion.
+
+## Limitations
+
+1. **Nominal par value, not market value or duration-weighted DV01.** DJPPR publishes ownership in nominal par rupiah (`Rp T`). Par holdings understate duration risk when long-end yields shift and do not capture mark-to-market unrealized losses on bank AFS/FVOCI books.
+2. **No daily or weekly foreign-vs-bank SRBI ownership split.** Bank Indonesia's `Posisi-Operasi-Moneter` workbook provides daily total SRBI outstanding (`Rp 872.5 T` at cutoff) by tenor, but does not break out foreign vs domestic bank SRBI holders at matched frequency. We therefore cannot directly test weekly foreign substitution between SBN and SRBI without relying on sporadic press-release snapshots.
+3. **ECB reference rate fallback vs BI JISDOR fixing.** Because BI's public JISDOR page displays only the latest 10 rows without ASP.NET ViewState postback pagination, daily USD/IDR uses European Central Bank reference rates via `api.frankfurter.app`. Timing differences between Frankfurt fixing hours and Jakarta's JISDOR window can slightly attenuate daily/weekly contemporaneous correlations (less material at monthly horizons).
+4. **Classification and reporting discontinuities.** DJPPR merged `Asuransi` and `Dana Pensiun` starting in January 2020 (requiring summation in 2019), switched locale formatting across some 2025 PDFs, and contained a single-date year typo (`2023-12-30` in the 2022 workbook, corrected deterministically to `2022-12-30`). Additionally, offshore nominee/custodian accounts can obscure whether a non-resident holder is a global bond index fund, a hedge fund, or an offshore vehicle of a domestic entity.
+5. **No holder-level secondary-market turnover data.** Ownership stock shares proxy for — but do not directly measure — trading velocity, bid-ask spreads, or primary-dealer inventory capacity.
+
+## What would change my view
+
+I would revise the conclusion that holder concentration (rather than foreign flight) is now the dominant structural liquidity risk in SBN if any of the following appeared in future DJPPR and BI releases:
+
+1. **Sustained BI balance-sheet runoff (`BI gross < 18%`) absorbed smoothly by private domestic funds** (mutual funds, insurers, and pension funds expanding above `30%` combined) without auction tails widening or bank LCR buffers compressing.
+2. **A reversal in foreign duration preference**, with BI-SSSS foreign `>10Y` share climbing back above `25%` alongside net foreign inflows exceeding **+Rp 150 T/year** — signaling renewed global real-money price discovery at the long end.
+3. **Decoupling of bank SBN demand from SRBI**, where monthly $\Delta\text{SRBI}$ and $\Delta\text{Banks SBN}$ cease to move inversely (e.g., if foreign investors rather than domestic banks absorb the majority of incremental SRBI supply).
+4. **Re-emergence of high weekly FX beta** ($\text{weekly } R^2 > 0.15$ between $\Delta\text{Foreign SBN}$ and $\Delta\text{USD/IDR}$), which would indicate that even a `~13%` foreign footprint can still trigger self-reinforcing FX-bond feedback loops during a domestic fiscal or policy-credibility shock.
+
+## Appendix: Regression & Correlation Robustness
+
+```{python}
+#| label: tbl-cs-appendix
+#| tbl-cap: "Summary of FX sensitivity OLS regressions (HC3 robust SEs) and H2/H3 correlation tests on frozen data through 2026-11-30."
+app_rows = [
+    ("FX · Weekly full (2019–2026)", fx_w_all["n"], f"{fx_w_all['r']:+.3f}", f"{fx_w_all['rho']:+.3f}", f"{fx_w_all['beta']:+.4f}% / Rp 1T (t={fx_w_all['t']:+.2f})", f"{fx_w_all['r2']:.3f}", f"{fx_w_all['p']:.2e}"),
+    ("FX · Weekly high-foreign (2019–2021)", fx_w_hi["n"], f"{fx_w_hi['r']:+.3f}", f"{fx_w_hi['rho']:+.3f}", f"{fx_w_hi['beta']:+.4f}% / Rp 1T (t={fx_w_hi['t']:+.2f})", f"{fx_w_hi['r2']:.3f}", f"{fx_w_hi['p']:.2e}"),
+    ("FX · Weekly low-foreign (2022–2026)", fx_w_lo["n"], f"{fx_w_lo['r']:+.3f}", f"{fx_w_lo['rho']:+.3f}", f"{fx_w_lo['beta']:+.4f}% / Rp 1T (t={fx_w_lo['t']:+.2f})", f"{fx_w_lo['r2']:.3f}", f"{fx_w_lo['p']:.3f}"),
+    ("FX · Monthly full (2019–2026)", fx_m_all["n"], f"{fx_m_all['r']:+.3f}", f"{fx_m_all['rho']:+.3f}", f"{fx_m_all['beta']:+.4f}% / Rp 1T (t={fx_m_all['t']:+.2f})", f"{fx_m_all['r2']:.3f}", f"{fx_m_all['p']:.2e}"),
+    ("FX · Monthly high-foreign (2019–2021)", fx_m_hi["n"], f"{fx_m_hi['r']:+.3f}", f"{fx_m_hi['rho']:+.3f}", f"{fx_m_hi['beta']:+.4f}% / Rp 1T (t={fx_m_hi['t']:+.2f})", f"{fx_m_hi['r2']:.3f}", f"{fx_m_hi['p']:.2e}"),
+    ("FX · Monthly low-foreign (2022–2026)", fx_m_lo["n"], f"{fx_m_lo['r']:+.3f}", f"{fx_m_lo['rho']:+.3f}", f"{fx_m_lo['beta']:+.4f}% / Rp 1T (t={fx_m_lo['t']:+.2f})", f"{fx_m_lo['r2']:.3f}", f"{fx_m_lo['p']:.3f}"),
+    ("H2 · Foreign <=5Y share trend (2022–2026)", mat.height, f"{r_short:+.3f}", "—", f"{sl_short * 12:+.2f} pp/yr", f"{r_short**2:.3f}", f"{p_short:.2e}"),
+    ("H2 · Foreign >10Y share trend (2022–2026)", mat.height, f"{r_long:+.3f}", "—", f"{sl_long * 12:+.2f} pp/yr", f"{r_long**2:.3f}", f"{p_long:.2e}"),
+    ("H3 · Monthly SRBI vs Banks SBN share (%)", srbi_m.height, f"{r_srbi_bank_pct:+.3f}", f"{sp_stats.spearmanr(srbi_m['srbi_idr_t'], srbi_m['banks_pct'])[0]:+.3f}", "level correlation", f"{r_srbi_bank_pct**2:.3f}", f"{p_srbi_bank_pct:.2e}"),
+    ("H3 · Monthly SRBI vs Reverse Repo SBN", srbi_m.height, f"{r_srbi_rr:+.3f}", f"{sp_stats.spearmanr(srbi_m['srbi_idr_t'], srbi_m['reverse_repo_sbn_idr_t'])[0]:+.3f}", "level correlation", f"{r_srbi_rr**2:.3f}", f"{p_srbi_rr:.2e}"),
+    ("H3 · Monthly ΔSRBI vs ΔBanks SBN (Rp T)", dm.height, f"{r_dsrbi_m:+.3f}", f"{sp_stats.spearmanr(dm['d_srbi_idr_t'], dm['d_banks_idr_t'])[0]:+.3f}", "first difference", f"{r_dsrbi_m**2:.3f}", f"{p_dsrbi_m:.2e}"),
+    ("H3 · Weekly ΔSRBI vs ΔBanks SBN (Rp T)", dw.height, f"{r_dsrbi_w:+.3f}", f"{sp_stats.spearmanr(dw['d_srbi_idr_t'], dw['d_banks_idr_t'])[0]:+.3f}", "first difference", f"{r_dsrbi_w**2:.3f}", f"{p_dsrbi_w:.2e}"),
+]
+hdr = "| Test / Specification | n | Pearson r | Spearman ρ | Slope / Detail | R² | p-value |\n|---|---:|---:|---:|---|---:|---:|\n"
+body = "\n".join("| " + " | ".join(str(x) for x in r) + " |" for r in app_rows)
+Markdown(hdr + body)
+```
+
+[▶ Simulator](simulator.qmd) · [Story](story.qmd) · [← Study home](index.qmd)
+
+{{< include /_partials/disclaimer.md >}}

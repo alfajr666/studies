@@ -1,0 +1,205 @@
+---
+title: "Two Exchanges, One Coin, Two Prices for Leverage"
+subtitle: "Bybit and Binance trade the exact same coins at the exact same second—yet regularly charge very different prices to hold leveraged positions. Here is why that gap rarely turns into free money."
+date: 2026-12-23
+categories: [crypto, story]
+description: "Why perpetual funding spreads between Bybit and Binance look like an easy trade on screen—and why fees, speed, and split margin absorb almost all of it."
+image: figures/hero.png
+params:
+  cutoff: "2026-11-30"
+  window: "2025-12-01 → 2026-11-30"
+---
+
+<span class="piece-tag">Story</span><span class="cutoff-badge">Data as of {{< meta params.cutoff >}} · Window {{< meta params.window >}}</span>
+
+```{python}
+#| include: false
+import polars as pl
+import plotly.graph_objects as go
+from qlib.charts import apply_theme, annotate_event, GOLD, TEAL, GREY, RED
+
+CUTOFF = "2026-11-30"
+SOURCE = "Bybit v5 & Binance USDⓈ-M public APIs"
+
+spreads = pl.read_parquet("data/frozen/funding_spreads.parquet").with_columns(
+    pl.col("ts_utc").str.to_datetime(time_zone="UTC").alias("ts")
+)
+summary = pl.read_parquet("data/frozen/summary_metrics.parquet")
+waterfall = pl.read_parquet("data/frozen/carry_waterfall.parquet")
+
+btc_s = summary.filter(pl.col("symbol") == "BTCUSDT").to_dicts()[0]
+sol_s = summary.filter(pl.col("symbol") == "SOLUSDT").to_dicts()[0]
+bnb_s = summary.filter(pl.col("symbol") == "BNBUSDT").to_dicts()[0]
+link_s = summary.filter(pl.col("symbol") == "LINKUSDT").to_dicts()[0]
+
+# Top SOL and BNB events
+top_sol = (
+    spreads.filter(pl.col("symbol") == "SOLUSDT")
+    .sort("abs_spread_ann", descending=True)
+    .head(1)
+    .to_dicts()[0]
+)
+top_bnb = (
+    spreads.filter(pl.col("symbol") == "BNBUSDT")
+    .sort("abs_spread_ann", descending=True)
+    .head(1)
+    .to_dicts()[0]
+)
+
+ew_taker = waterfall.filter(
+    (pl.col("symbol") == "EQUAL_WEIGHT_8") & (pl.col("strategy") == "hyst_10pct_vip0_taker")
+).to_dicts()[0]
+ew_maker = waterfall.filter(
+    (pl.col("symbol") == "EQUAL_WEIGHT_8") & (pl.col("strategy") == "hyst_10pct_vip0_maker")
+).to_dicts()[0]
+ew_mm = waterfall.filter(
+    (pl.col("symbol") == "EQUAL_WEIGHT_8") & (pl.col("strategy") == "hyst_10pct_mm_2bp")
+).to_dicts()[0]
+
+med_hl = float(summary["spread_halflife_h"].median())
+min_hl = float(summary["spread_halflife_h"].min())
+max_hl = float(summary["spread_halflife_h"].max())
+```
+
+## Opening
+
+At midnight UTC on 7 February 2026, Solana (`SOLUSDT`) was trading at virtually the same dollar price on Bybit and Binance. Anyone buying spot SOL saw the same market on both screens.
+
+Inside the perpetual futures market—the levered, no-expiry contracts that dominate crypto trading volume—the two exchanges were telling completely different stories. Every eight hours, perpetual contracts exchange a **funding payment** between long and short traders to keep the futures price anchored to spot. On that midnight settlement, Binance's SOL perpetual paid shorts an annualized **`{python} f"{top_sol['binance_ann']:+.1f}%"`** (meaning shorts were paying longs heavily to stay bearish). At the exact same moment, Bybit's SOL perpetual sat at just **`{python} f"{top_sol['bybit_ann']:+.1f}%"`**.
+
+That is a **`{python} f"{top_sol['abs_spread_ann']:.1f}"` percentage-point gap** in the annualized cost of leverage on the same coin, at the same timestamp. Eight months later, on 30 October 2026, `BNBUSDT` opened an even wider gap: **`{python} f"{top_bnb['bybit_ann']:+.1f}%"`** on Bybit against **`{python} f"{top_bnb['binance_ann']:+.1f}%"`** on Binance—a **`{python} f"{top_bnb['abs_spread_ann']:.1f}"`-point divergence**.
+
+## What everyone assumed
+
+Screenshots of moments like those have fueled one of crypto's favorite "risk-free" narratives: **cross-venue funding arbitrage**.
+
+The pitch sounds effortless. If one exchange pays much higher funding than another, go short on the expensive venue to collect the funding payment, and simultaneously go long the exact same size on the cheaper venue to cancel out price risk. If Bitcoin or Solana rises or crashes 15% overnight, your profit on one exchange offsets your loss on the other, and you pocket the funding spread every eight hours like clockwork.
+
+On paper, that logic is sound. In a full year of 8-hour data—**8,760 matched settlements** across eight major perpetual contracts (`BTC`, `ETH`, `SOL`, `XRP`, `DOGE`, `BNB`, `AVAX`, and `LINK`) from December 2025 through November 2026—the average absolute funding spread between Bybit and Binance ranged from **`{python} f"{btc_s['abs_spread_mean_ann']:.1f}%"`** annualized on Bitcoin up to **`{python} f"{bnb_s['abs_spread_mean_ann']:.1f}%"`** on BNB.
+
+So why isn't every retail trader sitting in a market-neutral chair collecting easy double-digit yield?
+
+## What the data shows
+
+First, look at how tightly the two venues actually track each other once you zoom out past single-settlement headlines. Over the 12 months ending 30 November 2026—a cooling year in which Bitcoin slid from roughly \$86,200 down to \$59,600—average annualized BTC funding was **`{python} f"{btc_s['bybit_mean_ann']:.2f}%"`** on Bybit and **`{python} f"{btc_s['binance_mean_ann']:.2f}%"`** on Binance. The two venues move in near-lockstep across macro swings, drifting apart for brief windows before snapping back together.
+
+```{python}
+#| label: fig-story-1
+#| fig-cap: "Bybit and Binance BTC perpetual funding rates move together through macro cycles, leaving only brief, narrow gaps between them."
+btc_ts = (
+    spreads.filter(pl.col("symbol") == "BTCUSDT")
+    .sort("ts")
+    .with_columns(
+        pl.col("bybit_ann").rolling_mean(21).alias("byb_7d"),
+        pl.col("binance_ann").rolling_mean(21).alias("bn_7d"),
+    )
+    .drop_nulls(["byb_7d", "bn_7d"])
+)
+
+fig = go.Figure()
+fig.add_scatter(x=btc_ts["ts"].to_list(), y=btc_ts["byb_7d"].to_list(), name="Bybit BTCUSDT (7d avg)", line=dict(color=GOLD, width=2))
+fig.add_scatter(x=btc_ts["ts"].to_list(), y=btc_ts["bn_7d"].to_list(), name="Binance BTCUSDT (7d avg)", line=dict(color=TEAL, width=2))
+fig.add_hline(y=0, line=dict(color="#4a4a52", dash="dot", width=1))
+annotate_event(fig, "2026-02-07", "Feb sell-off")
+annotate_event(fig, "2026-10-30", "Oct alt stress")
+fig.update_layout(yaxis_title="Annualized funding (%)", xaxis_title="")
+apply_theme(fig, title="BTCUSDT 7-day rolling annualized funding: Bybit vs Binance", source=SOURCE, cutoff=CUTOFF).show()
+```
+
+Second, look at *how long* a cross-venue funding gap survives once it opens. Think of **half-life** as the clock measuring how fast a dislocation shrinks by 50%. On a single exchange, directional funding regimes persist for hours to days—people stay bullish or bearish through a trend. But the *difference* between Bybit and Binance decays far faster.
+
+Across all eight coins, the cross-venue spread has a half-life between **`{python} f"{min_hl:.1f}"` hours** (`LINKUSDT`) and **`{python} f"{max_hl:.1f}"` hours** (`BNBUSDT`), with a median of just **`{python} f"{med_hl:.1f}"` hours**. That is shorter than a single 8-hour funding settlement. When a spread jumps past 10% annualized, the typical episode lasts only **8 to 13 hours**—one to one-and-a-half payouts—before collapsing back toward zero.
+
+```{python}
+#| label: fig-story-2
+#| fig-cap: "Across all eight major contracts, cross-venue funding spreads decay by half in 3.3 to 6.0 hours—faster than a single 8-hour settlement cycle."
+sm_ord = summary.sort("spread_halflife_h", descending=True)
+fig = go.Figure()
+fig.add_bar(
+    x=sm_ord["symbol"].to_list(),
+    y=sm_ord["spread_halflife_h"].to_list(),
+    marker_color=GOLD,
+    error_y=dict(
+        type="data",
+        symmetric=False,
+        array=(sm_ord["spread_halflife_hi_h"] - sm_ord["spread_halflife_h"]).to_list(),
+        arrayminus=(sm_ord["spread_halflife_h"] - sm_ord["spread_halflife_lo_h"]).to_list(),
+        color=GREY,
+    ),
+    name="Spread half-life (95% bootstrap CI)",
+)
+fig.add_hline(y=8.0, line=dict(color=TEAL, dash="dash", width=1.5), annotation_text="One 8h funding interval", annotation_font_color=TEAL)
+fig.update_layout(yaxis_title="Half-life (hours)", showlegend=False)
+apply_theme(fig, title="How fast Bybit–Binance funding spreads snap back", source=SOURCE, cutoff=CUTOFF).show()
+```
+
+## The turn
+
+That speed mismatch is where the "free lunch" breaks.
+
+Suppose you see a 10% annualized spread between Bybit and Binance and jump in to capture it. How much does a single 8-hour settlement at 10% annualized actually pay? Divide 10% by 1,095 settlements per year: **`0.0091%`, or less than one basis point (`0.91 bps`)**.
+
+Now count what it costs to enter and exit a hedged pair at public entry-level (VIP0) fees. Opening a long on one exchange and a short on the other, then closing both later, requires **four trades**. At public VIP0 taker fees (`5.5 bps` on Bybit, `5.0 bps` on Binance) plus a modest `2.0 bps` of slippage per leg, one round-trip costs **`29.0 bps`** on your hedged notional.
+
+Do the division: earning `0.91 bps` per settlement against a `29.0 bps` entry-and-exit toll means you must hold a 10% spread for **32 consecutive settlements—more than 10.5 days**—just to break even. The market gives you half a day.
+
+And there is a second, quieter tax: **split collateral**. Because Bybit and Binance do not share a margin pool, an unlevered trader with \$100,000 has to park \$50,000 on Bybit and \$50,000 on Binance. Your hedged notional is only \$50,000, immediately cutting your percentage return on total capital in half before a single fee is paid.
+
+Put those pieces together across an equal-weighted basket of all eight coins—using a generous rule that enters whenever a spread hits 10% annualized and patiently waits for the spread to flip sign before exiting—and the math flips upside down.
+
+```{python}
+#| label: fig-story-3
+#| fig-cap: "After splitting collateral across two venues and paying entry-level fees, a 10%-threshold cross-venue carry rule loses money; only market-maker fee tiers stay slightly positive."
+labels = [
+    "Gross notional\ncarry",
+    "After 2× split\n(gross equity)",
+    "Net: MM tier\n(2 bps RT)",
+    "Net: VIP0 Maker\n(8 bps RT)",
+    "Net: VIP0 Taker\n(29 bps RT)",
+]
+vals = [
+    ew_taker["gross_notional_pct"],
+    ew_taker["gross_equity_pct"],
+    ew_mm["net_equity_pct"],
+    ew_maker["net_equity_pct"],
+    ew_taker["net_equity_pct"],
+]
+colors = [TEAL, TEAL, GOLD, RED, RED]
+
+fig = go.Figure(
+    go.Bar(
+        x=labels,
+        y=vals,
+        marker_color=colors,
+        text=[f"{v:+.2f}%" for v in vals],
+        textposition="outside",
+    )
+)
+fig.add_hline(y=0, line=dict(color=GREY, width=1))
+fig.update_layout(yaxis_title="12-month return (% of total equity)", showlegend=False)
+apply_theme(
+    fig,
+    title="Equal-weight 8-coin carry (10% entry threshold, hysteresis): gross vs net by fee tier",
+    source=SOURCE,
+    cutoff=CUTOFF,
+).show()
+```
+
+Even with perfect timing just before settlement, gross carry across the eight-coin average is **`{python} f"+{ew_taker['gross_notional_pct']:.2f}%"`** on notional, which drops to **`{python} f"+{ew_taker['gross_equity_pct']:.2f}%"`** on equity after the 2× collateral split. At public VIP0 taker fees and slippage, switching through `{python} f"{ew_taker['round_trips']:.0f}"` round-trips turns that into **`{python} f"{ew_taker['net_equity_pct']:.2f}%"`**. Even pure VIP0 maker orders (`8 bps` round-trip, zero slippage) finish at **`{python} f"{ew_maker['net_equity_pct']:.2f}%"`**. Only a desk operating at institutional market-maker friction (`~2 bps` round-trip or maker rebates) finishes modestly in the black at **`{python} f"{ew_mm['net_equity_pct']:+.2f}%"`** unlevered.
+
+Even the eye-popping `BNBUSDT` outlier turns out to be a rulebook quirk rather than free alpha: Binance sets BNB's baseline interest-rate component to `0.00%` (pinning Binance BNB funding to exactly zero in **55.5%** of all settlements), while Bybit uses the standard `+0.01%` (`+10.95%` annualized) baseline. That structural formula mismatch creates wider headline spreads, yet still decays with a **`{python} f"{bnb_s['spread_halflife_h']:.1f}"`-hour** half-life.
+
+## Why it matters
+
+When two major exchanges show almost identical perpetual funding rates—and snap any discrepancy shut in four to six hours—that is not evidence of an untapped goldmine. It is evidence that professional market makers with near-zero fees, portfolio margin, and automated execution are already sitting in the middle, absorbing the shocks and keeping the two venues welded together.
+
+For everyday traders, the takeaway is less glamorous but far more useful: an annualized percentage printed on a funding-rate dashboard only tells you what a position earns *if that spread stays open for a year*. When the spread evaporates in five hours and your ticket to enter costs thirty basis points, the fee schedule—not the funding rate—decides the outcome.
+
+Want to test whether a higher entry threshold, maker fees, or 2× leverage changes the picture on any of the eight coins? Open the interactive simulator below and run your own assumptions against the full 12-month record.
+
+::: {.study-links}
+[**▶ Try the simulator**Test your own symbol, fee tier, leverage and entry threshold.](simulator.qmd)
+[**Read the case study**Full methodology, volatility regimes, basis check and limitations.](case-study.qmd)
+:::
+
+{{< include /_partials/disclaimer.md >}}

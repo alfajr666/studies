@@ -1,0 +1,4 @@
+vol_regime,rv7_min_pct,rv7_max_pct,n_days,n_obs,mean_abs_spread_ann,median_abs_spread_ann,p95_abs_spread_ann,p99_abs_spread_ann,std_spread_ann,pct_gt_10pct,pct_gt_20pct
+Low,9.8,28.7,122,2928,4.33,3.26,12.14,16.72,5.88,9.94,0.27
+Mid,28.7,42.5,122,2928,4.83,3.66,12.82,19.76,6.75,12.06,0.99
+High,42.6,155.9,121,2904,4.5,3.49,12.42,18.99,6.24,11.36,0.79

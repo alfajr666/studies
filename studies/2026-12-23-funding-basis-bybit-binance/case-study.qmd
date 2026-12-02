@@ -1,0 +1,478 @@
+---
+title: "Case study · Is Cross-Venue Funding Still Harvestable After Costs?"
+subtitle: "How large and how persistent are perpetual funding-rate differences between Bybit and Binance on major USDT contracts, and what remains after fees, slippage, and split margin?"
+date: 2026-12-25
+categories: [crypto, case-study]
+description: "Practitioner study of 12 months of aligned 8h Bybit vs Binance funding rates across 8 USDT perps: persistence, half-life, BTC vol regimes, basis, and cost waterfall."
+image: figures/hero.png
+params:
+  cutoff: "2026-11-30"
+  window: "2025-12-01 → 2026-11-30"
+---
+
+<span class="piece-tag">Case study</span><span class="cutoff-badge">Data as of {{< meta params.cutoff >}} · Window {{< meta params.window >}}</span>
+
+```{python}
+#| include: false
+import polars as pl
+import plotly.graph_objects as go
+from plotly.subplots import make_subplots
+from IPython.display import Markdown
+from qlib.charts import apply_theme, annotate_event, GOLD, TEAL, GREY, GREY_DARK, RED
+
+CUTOFF = "2026-11-30"
+SOURCE = "Bybit v5 & Binance USDⓈ-M public APIs"
+
+spreads = pl.read_parquet("data/frozen/funding_spreads.parquet").with_columns(
+    pl.col("ts_utc").str.to_datetime(time_zone="UTC").alias("ts")
+)
+summary = pl.read_parquet("data/frozen/summary_metrics.parquet")
+vol_daily = pl.read_parquet("data/frozen/vol_regimes.parquet")
+vol_sum = pl.read_parquet("data/frozen/vol_regime_summary.parquet")
+basis = pl.read_parquet("data/frozen/basis_daily.parquet")
+waterfall = pl.read_parquet("data/frozen/carry_waterfall.parquet")
+
+btc_s = summary.filter(pl.col("symbol") == "BTCUSDT").to_dicts()[0]
+eth_s = summary.filter(pl.col("symbol") == "ETHUSDT").to_dicts()[0]
+sol_s = summary.filter(pl.col("symbol") == "SOLUSDT").to_dicts()[0]
+bnb_s = summary.filter(pl.col("symbol") == "BNBUSDT").to_dicts()[0]
+link_s = summary.filter(pl.col("symbol") == "LINKUSDT").to_dicts()[0]
+avax_s = summary.filter(pl.col("symbol") == "AVAXUSDT").to_dicts()[0]
+
+med_hl = float(summary["spread_halflife_h"].median())
+min_hl = float(summary["spread_halflife_h"].min())
+max_hl = float(summary["spread_halflife_h"].max())
+
+ew_t10 = waterfall.filter(
+    (pl.col("symbol") == "EQUAL_WEIGHT_8") & (pl.col("strategy") == "hyst_10pct_vip0_taker")
+).to_dicts()[0]
+ew_t10_lag1 = waterfall.filter(
+    (pl.col("symbol") == "EQUAL_WEIGHT_8") & (pl.col("strategy") == "hyst_10pct_vip0_taker_lag1")
+).to_dicts()[0]
+ew_m10 = waterfall.filter(
+    (pl.col("symbol") == "EQUAL_WEIGHT_8") & (pl.col("strategy") == "hyst_10pct_vip0_maker")
+).to_dicts()[0]
+ew_mm10 = waterfall.filter(
+    (pl.col("symbol") == "EQUAL_WEIGHT_8") & (pl.col("strategy") == "hyst_10pct_mm_2bp")
+).to_dicts()[0]
+ew_static = waterfall.filter(
+    (pl.col("symbol") == "EQUAL_WEIGHT_8") & (pl.col("strategy") == "static_1y_vip0_taker")
+).to_dicts()[0]
+
+# Top 10% BTC vol stats vs rest
+top10_dates = vol_daily.filter(pl.col("top10_vol")).select("date")
+p90_vol = float(vol_daily.filter(pl.col("top10_vol"))["btc_rv7_pct"].min())
+top10_sp = spreads.join(top10_dates, on="date", how="inner")
+rest_sp = spreads.join(top10_dates, on="date", how="anti")
+top10_p95 = float(top10_sp["abs_spread_ann"].quantile(0.95))
+rest_p95 = float(rest_sp["abs_spread_ann"].quantile(0.95))
+top10_gt20 = float((top10_sp["abs_spread_ann"] > 20.0).mean() * 100.0)
+rest_gt20 = float((rest_sp["abs_spread_ann"] > 20.0).mean() * 100.0)
+
+# Basis summary
+btc_b = basis.filter(pl.col("symbol") == "BTCUSDT")
+eth_b = basis.filter(pl.col("symbol") == "ETHUSDT")
+btc_bas_diff_mean = float(btc_b["basis_diff_bps"].mean())
+btc_bas_diff_sd = float(btc_b["basis_diff_bps"].std())
+eth_bas_diff_mean = float(eth_b["basis_diff_bps"].mean())
+eth_bas_diff_sd = float(eth_b["basis_diff_bps"].std())
+
+# Binance BNB zero-funding share
+bnb_bn_zero_pct = float((spreads.filter(pl.col("symbol") == "BNBUSDT")["binance_rate"] == 0.0).mean() * 100.0)
+```
+
+::: {.key-finding}
+**Summary**
+
+- **Spreads decay inside one settlement cycle:** Across 8,760 aligned 8-hour settlements on eight major USDT perpetuals (`2025-12-01` → `2026-11-30` UTC), the cross-venue spread (`Bybit − Binance`) has an AR(1) half-life of **`{python} f"{min_hl:.1f}"`–`{python} f"{max_hl:.1f}"` hours** (median **`{python} f"{med_hl:.1f}"` hours**)—shorter than a single 8-hour funding interval.
+- **Dislocations cluster in volatility tails:** Mean absolute spreads vary modestly across broad BTC 7-day realized volatility terciles (`4.33%` Low vs `4.50%` High), but extreme `>20%` dislocations triple outside Low vol (`0.27%` → `0.99%` Mid / `0.79%` High) and reach **`{python} f"{top10_gt20:.2f}%"`** inside the top BTC volatility decile (`RV7 ≥ {python} f"{p90_vol:.1f}%"`).
+- **Public VIP0 costs overwhelm naive carry:** On an equal-weighted 8-coin hysteresis rule (10% entry threshold, 2× capital split), gross notional carry of **`{python} f"+{ew_t10['gross_notional_pct']:.2f}%"`** drops to **`{python} f"+{ew_t10['gross_equity_pct']:.2f}%"`** gross equity and **`{python} f"{ew_t10['net_equity_pct']:.2f}%"`** net at VIP0 taker + slippage (`29 bps` RT). VIP0 maker (`8 bps` RT) still finishes negative at **`{python} f"{ew_m10['net_equity_pct']:.2f}%"`**; only institutional friction (`~2 bps` RT) stays slightly positive (**`{python} f"{ew_mm10['net_equity_pct']:+.2f}%"`** unlevered).
+:::
+
+## Context
+
+Perpetual futures drive crypto price discovery and leveraged positioning. Rather than expiring, perpetuals exchange a periodic **funding rate** every 8 hours between longs and shorts to anchor mark price to the spot index. Because liquidity is split across centralized venues with separate order books and margin engines, identical contracts on **Bybit** and **Binance** do not always price leverage identically. For exchange ops and risk teams, the cross-venue spread measures **venue fragmentation**, **market-maker arbitrage efficiency**, and **funding-formula design**; for treasury desks, it tests whether headline dispersion survives real execution friction and split-margin lock-up.
+
+## Problem
+
+Funding dashboards routinely annualize single-settlement spreads (`20%`–`70%`) as if they were persistent yields. Testing whether cross-venue carry is actually harvestable requires four checks:
+
+1. **Persistence (H1):** Are single-venue funding rates positively autocorrelated across multi-day regimes?
+2. **Convergence speed (H2a):** How quickly does `Bybit − Binance` mean-revert relative to an 8-hour settlement?
+3. **Stress sensitivity (H2b):** Do spreads widen reliably during elevated BTC realized volatility?
+4. **Friction waterfall (H3):** What survives after splitting collateral 50/50 across two venues and deducting public VIP0 fees plus slippage?
+
+## Data
+
+Data was pulled once from public REST APIs on **2 December 2026**, truncated to **`2025-12-01` → `2026-11-30` UTC**, and frozen offline with SHA-256 checksums in `data/frozen/manifest.json`.
+
+| Source | Endpoint | Coverage | Notes |
+|---|---|---|---|
+| Bybit v5 Linear Funding | `/v5/market/funding/history` | 8 symbols × 1,095 rows | Exact 8h UTC grid (`00/08/16`); 0 ms jitter |
+| Binance USDⓈ-M Funding | `/fapi/v1/fundingRate` | 8 symbols × 1,095 rows | Exact 8h UTC grid; ≤26 ms jitter snapped to hour |
+| Bybit v5 Daily Klines | `/kline`, `/index-price-kline`, `/premium-index-price-kline` | BTC, ETH × 375 days | 10-day warm-up for 7d vol; frozen to 365 days |
+| Binance USDⓈ-M Daily Klines | `/klines`, `/indexPriceKlines`, `/premiumIndexKlines` | BTC, ETH × 375 days | BTC 7d realized volatility & perp-vs-index basis |
+
+**Universe & integrity:** Eight liquid USDT linear perps active throughout the window (`BTCUSDT`, `ETHUSDT`, `SOLUSDT`, `XRPUSDT`, `DOGEUSDT`, `BNBUSDT`, `AVAXUSDT`, `LINKUSDT`). Spacing verification in `build.py` confirmed **zero missing settlements** and **zero temporary 4h/1h switches** (`8,760` matched pairs). Frozen files live in [`data/frozen/`](https://github.com/alfajr666/studies/tree/main/studies/2026-12-23-funding-basis-bybit-binance/data/frozen).
+
+## Approach
+
+We align every 8-hour UTC settlement, annualize venue rates, and compute $\Delta f_t = f^{\text{Bybit}}_t - f^{\text{Binance}}_t$. We estimate AR(1) persistence and half-life (with moving-block bootstrap CIs) for each venue and for the cross-venue spread, segment spreads by BTC 7-day realized volatility terciles plus the top decile, cross-check BTC/ETH perp-vs-index basis, and decompose gross carry through a full cost waterfall across fee tiers and timing assumptions.
+
+::: {.callout-note collapse="true"}
+## Method details & cost-model formulas
+
+- **Annualization:** $f_t = r_t \times 3 \times 365 \times 100$; spread $\Delta f_t = f^{\text{Bybit}}_t - f^{\text{Binance}}_t$.
+- **AR(1) half-life:** $t_{1/2} = \frac{-\ln 2}{\ln \phi} \times \Delta t$ for $0 < \phi < 1$ ($\Delta t = 8\text{h}$ or $24\text{h}$ daily). CIs use 2,000 moving-block bootstrap draws ($b = 9$ periods = 3 days).
+- **BTC 7d realized volatility:** $\text{RV}_{7,d} = \text{sd}(u_{d-6:d}) \times \sqrt{365} \times 100$ from Binance `BTCUSDT` daily log returns. Terciles: **Low ≤ 28.7%**, **Mid 28.7%–42.5%**, **High > 42.5%** (range `9.8%`–`155.9%`; top decile `≥ 61.3%`).
+- **Carry & cost model:** Unlevered 2× capital split assigns $0.5 E$ notional per leg (`50%` equity scaling). Round-trip (4 executions): VIP0 taker `21.0 bps` (`5.5` Bybit + `5.0` Binance per entry/exit) + `8.0 bps` slippage (`2 bps`/leg) = **`29.0 bps` RT**; VIP0 maker = **`8.0 bps` RT**; institutional MM = **`2.0 bps` RT**. Hysteresis enters when $|\Delta f_t| \ge T$ and holds until sign flip; `lag=0` is an upper bound (accruing rate known pre-settlement), while `lag=1` is strictly causal.
+:::
+
+## Analysis
+
+### 1. Annualized funding per venue (BTC & ETH)
+
+The 12-month sample spans a cooling crypto market in which Bitcoin fell from \$86,242 on 1 December 2025 to \$59,587 on 30 November 2026 (peaking near \$96,908 in mid-January). Reflecting subdued speculative leverage, mean annualized funding on `BTCUSDT` averaged **`{python} f"{btc_s['bybit_mean_ann']:.2f}%"`** on Bybit and **`{python} f"{btc_s['binance_mean_ann']:.2f}%"`** on Binance—far below the `+10.95%` baseline interest-rate clamp (`+0.01%` per 8h). `ETHUSDT` was even closer across venues: **`{python} f"{eth_s['bybit_mean_ann']:.2f}%"`** on Bybit versus **`{python} f"{eth_s['binance_mean_ann']:.2f}%"`** on Binance.
+
+```{python}
+#| label: fig-cs-1
+#| fig-cap: "Bybit and Binance BTC and ETH perpetual funding rates track each other tightly across macro regimes, diverging only briefly during liquidation waves."
+fig = make_subplots(
+    rows=2,
+    cols=1,
+    shared_xaxes=True,
+    vertical_spacing=0.10,
+    subplot_titles=("BTCUSDT · 7-day rolling annualized funding (%)", "ETHUSDT · 7-day rolling annualized funding (%)"),
+)
+for row_i, sym in enumerate(["BTCUSDT", "ETHUSDT"], start=1):
+    sub = (
+        spreads.filter(pl.col("symbol") == sym)
+        .sort("ts")
+        .with_columns(
+            pl.col("bybit_ann").rolling_mean(21).alias("byb_7d"),
+            pl.col("binance_ann").rolling_mean(21).alias("bn_7d"),
+        )
+        .drop_nulls(["byb_7d", "bn_7d"])
+    )
+    fig.add_scatter(
+        x=sub["ts"].to_list(),
+        y=sub["byb_7d"].to_list(),
+        name="Bybit",
+        legendgroup="bybit",
+        showlegend=(row_i == 1),
+        line=dict(color=GOLD, width=2),
+        row=row_i,
+        col=1,
+    )
+    fig.add_scatter(
+        x=sub["ts"].to_list(),
+        y=sub["bn_7d"].to_list(),
+        name="Binance",
+        legendgroup="binance",
+        showlegend=(row_i == 1),
+        line=dict(color=TEAL, width=2),
+        row=row_i,
+        col=1,
+    )
+    fig.add_hline(y=0, line=dict(color=GREY_DARK, dash="dot", width=1), row=row_i, col=1)
+
+fig.update_yaxes(title_text="Ann. funding (%)", row=1, col=1)
+fig.update_yaxes(title_text="Ann. funding (%)", row=2, col=1)
+fig.update_layout(height=540)
+apply_theme(fig, title="Annualized funding rates by venue: BTCUSDT and ETHUSDT", source=SOURCE, cutoff=CUTOFF).show()
+```
+
+Perp-vs-index daily basis confirms why the two venues stay tightly glued on majors. Over the 365 daily closes, `BTCUSDT` traded at an average basis of `-4.78 bps` on Bybit vs `-4.68 bps` on Binance (cross-venue basis difference **`{python} f"{btc_bas_diff_mean:+.2f} bps"`**, std **`{python} f"{btc_bas_diff_sd:.2f} bps"`**); `ETHUSDT` averaged `-4.95 bps` vs `-4.89 bps` (difference **`{python} f"{eth_bas_diff_mean:+.2f} bps"`**, std **`{python} f"{eth_bas_diff_sd:.2f} bps"`**). Both venues sat at a modest ~5 bps discount to spot index—the exact discount required to pull funding down from the `+10.95%` interest-rate floor toward ~2–3% realized carry.
+
+### 2. Cross-venue spread distribution & venue-formula microstructure
+
+Plotting the full 8-hour spread distribution reveals a stark split between BTC/ETH majors and liquid alts—and uncovers a structural formula difference on `BNBUSDT`.
+
+```{python}
+#| label: fig-cs-2
+#| fig-cap: "Cross-venue spreads cluster tightly around zero on BTC and ETH (std ~4.5% ann), while alts—especially BNBUSDT due to Binance's 0% interest-rate clamp—produce much fatter tails."
+fig = go.Figure()
+groups = [
+    ("BTC & ETH (majors)", ["BTCUSDT", "ETHUSDT"], TEAL, 0.70),
+    ("SOL, XRP, DOGE, AVAX, LINK", ["SOLUSDT", "XRPUSDT", "DOGEUSDT", "AVAXUSDT", "LINKUSDT"], GREY, 0.45),
+    ("BNBUSDT (0% Bn interest floor)", ["BNBUSDT"], GOLD, 0.65),
+]
+for label, syms, color, opacity in groups:
+    vals = (
+        spreads.filter(pl.col("symbol").is_in(syms))["spread_ann"]
+        .clip(-30.0, 30.0)
+        .to_list()
+    )
+    fig.add_histogram(
+        x=vals,
+        name=label,
+        histnorm="probability density",
+        xbins=dict(start=-30, end=30, size=1.0),
+        marker_color=color,
+        opacity=opacity,
+    )
+fig.add_vline(x=0, line=dict(color="#e6e6e6", width=1, dash="dot"))
+fig.add_vline(x=10, line=dict(color=GOLD, width=1, dash="dash"))
+fig.add_vline(x=-10, line=dict(color=GOLD, width=1, dash="dash"))
+fig.update_layout(
+    barmode="overlay",
+    xaxis_title="Cross-venue spread: Bybit − Binance (ann. %, clipped at ±30% for display)",
+    yaxis_title="Density",
+)
+apply_theme(fig, title="Distribution of 8-hour cross-venue funding spreads", source=SOURCE, cutoff=CUTOFF).show()
+```
+
+Two details stand out in @tbl-cs-1:
+
+1. **Tight majors, noisier alts:** On `BTCUSDT`, the cross-venue spread exceeds 10% annualized in only **`{python} f"{btc_s['pct_gt_10pct']:.1f}%"`** of settlements (33 brief episodes, max duration 16 hours) and **never** crosses 20% (`max = {python} f"{btc_s['max_abs_spread_ann']:.1f}%"`). On `SOLUSDT`, spreads cross 10% in **`{python} f"{sol_s['pct_gt_10pct']:.1f}%"`** of settlements and spike to **`{python} f"{sol_s['max_abs_spread_ann']:.1f}%"`** during the 7 February 2026 sell-off.
+2. **The `BNBUSDT` formula asymmetry:** `BNBUSDT` has by far the widest cross-venue dispersion (spread std **`{python} f"{bnb_s['spread_std_ann']:.2f}%"`**, `>10%` in **`{python} f"{bnb_s['pct_gt_10pct']:.1f}%"`** of settlements, max **`{python} f"{bnb_s['max_abs_spread_ann']:.1f}%"`**). Inspecting raw settlements exposes why: Binance sets `BNBUSDT`'s baseline interest-rate component to `0.00%` (resulting in Binance funding equal to **exactly `0.0000%` in `{python} f"{bnb_bn_zero_pct:.1f}%"` of all settlements**), whereas Bybit uses its standard `+0.01%` (`+10.95%` annualized) baseline. When spot-perp premiums sit inside the ±0.05% clamp band, Bybit automatically pins at `+10.95%` while Binance pins at `0.00%`—creating an artificial ~11% spread driven purely by contract specification rather than positioning imbalance.
+
+```{python}
+#| label: tbl-cs-1
+#| tbl-cap: "Summary statistics for aligned 8-hour funding rates, cross-venue spreads (Bybit − Binance), AR(1) half-life, and >10% spread episodes (1,095 settlements per symbol)."
+disp = summary.select(
+    [
+        pl.col("symbol").alias("Symbol"),
+        pl.col("bybit_mean_ann").map_elements(lambda v: f"{v:+.2f}%", return_dtype=pl.Utf8).alias("Bybit Mean"),
+        pl.col("binance_mean_ann").map_elements(lambda v: f"{v:+.2f}%", return_dtype=pl.Utf8).alias("Binance Mean"),
+        pl.col("spread_mean_ann").map_elements(lambda v: f"{v:+.2f}%", return_dtype=pl.Utf8).alias("Spread Mean"),
+        pl.col("spread_std_ann").map_elements(lambda v: f"{v:.2f}%", return_dtype=pl.Utf8).alias("Spread SD"),
+        pl.col("abs_spread_p95_ann").map_elements(lambda v: f"{v:.1f}%", return_dtype=pl.Utf8).alias("|Sp| p95"),
+        pl.col("spread_halflife_h").map_elements(lambda v: f"{v:.1f}h", return_dtype=pl.Utf8).alias("Sp Half-Life"),
+        pl.col("pct_gt_10pct").map_elements(lambda v: f"{v:.1f}%", return_dtype=pl.Utf8).alias("% >10%"),
+        pl.col("mean_ep_gt_10pct_h").map_elements(lambda v: f"{v:.1f}h", return_dtype=pl.Utf8).alias("Mean Ep >10%"),
+    ]
+)
+hdr = "| " + " | ".join(disp.columns) + " |\n|" + "---|" * len(disp.columns) + "\n"
+Markdown(hdr + "\n".join("| " + " | ".join(str(v) for v in r) + " |" for r in disp.iter_rows()))
+```
+
+### 3. Single-venue persistence vs cross-venue half-life
+
+Comparing AR(1) decay speeds across single venues versus the cross-venue spread resolves H1 and H2 cleanly.
+
+```{python}
+#| label: fig-cs-3
+#| fig-cap: "Single-venue funding regimes persist longer—especially on Binance (up to 13.5h at 8h cadence and 2.5 days on daily averages)—whereas cross-venue spreads decay in 3.3 to 6.0 hours across every coin."
+sm_ord = summary.sort("binance_halflife_h", descending=True)
+fig = go.Figure()
+fig.add_bar(
+    x=sm_ord["symbol"].to_list(),
+    y=sm_ord["binance_halflife_h"].to_list(),
+    name="Binance funding half-life",
+    marker_color=TEAL,
+)
+fig.add_bar(
+    x=sm_ord["symbol"].to_list(),
+    y=sm_ord["bybit_halflife_h"].to_list(),
+    name="Bybit funding half-life",
+    marker_color=GREY,
+)
+fig.add_bar(
+    x=sm_ord["symbol"].to_list(),
+    y=sm_ord["spread_halflife_h"].to_list(),
+    name="Cross-venue spread half-life (95% CI)",
+    marker_color=GOLD,
+    error_y=dict(
+        type="data",
+        symmetric=False,
+        array=(sm_ord["spread_halflife_hi_h"] - sm_ord["spread_halflife_h"]).to_list(),
+        arrayminus=(sm_ord["spread_halflife_h"] - sm_ord["spread_halflife_lo_h"]).to_list(),
+        color="#e6e6e6",
+    ),
+)
+fig.add_hline(y=8.0, line=dict(color=RED, dash="dash", width=1.2), annotation_text="1 funding cycle (8h)", annotation_font_color=RED)
+fig.update_layout(barmode="group", yaxis_title="AR(1) half-life (hours)")
+apply_theme(fig, title="AR(1) half-life by symbol: single-venue funding vs cross-venue spread", source=SOURCE, cutoff=CUTOFF).show()
+```
+
+Every coin exhibits positive single-venue autocorrelation at the 8-hour cadence (`φ = 0.29`–`0.66` on Binance, `0.20`–`0.54` on Bybit). Aggregated to daily averages (filtering out intraday settlement noise), Binance BTC funding displays a **`{python} f"{btc_s['daily_binance_halflife_d']:.2f}"`-day** half-life (`SOLUSDT`: **`{python} f"{sol_s['daily_binance_halflife_d']:.2f}"`** days, `BNBUSDT`: **`{python} f"{bnb_s['daily_binance_halflife_d']:.2f}"`** days), confirming that directional funding regimes on a single exchange persist for multiple days (H1). Notice also that **Binance funding is more autocorrelated than Bybit funding on every single one of the eight coins**—reflecting Binance's deeper, slower-moving open interest compared with Bybit's more reactive retail order flow.
+
+By contrast, the cross-venue *spread* mean-reverts relentlessly: AR(1) `φ` sits between `0.19` (`LINKUSDT`) and `0.39` (`BNBUSDT`, `ETHUSDT`), giving half-lives of **`{python} f"{min_hl:.1f}"` to `{python} f"{max_hl:.1f}"` hours**—with the upper bound of every single 95% block-bootstrap confidence interval still below 7 hours. Arbitrage desks compress inter-venue discrepancies faster than one funding settlement cycle.
+
+### 4. Spread behavior across BTC volatility regimes
+
+Does market turbulence blow cross-venue funding spreads apart? The empirical picture is more nuanced than a simple linear ramp.
+
+```{python}
+#| label: fig-cs-4
+#| fig-cap: "Average spreads change modestly across broad BTC volatility terciles, but extreme >20% dislocations triple once BTC exits the Low-volatility regime—and spike sharply inside the top decile of BTC volatility."
+reg_labels = [
+    f"Low RV\n(≤{vol_sum['rv7_max_pct'][0]:.1f}%)",
+    f"Mid RV\n({vol_sum['rv7_min_pct'][1]:.1f}–{vol_sum['rv7_max_pct'][1]:.1f}%)",
+    f"High RV\n(>{vol_sum['rv7_max_pct'][1]:.1f}%)",
+    f"Top 10% RV\n(≥{p90_vol:.1f}%)",
+]
+p95_vals = [
+    float(vol_sum["p95_abs_spread_ann"][0]),
+    float(vol_sum["p95_abs_spread_ann"][1]),
+    float(vol_sum["p95_abs_spread_ann"][2]),
+    top10_p95,
+]
+mean_vals = [
+    float(vol_sum["mean_abs_spread_ann"][0]),
+    float(vol_sum["mean_abs_spread_ann"][1]),
+    float(vol_sum["mean_abs_spread_ann"][2]),
+    float(top10_sp["abs_spread_ann"].mean()),
+]
+gt20_vals = [
+    float(vol_sum["pct_gt_20pct"][0]),
+    float(vol_sum["pct_gt_20pct"][1]),
+    float(vol_sum["pct_gt_20pct"][2]),
+    top10_gt20,
+]
+
+fig = make_subplots(specs=[[{"secondary_y": True}]])
+fig.add_bar(x=reg_labels, y=mean_vals, name="Mean |spread| (ann. %)", marker_color=GREY, secondary_y=False)
+fig.add_bar(x=reg_labels, y=p95_vals, name="95th pct |spread| (ann. %)", marker_color=TEAL, secondary_y=False)
+fig.add_scatter(
+    x=reg_labels,
+    y=gt20_vals,
+    name="% settlements >20% ann. (right axis)",
+    mode="lines+markers",
+    line=dict(color=GOLD, width=3),
+    marker=dict(size=9),
+    secondary_y=True,
+)
+fig.update_layout(barmode="group")
+fig.update_yaxes(title_text="|Spread| (ann. %)", secondary_y=False)
+fig.update_yaxes(title_text="Share >20% ann. (%)", secondary_y=True, showgrid=False)
+apply_theme(fig, title="Cross-venue |spread| and tail dislocations by BTC 7-day realized volatility regime", source=SOURCE, cutoff=CUTOFF).show()
+```
+
+Two important patterns emerge:
+- **Tail dislocations react strongly to volatility:** In the `Low` BTC volatility tercile (`RV7 ≤ 28.7%`), spreads cross 20% annualized in only **`{python} f"{vol_sum['pct_gt_20pct'][0]:.2f}%"`** of settlements. In `Mid` and `High` volatility terciles, that tail share triples (`{python} f"{vol_sum['pct_gt_20pct'][1]:.2f}%"` and `{python} f"{vol_sum['pct_gt_20pct'][2]:.2f}%"`), and inside the **top decile of BTC volatility (`RV7 ≥ {python} f"{p90_vol:.1f}%"`)**, `p95 |spread|` climbs to **`{python} f"{top10_p95:.1f}%"`** and `>20%` dislocations reach **`{python} f"{top10_gt20:.2f}%"`**—more than 3× the rest of the year (`{python} f"{rest_gt20:.2f}%"`).
+- **Idiosyncratic alt stress matters as much as BTC vol:** Why did the `Mid` BTC vol tercile post a slightly higher pooled mean (`4.83%`) than `High` (`4.50%`)? Because major alt-specific shocks (notably the 30 October 2026 `BNBUSDT` `-70.7%` and `XRPUSDT` `-36.1%` dislocations) occurred on days when BTC's own 7-day volatility was moderate, whereas BTC/ETH-led liquidation waves (such as 6–7 February 2026, `SOLUSDT +52.4%`) landed squarely in `High` / top-decile BTC volatility. On `ETHUSDT` and `SOLUSDT` specifically, mean `|spread|` rises cleanly from `Low` (`3.07%` / `4.64%`) to `High` (`3.67%` / `5.59%`).
+
+### 5. Gross vs net carry waterfall
+
+Finally, we test H3 directly by running the 12-month cost waterfall on the equal-weighted 8-coin basket under the hysteresis carry rule (`10%` annualized entry threshold, hold until spread flips sign).
+
+```{python}
+#| label: fig-cs-5
+#| fig-cap: "Splitting collateral across two exchanges halves gross carry immediately, and public VIP0 taker fees plus slippage push net 12-month return to −9.87% across the 8-coin average."
+fig = go.Figure(
+    go.Waterfall(
+        orientation="v",
+        measure=["absolute", "relative", "total", "relative", "relative", "total"],
+        x=[
+            "Gross notional<br>carry",
+            "2× capital split<br>(0.5× notional)",
+            "Gross equity<br>carry",
+            "VIP0 taker fees<br>(21 bps RT)",
+            "Slippage<br>(8 bps RT)",
+            "Net equity<br>return",
+        ],
+        y=[
+            ew_t10["gross_notional_pct"],
+            -ew_t10["capital_split_drag_pct"],
+            ew_t10["gross_equity_pct"],
+            -ew_t10["fee_drag_pct"],
+            -ew_t10["slippage_drag_pct"],
+            ew_t10["net_equity_pct"],
+        ],
+        text=[
+            f"+{ew_t10['gross_notional_pct']:.2f}%",
+            f"-{ew_t10['capital_split_drag_pct']:.2f}%",
+            f"+{ew_t10['gross_equity_pct']:.2f}%",
+            f"-{ew_t10['fee_drag_pct']:.2f}%",
+            f"-{ew_t10['slippage_drag_pct']:.2f}%",
+            f"{ew_t10['net_equity_pct']:+.2f}%",
+        ],
+        textposition="outside",
+        increasing=dict(marker=dict(color=TEAL)),
+        decreasing=dict(marker=dict(color=RED)),
+        totals=dict(marker=dict(color=GOLD)),
+        connector=dict(line=dict(color=GREY_DARK)),
+    )
+)
+fig.add_hline(y=0, line=dict(color=GREY, width=1))
+fig.update_layout(yaxis_title="12-month return (% of total equity)", showlegend=False)
+apply_theme(
+    fig,
+    title="Carry waterfall: equal-weight 8-coin basket (10% threshold, VIP0 taker + slippage)",
+    source=SOURCE,
+    cutoff=CUTOFF,
+).show()
+```
+
+Why is the fee drag (`-7.90%` on equity) nearly eight times larger than gross equity carry (`+1.04%`)? It comes down to a simple breakeven inequality. At a `10%` annualized spread (`0.91 bps` per 8h settlement), recovering a `29.0 bps` VIP0 taker + slippage round-trip requires **`31.8` consecutive 8-hour settlements (10.6 days)**. Yet across our 8 coins, `>10%` episodes average just **8.2 to 12.9 hours** (1.0 to 1.6 settlements). The trader pays the round-trip toll ~75 times per coin per year while collecting barely one settlement of spread per entry.
+
+@tbl-cs-2 tests whether alternative thresholds, maker execution, causal lag-1 timing, or zero-turnover static holds rescue the strategy.
+
+```{python}
+#| label: tbl-cs-2
+#| tbl-cap: "Equal-weight 8-coin 12-month carry across strategy variants and fee tiers (all figures % of total equity under 2× capital split)."
+strat_labels = {
+    "always_on_vip0_taker": "Always-on (0% thresh, VIP0 taker 29 bps)",
+    "hyst_10pct_vip0_taker": "Hysteresis 10% (VIP0 taker 29 bps, lag=0)",
+    "hyst_10pct_vip0_taker_lag1": "Hysteresis 10% (VIP0 taker 29 bps, causal lag=1)",
+    "hyst_10pct_vip0_maker": "Hysteresis 10% (VIP0 maker 8 bps, 0 slip)",
+    "hyst_10pct_mm_2bp": "Hysteresis 10% (MM / VIP9 2 bps RT)",
+    "hyst_20pct_vip0_taker": "Hysteresis 20% (VIP0 taker 29 bps, lag=0)",
+    "hyst_20pct_vip0_maker": "Hysteresis 20% (VIP0 maker 8 bps, 0 slip)",
+    "hyst_20pct_mm_2bp": "Hysteresis 20% (MM / VIP9 2 bps RT)",
+    "static_1y_vip0_taker": "Static 1-year hold (ex-post better side, 1 RT)",
+}
+order = list(strat_labels.keys())
+ew_tbl = (
+    waterfall.filter((pl.col("symbol") == "EQUAL_WEIGHT_8") & (pl.col("strategy").is_in(order)))
+    .with_columns(pl.col("strategy").replace_strict({k: i for i, k in enumerate(order)}).alias("_ord"))
+    .sort("_ord")
+    .select(
+        [
+            pl.col("strategy").replace_strict(strat_labels).alias("Strategy variant"),
+            pl.col("active_pct").map_elements(lambda v: f"{v:.1f}%", return_dtype=pl.Utf8).alias("Active"),
+            pl.col("round_trips").map_elements(lambda v: f"{v:.1f}", return_dtype=pl.Utf8).alias("RTs"),
+            pl.col("gross_equity_pct").map_elements(lambda v: f"{v:+.2f}%", return_dtype=pl.Utf8).alias("Gross Eq"),
+            (pl.col("fee_drag_pct") + pl.col("slippage_drag_pct"))
+            .map_elements(lambda v: f"-{v:.2f}%", return_dtype=pl.Utf8)
+            .alias("Cost Drag"),
+            pl.col("net_equity_pct").map_elements(lambda v: f"{v:+.2f}%", return_dtype=pl.Utf8).alias("Net Eq"),
+        ]
+    )
+)
+hdr2 = "| " + " | ".join(ew_tbl.columns) + " |\n|" + "---|" * len(ew_tbl.columns) + "\n"
+Markdown(hdr2 + "\n".join("| " + " | ".join(str(v) for v in r) + " |" for r in ew_tbl.iter_rows()))
+```
+
+Even raising the threshold to `20%` annualized leaves VIP0 taker at **`-0.69%`** and VIP0 maker at **`-0.07%`**. Switching from contemporaneous timing (`lag=0`) to strict causal `lag=1` cuts gross equity carry by two-thirds (`+1.04%` → **`{python} f"{ew_t10_lag1['gross_equity_pct']:+.2f}%"`**), illustrating how severely a 5-hour half-life punishes delayed entry. Even an idealized **static 1-year hold** with perfect hindsight of the richer venue earns only **`{python} f"{ew_static['net_equity_pct']:+.2f}%"`** unlevered (`+0.17%` on BTC, `+0.54%` on LINK, `-0.12%` on ETH)—well below risk-free stablecoin or T-bill yields.
+
+## Results
+
+- **H1 (Single-venue persistence) — Supported, with venue asymmetry:** Single-venue 8h autocorrelation is positive across all 8 coins (`φ = 0.20`–`0.66`), and daily Binance funding persists with half-lives up to 2.5 days (`BTCUSDT`). Binance is stickier than Bybit on every contract.
+- **H2 (Fast spread mean-reversion & vol dislocations) — Supported for mean-reversion; tail-driven for volatility:** Spread half-lives run `3.3`–`6.0` hours. Extreme `>20%` dislocations triple outside Low BTC vol and hit `1.80%` inside the top vol decile, while idiosyncratic alt shocks also trigger spikes during moderate BTC vol.
+- **H3 (Costs consume naive carry) — Strongly supported:** Every active threshold open to public VIP0 accounts—taker (`-9.87%`) or maker (`-1.97%`)—loses money on unlevered equity. Only institutional friction (`≤2 bps` RT) stays modestly positive (`+0.29%` unlevered).
+
+## Implications
+
+- **Exchange operations & product teams:** BTC/ETH funding convergence is already razor-tight (mean basis gap `≤0.1 bps`, half-life `5.5`–`5.9` hours). Persistent spread dispersion like `BNBUSDT` stems primarily from contract specification (Binance's `0.00%` interest floor vs Bybit's `+0.01%`) rather than liquidity failure.
+- **Risk & treasury desks:** Headline annualized spreads mean little unless scaled against episode duration and execution toll. Evaluate carry via $\text{breakeven holding periods} / \text{spread half-life}$—over `30×` at VIP0 taker and `~10×` at VIP0 maker here. Because unlevered carry on majors yielded under `1%` even at institutional tiers in 2026, capital efficiency (off-exchange unified custody, portfolio margin, and mid-cap coverage) is the binding constraint.
+
+## Limitations
+
+1. **VIP0 fees overstate institutional costs:** Market makers earn maker rebates (`-0.5` to `-1.5 bps`) and use off-exchange settlement to compress split-margin drag; conversely, passive fills incur adverse selection our zero-slippage maker case omits.
+2. **No basis MTM, borrow, or transfer delays:** Real sell-offs cause temporary cross-venue basis divergence and force urgent USDT transfers between exchanges, introducing latency, transfer fees, and liquidation risk on the losing leg.
+3. **Contract-formula differences:** As `BNBUSDT` shows, differences in interest floors, clamp bands, and occasional 4h/1h cadence shifts mix rulebook effects with genuine positioning imbalances.
+4. **Universe survivorship and selection:** Focusing on 8 top-tier liquid USDT perpetuals excludes newly listed mid-caps where spreads are wider—alongside thinner order books and steeper slippage.
+5. **Single-cycle regime dependence:** December 2025 – November 2026 was a cooling market (`BTC` down ~31%); bull-market leverage regimes can produce wider, stickier funding gaps.
+
+## What would change my view
+
+- **Spread half-life rising above 24–36 hours:** A structural friction (capital controls, settlement bottlenecks, or venue solvency concerns) slowing convergence from ~5 hours to >30 hours would allow episodes to clear maker costs.
+- **Walk-forward `lag=1` net carry `>3%` at VIP0 maker (`8 bps` RT):** Positive causal net equity return in a sustained bull-market sample, after realistic basis MTM stress, would reopen the case for mid-size desks on majors.
+- **Accessible unified cross-venue collateral:** Prime custody reducing the 2× capital split to `1.1×`–`1.2×` alongside `<3 bps` RT friction would roughly double net ROE while cutting rebalancing risk.
+
+## Reproduce this
+
+```bash
+git clone https://github.com/alfajr666/studies && cd studies
+uv sync
+just check 2026-12-23-funding-basis-bybit-binance    # verify frozen SHA-256 hashes & cutoff
+just build 2026-12-23-funding-basis-bybit-binance    # rebuild offline from data/raw/
+QUARTO_PYTHON=.venv/bin/python quarto render studies/2026-12-23-funding-basis-bybit-binance
+```
+
+[▶ Simulator](simulator.qmd) · [Story](story.qmd) · [← Study home](index.qmd)
+
+{{< include /_partials/disclaimer.md >}}

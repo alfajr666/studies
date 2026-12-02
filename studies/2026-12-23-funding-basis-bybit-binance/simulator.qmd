@@ -1,0 +1,227 @@
+---
+title: "Simulator · Cross-Venue Funding Carry (Bybit vs Binance)"
+subtitle: "Pick a coin, capital, fee tier, and entry spread threshold to see how much carry survives real trading friction."
+date: 2026-12-23
+categories: [crypto, simulator]
+description: "Interactive cross-venue funding carry simulator on 12 months of frozen Bybit vs Binance 8h funding data."
+toc: false
+params:
+  cutoff: "2026-11-30"
+  window: "2025-12-01 → 2026-11-30"
+---
+
+<span class="piece-tag">Simulator</span><span class="cutoff-badge">Data as of {{< meta params.cutoff >}} · Window {{< meta params.window >}}</span>
+
+Pick a perpetual contract, your total capital, your round-trip execution cost (fees + slippage across all four leg executions), and the annualized funding spread required to enter. The simulator replays all 1,095 aligned 8-hour settlements from `2025-12-01` to `2026-11-30` UTC directly in your browser on the frozen dataset.
+
+```{ojs}
+//| echo: false
+rawSpreads = FileAttachment("data/frozen/funding_spreads.csv").csv({typed: true})
+summaryRows = FileAttachment("data/frozen/summary_metrics.csv").csv({typed: true})
+gold = "#d4a843"; teal = "#4fb3bf"; grey = "#8a8a93"; red = "#d9534f"; grid = "#24242a"
+symbols = ["BTCUSDT", "ETHUSDT", "SOLUSDT", "XRPUSDT", "DOGEUSDT", "BNBUSDT", "AVAXUSDT", "LINKUSDT"]
+```
+
+::: {.sim-panel}
+```{ojs}
+//| echo: false
+viewof symbol = Inputs.select(symbols, {value: "SOLUSDT", label: "Symbol"})
+viewof capitalK = Inputs.range([10, 500], {value: 100, step: 10, label: "Total capital ($k)"})
+viewof rtCostBps = Inputs.range([0, 40], {value: 29, step: 0.5, label: "Round-trip cost (bps on notional)"})
+viewof threshAnn = Inputs.range([0, 30], {value: 10, step: 1, label: "Entry threshold (ann. %)"})
+viewof directionMode = Inputs.radio(
+  ["Both (long cheaper / short richer)", "Short Bybit / Long Binance only", "Long Bybit / Short Binance only"],
+  {value: "Both (long cheaper / short richer)", label: "Direction mode"}
+)
+viewof exitMode = Inputs.radio(
+  ["Hold until spread flips sign (hysteresis)", "Exit whenever |spread| < threshold"],
+  {value: "Hold until spread flips sign (hysteresis)", label: "Exit rule"}
+)
+viewof capitalMode = Inputs.radio(
+  ["2× capital split (1× per leg = 0.5× notional)", "2× levered per leg (1.0× notional)"],
+  {value: "2× capital split (1× per leg = 0.5× notional)", label: "Capital efficiency"}
+)
+```
+<small style="color:#8a8a93; font-family: 'IBM Plex Mono', monospace;">Reference round-trip costs (4 leg executions): VIP0 Taker + 2 bps/leg slip = <strong>29.0 bps</strong> · VIP0 Maker (0 slip) = <strong>8.0 bps</strong> · Institutional / MM ≈ <strong>2.0 bps</strong>.</small>
+:::
+
+```{ojs}
+//| echo: false
+symRows = rawSpreads
+  .filter(d => d.symbol === symbol)
+  .map(d => ({
+    ts: d.ts_utc instanceof Date ? d.ts_utc : new Date(d.ts_utc),
+    spread_dec: d.bybit_rate - d.binance_rate,
+    spread_ann: d.spread_ann,
+    bybit_ann: d.bybit_ann,
+    binance_ann: d.binance_ann
+  }))
+  .sort((a, b) => a.ts - b.ts)
+
+symMeta = summaryRows.find(d => d.symbol === symbol)
+
+function simulateCarry(rows, capUsd, rtBps, thresholdAnn, dirMode, exitRule, capMode) {
+  const capFactor = capMode.startsWith("2× capital split") ? 0.5 : 1.0;
+  const notionalUsd = capUsd * capFactor;
+  const thDec = (thresholdAnn / 100) / 1095;
+  const useHyst = exitRule.startsWith("Hold until");
+  const allowPos = dirMode !== "Long Bybit / Short Binance only";
+  const allowNeg = dirMode !== "Short Bybit / Long Binance only";
+
+  let pos = 0; // +1 = short Bybit / long Binance; -1 = long Bybit / short Binance
+  let cumGross = 0;
+  let cumCost = 0;
+  let switches = 0;
+  let roundTrips = 0;
+  let active = 0;
+  const path = [];
+
+  for (let i = 0; i < rows.length; i++) {
+    const r = rows[i];
+    const sig = r.spread_dec;
+    let target = pos;
+
+    if (!useHyst) {
+      if (allowPos && sig >= thDec) target = 1;
+      else if (allowNeg && sig <= -thDec) target = -1;
+      else target = 0;
+    } else {
+      if (pos === 0) {
+        if (allowPos && sig >= thDec) target = 1;
+        else if (allowNeg && sig <= -thDec) target = -1;
+      } else if (pos === 1) {
+        if (allowNeg && sig <= -thDec) target = -1;
+        else if (sig < 0) target = 0;
+      } else if (pos === -1) {
+        if (allowPos && sig >= thDec) target = 1;
+        else if (sig > 0) target = 0;
+      }
+    }
+
+    if (target !== pos) {
+      const rtFrac = Math.abs(target - pos) / 2;
+      roundTrips += rtFrac;
+      cumCost += notionalUsd * rtFrac * (rtBps / 1e4);
+      if (target !== 0) switches += 1;
+      pos = target;
+    }
+
+    if (pos !== 0) {
+      active += 1;
+      cumGross += notionalUsd * pos * r.spread_dec;
+    }
+
+    path.push({
+      ts: r.ts,
+      grossPct: (cumGross / capUsd) * 100,
+      netPct: ((cumGross - cumCost) / capUsd) * 100,
+      grossUsd: cumGross,
+      netUsd: cumGross - cumCost,
+      spreadAnn: r.spread_ann,
+      pos
+    });
+  }
+
+  // Close open position at cutoff so cost accounting is complete
+  if (pos !== 0 && path.length > 0) {
+    roundTrips += 0.5;
+    cumCost += notionalUsd * 0.5 * (rtBps / 1e4);
+    const last = path[path.length - 1];
+    last.netUsd = cumGross - cumCost;
+    last.netPct = (last.netUsd / capUsd) * 100;
+  }
+
+  const netUsd = cumGross - cumCost;
+  return {
+    path,
+    notionalUsd,
+    grossUsd: cumGross,
+    costUsd: cumCost,
+    netUsd,
+    grossAnnPct: (cumGross / capUsd) * 100,
+    costAnnPct: (cumCost / capUsd) * 100,
+    netAnnPct: (netUsd / capUsd) * 100,
+    switches,
+    roundTrips,
+    activePct: (active / rows.length) * 100
+  };
+}
+
+sim = simulateCarry(symRows, capitalK * 1000, rtCostBps, threshAnn, directionMode, exitMode, capitalMode)
+```
+
+::: {.sim-readout}
+```{ojs}
+//| echo: false
+fmtUsd = v => (v >= 0 ? "+$" : "-$") + Math.abs(v).toLocaleString("en-US", {maximumFractionDigits: 0});
+fmtPct = v => (v >= 0 ? "+" : "") + v.toFixed(2) + "%";
+md`**Annualized net return:** ${fmtPct(sim.netAnnPct)} (${fmtUsd(sim.netUsd)} on $${capitalK}k equity · $${(sim.notionalUsd/1000).toFixed(0)}k hedged notional)  
+Gross carry: **${fmtPct(sim.grossAnnPct)}** (${fmtUsd(sim.grossUsd)}) · Fee & slippage drag: **−${sim.costAnnPct.toFixed(2)}%** (−$${sim.costUsd.toLocaleString("en-US", {maximumFractionDigits: 0})})  
+Entries/flips: **${sim.switches}** (${sim.roundTrips.toFixed(1)} round-trips) · Active periods: **${sim.activePct.toFixed(1)}%** of 1,095 settlements · Empirical spread half-life: **${symMeta.spread_halflife_h.toFixed(1)}h**`
+```
+:::
+
+```{ojs}
+//| echo: false
+seriesLong = sim.path.flatMap(d => [
+  {ts: d.ts, series: "Gross carry (% equity)", val: d.grossPct},
+  {ts: d.ts, series: "Net carry after costs (% equity)", val: d.netPct}
+])
+
+Plot.plot({
+  title: `${symbol}: cumulative gross vs net carry (% of total equity, 12 months)`,
+  style: {background: "transparent", color: "#e6e6e6", fontFamily: "IBM Plex Mono"},
+  width: 780, height: 340, marginLeft: 55, grid: true,
+  x: {label: "Date (UTC)"},
+  y: {label: "Cumulative return (% of equity)"},
+  color: {
+    domain: ["Gross carry (% equity)", "Net carry after costs (% equity)"],
+    range: [teal, gold],
+    legend: true
+  },
+  marks: [
+    Plot.ruleY([0], {stroke: "#55555f", strokeDasharray: "3,3"}),
+    Plot.line(seriesLong, {x: "ts", y: "val", stroke: "series", strokeWidth: 2, tip: true})
+  ]
+})
+```
+
+```{ojs}
+//| echo: false
+Plot.plot({
+  title: `${symbol}: 8-hour cross-venue funding spread (Bybit − Binance, annualized %)`,
+  style: {background: "transparent", color: "#e6e6e6", fontFamily: "IBM Plex Mono"},
+  width: 780, height: 260, marginLeft: 55, grid: true,
+  x: {label: "Date (UTC)"},
+  y: {label: "Spread (ann. %)"},
+  marks: [
+    Plot.ruleY([0], {stroke: "#55555f"}),
+    Plot.ruleY([threshAnn, -threshAnn], {stroke: gold, strokeDasharray: "4,4", strokeOpacity: 0.7}),
+    Plot.barY(sim.path, {
+      x: "ts",
+      y: "spreadAnn",
+      fill: d => d.pos !== 0 ? gold : "#3a3a44",
+      fillOpacity: d => d.pos !== 0 ? 0.9 : 0.45
+    })
+  ]
+})
+```
+<small style="color:#8a8a93; font-family: 'IBM Plex Mono', monospace;">Gold bars indicate 8-hour settlements where the strategy holds an active hedged position; dashed gold lines show ±entry threshold. Source: Bybit v5 & Binance USDⓈ-M · Data as of {{< meta params.cutoff >}}.</small>
+
+## How the model works
+
+At each 8-hour UTC funding settlement (`00:00`, `08:00`, `16:00`), the cross-venue spread is $\Delta f_t = f^{\text{Bybit}}_t - f^{\text{Binance}}_t$, annualized as $\Delta f_t \times 3 \times 365$.
+
+- **Positioning:** Going **short Bybit / long Binance** earns $+\Delta f_t$ on hedged notional; going **long Bybit / short Binance** earns $-\Delta f_t$.
+- **Capital split:** Holding opposite legs on two separate exchanges with no cross-venue unified margin requires splitting equity 50/50 across both venues. At 1× unlevered margin per leg, $\$100\text{k}$ of total equity supports $\$50\text{k}$ long on one exchange and $\$50\text{k}$ short on the other (`0.5×` hedged notional). Selecting `2× levered per leg` doubles notional to `1.0×` equity (doubling both gross carry and cost drag, while introducing liquidation and rebalancing risk).
+- **Round-trip cost:** Opening and closing a hedged pair requires four leg executions (open leg A, open leg B, close leg A, close leg B). Public VIP0 taker fees (`5.5 bps` Bybit + `5.0 bps` Binance) total `21.0 bps` per round-trip; adding `2.0 bps` slippage per leg brings the VIP0 taker baseline to **`29.0 bps`**. Reversing directly from `+1` to `-1` pays one full round-trip (`1.0×` cost); opening from flat or closing to flat pays half a round-trip (`0.5×`).
+- **Execution timing (upper bound):** The simulator assumes the trader observes the accruing funding spread just before settlement and can enter before the snapshot. Because the spread's AR(1) half-life is only 3.3–6.0 hours, a strict lag-1 rule (entering only *after* seeing a completed settlement) earns even less gross carry.
+
+## Limits of this simulator
+
+- **No basis mark-to-market or liquidation risk:** Assumes you open and close both legs at identical perp prices; in sharp sell-offs, Bybit–Binance basis divergence can temporarily generate mark-to-market losses or margin calls on one exchange while the other holds idle profit.
+- **No transfer latency or rebalancing cost:** Moving USDT collateral between exchanges during directional price swings takes time and incurs on-chain fees or opportunity cost.
+- **Static fee & slippage slider:** Real slippage grows with order size and during the exact volatility spikes that create wide funding spreads.
+- **Historical snapshot:** Replays `2025-12-01` → `2026-11-30` UTC only. Different market cycles (e.g., sustained bull-market retail leverage) produce higher baseline funding levels.
+
+[← Back to the study](index.qmd) · [Story](story.qmd) · [Case study](case-study.qmd)

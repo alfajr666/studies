@@ -1,0 +1,113 @@
+---
+title: "Draft · The IPO That Went Limit-Up for a Week — and Why the Float Made It Possible"
+subtitle: "Stage 1 draft scaffold: KSEI post-listing baseline populated; awaiting manual IDX OHLCV & prospectus float % drop-in."
+date: 2026-12-15
+categories: [stocks, story]
+description: "Draft scaffold for Study 1 narrative on IDX IPO free float (2021–2026). Real KSEI baseline populated; daily ARA/offer-price metrics pending."
+params:
+  cutoff: "2026-11-30"
+---
+
+<span class="piece-tag">Story · Draft Scaffold</span><span class="cutoff-badge">Stage 1 KSEI backfill · Data as of {{< meta params.cutoff >}}</span>
+
+::: {.callout-warning}
+**Draft scaffold (Stage 1).** All numbers shown below come strictly from the frozen KSEI monthly ownership/static archive (`2020-12-30 → 2026-11-30`) and IHSG (`^JKSE`). Sections requiring IPO offer prices, prospectus free float %, daily ARA/ARB streak counts, or UMA/Special Monitoring Board dates are explicitly marked `[PENDING MANUAL IDX/PROSPECTUS DATA]`.
+:::
+
+```{python}
+#| include: false
+import plotly.graph_objects as go
+import polars as pl
+from qlib.charts import GOLD, GREY, RED, TEAL, apply_theme
+
+CUTOFF = "2026-11-30"
+SOURCE = "PT KSEI (BalanceposEfek & StatisEfek, 2020-12 → 2026-11); IHSG (^JKSE)"
+entrants = pl.read_parquet("data/frozen/ksei_new_entrants.parquet")
+
+n_total = entrants.height
+pct_below_m0 = float(entrants["below_m0_at_6m"].mean()) * 100
+med_ret_6m = float(entrants["ret_6m_pct"].median())
+med_excess_6m = float(entrants["excess_ret_6m_vs_ihsg_pct"].median())
+med_mdd_6m = float(entrants["max_drawdown_6m_pct"].median())
+med_scrip_m0 = float(entrants["scripless_pct_m0"].median())
+med_local_id_m0 = float(entrants["local_id_pct_m0"].median())
+```
+
+## Opening
+
+`[PENDING MANUAL IDX/PROSPECTUS DATA — opening scene featuring a verified low-float IDX IPO, its exact prospectus float %, offer price, consecutive day-1+ ARA streak from IDX daily OHLCV, and subsequent 180-day peak-to-trough drawdown.]`
+
+## What everyone assumed
+
+When a newly listed IDX stock locks limit-up (*Auto Rejection Atas*, ARA) for several sessions in a row, retail chatrooms usually read the move as overwhelming fundamental demand. In market-microstructure terms, however, price impact depends on the ratio of order flow to **tradable supply** — and at listing, tradable supply is bounded by how small the public float was designed to be.
+
+## What the Stage 1 KSEI data already shows
+
+Even before merging IPO offer prices and daily limit-up streaks, KSEI's monthly ownership and static-securities archives (`2020-12-30 → 2026-11-30`) already capture every IDX equity listed between `2021-01-01` and `2026-05-31` (`260` new entrants, each observed for at least six post-listing month-ends).
+
+- Across those **260** new entrants, **63.1%** traded below their first post-listing KSEI month-end price (`m0`) six months later.
+- The median 6-month KSEI month-end return from `m0` was **-14.5%** (**-17.0%** relative to IHSG), with a median 6-month peak-to-trough drawdown of **-31.9%**.
+- At their first post-listing month-end, the median entrant had **22.8%** of its shares in scripless KSEI custody and **16.5%** of total issued shares held by domestic retail investors (`Local ID`).
+
+```{python}
+#| label: fig-story-stage1-yearly
+#| fig-cap: "Across 2021–2024 IPO cohorts, 61%–70% of IDX new entrants traded below their first post-listing month-end price six months later (Stage 1 KSEI month-end baseline)."
+by_yr = (
+    entrants.group_by("listing_year")
+    .agg(
+        pl.len().alias("n"),
+        pl.col("ret_6m_pct").median().alias("med_ret_6m"),
+        pl.col("max_drawdown_6m_pct").median().alias("med_mdd_6m"),
+        (pl.col("below_m0_at_6m").mean() * 100.0).alias("pct_below"),
+    )
+    .sort("listing_year")
+)
+
+fig = go.Figure()
+fig.add_bar(
+    x=by_yr["listing_year"].cast(pl.Utf8).to_list(),
+    y=by_yr["med_mdd_6m"].to_list(),
+    name="Median 6m max drawdown (%)",
+    marker_color=RED,
+    text=[f"{v:.1f}% (n={n})" for v, n in zip(by_yr["med_mdd_6m"].to_list(), by_yr["n"].to_list(), strict=True)],
+    textposition="outside",
+)
+fig.add_bar(
+    x=by_yr["listing_year"].cast(pl.Utf8).to_list(),
+    y=by_yr["med_ret_6m"].to_list(),
+    name="Median 6m return from m0 (%)",
+    marker_color=GOLD,
+    text=[f"{v:+.1f}%" for v in by_yr["med_ret_6m"].to_list()],
+    textposition="outside",
+)
+fig.update_layout(
+    barmode="group",
+    yaxis_title="Percent (%)",
+    xaxis_title="IPO listing year (2026 through May 31 only)",
+    height=420,
+)
+apply_theme(
+    fig,
+    title="Stage 1 KSEI baseline: 6-month post-listing return & drawdown by cohort year",
+    source=SOURCE,
+    cutoff=CUTOFF,
+)
+fig.show()
+```
+
+`[PENDING MANUAL IDX/PROSPECTUS DATA — Chart 2: Day-1 return (close vs offer price) and consecutive ARA streak distribution by prospectus free-float bucket (<15%, 15–20%, 20–30%, >30%).]`
+
+## The turn
+
+`[PENDING MANUAL IDX/PROSPECTUS DATA — compare the initial ARA pop vs 180-trading-day BHAR vs IHSG, Amihud illiquidity after day 30, lock-up expiry CAR [-5, +10], and 12-month UMA / Special Monitoring Board incidence across prospectus float buckets.]`
+
+## Why it matters
+
+`[PENDING MANUAL IDX/PROSPECTUS DATA — connect empirical float-bucket findings to IDX listing standards and Indonesia's 15% minimum public-shareholding reform.]`
+
+::: {.study-links}
+[**▶ Try the Stage 1 simulator**Filter the 260 KSEI entrants and inspect post-listing paths yourself.](simulator.qmd)
+[**Read the case study scaffold**Sample construction waterfall, Stage 1 tables and Stage 2 H1–H5 plan.](case-study.qmd)
+:::
+
+{{< include /_partials/disclaimer.md >}}

@@ -1,0 +1,50 @@
+---
+title: "Free Float at IPO"
+subtitle: "Do IDX IPOs with a smaller float at listing have bigger first-day pops, longer ARA streaks and deeper drawdowns afterwards?"
+date: 2026-12-15
+categories: [stocks]
+description: "Snapshot study of IDX IPOs (2021–2026): Stage 1 KSEI ownership backfill live; awaiting manual IDX OHLCV & prospectus float % drop-in for full H1–H5."
+toc: false
+params:
+  cutoff: "2026-11-30"
+  window: "2021-01-01 → 2026-05-31 (KSEI panel 2020-12-30 → 2026-11-30)"
+---
+
+<span class="cutoff-badge">Stage 1: KSEI backfill · Data as of {{< meta params.cutoff >}} · Cohort {{< meta params.window >}}</span>
+
+::: {.callout-warning}
+**Stage 1: KSEI backfill ready — awaiting IDX daily OHLCV & prospectus float % drop-in.**
+This study currently freezes **72 monthly KSEI `BalanceposEfek` & `StatisEfek` archives** (`2020-12-30 → 2026-11-30`) plus the **IHSG (`^JKSE`)** benchmark. Because `idx.co.id` and `e-ipo.co.id` enforce Cloudflare challenges against automated HTTP requests, exact IPO offer prices, prospectus free-float %, listing boards, daily OHLCV (for day-1 pops, ARA/ARB streaks, Amihud illiquidity, and lock-up CAR), and UMA/Special Monitoring Board events are pending manual drop-in (`data/raw/manual_ipo_register.csv`, `manual_events.csv`, and `idx_daily/`). See [`README.md`](https://github.com/alfajr666/studies/blob/main/studies/2026-12-15-ipo-free-float/README.md) for the exact drop-in schema.
+:::
+
+::: {.key-finding}
+**Stage 1 KSEI baseline (no offer-price or daily ARA claims yet):** Across **260** IDX equity new entrants listed between `2021-01-01` and `2026-05-31`, **63.1%** traded below their first post-listing KSEI month-end price (`m0`) six months later, with a median 6-month KSEI month-end return of **-14.5%** (**-17.0%** vs IHSG) and a median 6-month peak-to-trough drawdown of **-31.9%**. Full H1–H5 tests on prospectus free float %, day-1 pops, ARA streaks, lock-ups, and UMA flags will unlock once Stage 2 manual data is merged.
+:::
+
+::: {.study-links}
+[**▶ Simulator (Stage 1)**Explore all 260 KSEI new entrants' scripless ratios, retail share and 6–12m month-end drawdowns.](simulator.qmd)
+[**Story (Draft scaffold)**Narrative draft with Stage 1 KSEI baseline and explicit Stage 2 placeholders.](story.qmd)
+[**Case study (Draft scaffold)**Practitioner framework, KSEI sample waterfall and Stage 2 H1–H5 plan.](case-study.qmd)
+[**Data & code**Frozen KSEI tables, manifest, pull/build scripts and manual drop-in spec.](https://github.com/alfajr666/studies/tree/main/studies/2026-12-15-ipo-free-float)
+:::
+
+## Stage 1 frozen data inventory
+
+| Frozen table | Rows | Description |
+|---|---:|---|
+| `ksei_monthly_equities.{parquet,csv}` | 65,516 | Full monthly KSEI `BalanceposEfek` equity panel (`1,015` equities × `72` month-ends, `2020-12-30 → 2026-11-30`). |
+| `ksei_new_entrants.{parquet,csv}` | 260 | IDX equity new entrants (`2021-01-01 → 2026-05-31`) with `m0` scripless ratio, Local Individual/Corporate/Foreign share, and 1/3/6/12m KSEI returns & drawdowns. |
+| `ksei_entrant_paths.{parquet,csv}` | 3,373 | Normalized monthly price & ownership trajectories (`m0 → m12`) for each entrant vs matched IHSG (`^JKSE`). |
+| `ihsg_monthly.{parquet,csv}` | 72 | Month-end IHSG (`^JKSE`) closes aligned to KSEI publication dates. |
+
+## Reproduce
+
+```bash
+git clone https://github.com/alfajr666/studies && cd studies
+uv sync
+just check 2026-12-15-ipo-free-float        # verify frozen KSEI data hashes
+just build 2026-12-15-ipo-free-float        # rebuild offline from data/raw/ (auto-merges manual CSVs when present)
+just render                                 # rebuild every page from frozen data
+```
+
+{{< include /_partials/disclaimer.md >}}
