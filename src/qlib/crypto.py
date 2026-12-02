@@ -76,17 +76,27 @@ def _finish(df: pl.DataFrame, venue: str, symbol: str, start: datetime, end: dat
     )
 
 
-def orderbook_snapshot(venue: str, symbol: str, depth: int = 200) -> dict:
+_BINANCE_LIMITS = (5, 10, 20, 50, 100, 500, 1000)
+
+
+def _binance_limit(depth: int) -> int:
+    for lim in _BINANCE_LIMITS:
+        if lim >= depth:
+            return lim
+    return 1000
+
+
+def orderbook_snapshot(venue: str, symbol: str, depth: int = 500) -> dict:
     """One L2 snapshot: {'ts','venue','symbol','bids':[[p,q]...],'asks':[[p,q]...]}."""
     now = datetime.now(UTC)
     if venue == "bybit":
         raw = json.loads(get(f"{BYBIT}/v5/market/orderbook",
-                             {"category": "linear", "symbol": symbol, "limit": depth}, cache=False, pause=0.1))
+                             {"category": "linear", "symbol": symbol, "limit": min(depth, 500)}, cache=False, pause=0.1))
         r = raw["result"]
         bids, asks = r["b"], r["a"]
     elif venue == "binance":
         raw = json.loads(get(f"{BINANCE_FAPI}/fapi/v1/depth",
-                             {"symbol": symbol, "limit": min(depth, 1000)}, cache=False, pause=0.1))
+                             {"symbol": symbol, "limit": _binance_limit(depth)}, cache=False, pause=0.1))
         bids, asks = raw["bids"], raw["asks"]
     else:
         raise ValueError(venue)
