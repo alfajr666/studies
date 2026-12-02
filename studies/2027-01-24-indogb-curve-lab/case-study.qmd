@@ -1,0 +1,448 @@
+---
+title: "Case Study · Level, Slope, Curvature: Factor Decomposition of the INDOGB Curve"
+subtitle: "How did Indonesia's government yield curve evolve across level, slope, and curvature in 2026, and what do PCA, US Treasury spreads, and ex-post real yields imply for fixed-income risk?"
+date: 2027-01-26
+categories: [bonds, case-study]
+description: "Practitioner factor decomposition of DJPPR INDOGB curves (2019–Nov 2026): Diebold-Li Nelson-Siegel (5.4 bps median RMSE), 71.3% 2026 level PCA, UST spread decoupling, and ~4% real 10Y yields."
+image: figures/hero.png
+params:
+  cutoff: "2026-11-30"
+  window: "2019-01-02 → 2026-11-27"
+---
+
+<span class="piece-tag">Case study</span><span class="cutoff-badge">Data as of {{< meta params.cutoff >}} · Window {{< meta params.window >}}</span>
+
+```{python}
+#| include: false
+import numpy as np
+import polars as pl
+import plotly.graph_objects as go
+from plotly.subplots import make_subplots
+import statsmodels.api as sm
+from scipy import stats as sp_stats
+from IPython.display import Markdown
+from qlib.charts import apply_theme, annotate_event, shade_period, GOLD, TEAL, GREY, GREY_DARK, RED
+from qlib.stats import nelson_siegel
+
+CUTOFF = "2026-11-30"
+SRC_DJPPR = "DJPPR Primary-Dealer Sovereign Benchmarks (SUN & SBSN) & PHEI IGSYC Snapshot"
+SRC_UST = "DJPPR Benchmarks & Yahoo Finance US Treasury Proxies (^TNX, ^FVX, 2YY=F)"
+SRC_MACRO = "DJPPR Benchmarks, Bank Indonesia (BI Rate & CPI), ECB/Frankfurter USD/IDR"
+
+curve = pl.read_parquet("data/frozen/curve_daily.parquet")
+ns = pl.read_parquet("data/frozen/ns_factors_daily.parquet")
+pca = pl.read_parquet("data/frozen/pca_summary.parquet")
+snaps = pl.read_parquet("data/frozen/curve_snapshots.parquet")
+ry = pl.read_parquet("data/frozen/real_yield_monthly.parquet")
+bi_rate = pl.read_parquet("data/frozen/bi_rate.parquet")
+
+c26 = curve.filter(pl.col("date") >= pl.date(2026, 1, 1))
+end25 = curve.filter(pl.col("date") <= pl.date(2025, 12, 31)).drop_nulls(subset=["y_2y", "y_10y"]).tail(1).row(0, named=True)
+jun_sp = c26.filter(pl.col("date") <= pl.date(2026, 7, 31)).sort("spread_10y_bps", descending=True).head(1).row(0, named=True)
+jun_inv = c26.drop_nulls(subset=["slope_2s10s_bps"]).sort("slope_2s10s_bps").head(1).row(0, named=True)
+oct_sell = c26.filter((pl.col("date") >= pl.date(2026, 10, 1)) & (pl.col("date") <= pl.date(2026, 11, 5))).sort("y_10y", descending=True).head(1).row(0, named=True)
+peak10_26 = c26.sort("y_10y", descending=True).head(1).row(0, named=True)
+cutoff_r = c26.tail(1).row(0, named=True)
+
+dl_med_rmse = float(ns["rmse_bps"].median())
+dl_mean_rmse = float(ns["rmse_bps"].mean())
+free_med_rmse = float(ns["rmse_free_bps"].median())
+n_blowup = ns.filter((pl.col("b1_free").abs() > 15.0) | (pl.col("lam_free") > 12.0)).height
+
+pca_full = pca.filter(pl.col("sample") == "2022-2026 Full")
+pca_26 = pca.filter(pl.col("sample") == "2026 YTD")
+pc1_f = float(pca_full.filter(pl.col("pc") == "PC1")["var_explained_pct"][0])
+pc2_f = float(pca_full.filter(pl.col("pc") == "PC2")["var_explained_pct"][0])
+pc3_f = float(pca_full.filter(pl.col("pc") == "PC3")["var_explained_pct"][0])
+cum3_f = float(pca_full.filter(pl.col("pc") == "PC3")["cum_var_pct"][0])
+
+pc1_26 = float(pca_26.filter(pl.col("pc") == "PC1")["var_explained_pct"][0])
+pc2_26 = float(pca_26.filter(pl.col("pc") == "PC2")["var_explained_pct"][0])
+pc3_26 = float(pca_26.filter(pl.col("pc") == "PC3")["var_explained_pct"][0])
+cum3_26 = float(pca_26.filter(pl.col("pc") == "PC3")["cum_var_pct"][0])
+
+# Weekly OLS factor driver regressions (non-overlapping 5-trading-day blocks)
+ns_w = (
+    ns.with_row_index("i")
+    .filter(pl.col("i") % 5 == 0)
+    .with_columns(
+        (pl.col("b0").diff() * 100.0).alias("db0_bps"),
+        (pl.col("b1").diff() * 100.0).alias("db1_bps"),
+        (pl.col("y_10y").diff() * 100.0).alias("dy10_bps"),
+        (pl.col("actual_2s10s_bps").diff()).alias("d2s10s_bps"),
+        (pl.col("ust_10y_pct").diff() * 100.0).alias("dust10_bps"),
+        ((pl.col("usdidr") / pl.col("usdidr").shift(1) - 1.0) * 100.0).alias("dfx_pct"),
+        (pl.col("bi_rate_pct").diff() * 100.0).alias("dbi_bps"),
+    )
+    .drop_nulls(subset=["db0_bps", "dust10_bps", "dfx_pct", "dbi_bps"])
+)
+
+def run_driver_ols(df_in: pl.DataFrame, y_col: str) -> dict:
+    X = sm.add_constant(df_in.select(["dbi_bps", "dfx_pct", "dust10_bps"]).to_numpy())
+    y = df_in[y_col].to_numpy()
+    fit = sm.OLS(y, X).fit(cov_type="HC3")
+    return dict(
+        n=len(y),
+        r2=fit.rsquared,
+        b_bi=fit.params[1], se_bi=fit.bse[1], t_bi=fit.tvalues[1], p_bi=fit.pvalues[1],
+        b_fx=fit.params[2], se_fx=fit.bse[2], t_fx=fit.tvalues[2], p_fx=fit.pvalues[2],
+        b_ust=fit.params[3], se_ust=fit.bse[3], t_ust=fit.tvalues[3], p_ust=fit.pvalues[3],
+    )
+
+reg_dy10_all = run_driver_ols(ns_w, "dy10_bps")
+reg_db0_all = run_driver_ols(ns_w, "db0_bps")
+reg_d2s10s_all = run_driver_ols(ns_w, "d2s10s_bps")
+reg_dy10_26 = run_driver_ols(ns_w.filter(pl.col("date") >= pl.date(2026, 1, 1)), "dy10_bps")
+
+c19 = curve.drop_nulls(subset=["y_10y", "ust_10y_pct", "spread_10y_bps"])
+sp10_mean_all = float(c19["spread_10y_bps"].mean())
+sp10_mean_26 = float(c26["spread_10y_bps"].mean())
+sp5_max_26 = float(c26.drop_nulls(subset=["spread_5y_bps"])["spread_5y_bps"].max())
+
+ry_valid = ry.drop_nulls(subset=["real_10y_pct"])
+ry_mean = float(ry_valid["real_10y_pct"].mean())
+ry_min = ry_valid.sort("real_10y_pct").head(1).row(0, named=True)
+ry_max = ry_valid.sort("real_10y_pct", descending=True).head(1).row(0, named=True)
+ry_sep26 = ry.filter(pl.col("year_month") == "2026-09").row(0, named=True)
+```
+
+::: {.key-finding}
+**Summary**
+
+- **H1 confirmed — Level dominates (`{python} f"{pc1_26:.1f}%"` in 2026), FX drives weekly moves:** Daily Diebold-Li Nelson-Siegel fits ($\lambda = 2.0\text{Y}$) across `2Y–25Y` (`n = 1,161` days) achieve **`{python} f"{dl_med_rmse:.2f}"` bps** median RMSE (`{python} f"{dl_mean_rmse:.2f}"` bps mean). PCA on daily yield changes shows **PC1 (Level)** explained **`{python} f"{pc1_26:.1f}%"`** of 2026 curve variance (vs **`{python} f"{pc1_f:.1f}%"`** across 2022–2026), **PC2 (Slope)** **`{python} f"{pc2_26:.1f}%"`**, and **PC3 (Curvature)** **`{python} f"{pc3_26:.1f}%"`** (**`{python} f"{cum3_26:.1f}%"`** cumulative). In weekly OLS (`n = 232`), a `1%` rupiah depreciation lifts 10Y INDOGB by **`{python} f"{reg_dy10_all['b_fx']:+.2f}"` bps** ($t = `{python} f"{reg_dy10_all['t_fx']:.2f}"`$, $p < 10^{-6}$), while BI Rate hikes flatten `2s10s` by **`{python} f"{reg_d2s10s_all['b_bi']:+.2f}"` bps per 1 bp hike** ($t = `{python} f"{reg_d2s10s_all['t_bi']:.2f}"`$).
+- **H2 confirmed — INDOGB–UST spreads widened sharply in domestic stress months:** The 10Y INDOGB–UST spread expanded from **`{python} f"{end25['spread_10y_bps']:+.1f}"` bps** (`2025-12-31`) to **`{python} f"{jun_sp['spread_10y_bps']:+.1f}"` bps** on `2026-06-11` (with 5Y reaching **`{python} f"{sp5_max_26:+.1f}"` bps**), compressed to **`+213.3 bps`** average in September as 10Y UST approached `5.0%`, and widened back to **`{python} f"{oct_sell['spread_10y_bps']:+.1f}"` bps** during the October–November sell-off (`2026-11-02`), ending at **`{python} f"{cutoff_r['spread_10y_bps']:+.1f}"` bps** (`7.70%` vs `4.94%`).
+- **H3 confirmed — Ex-post real 10Y yield stayed near +4%:** Across 93 months (`2019-01` → `2026-09`), ex-post real 10Y yield (`10Y − CPI YoY`) averaged **`{python} f"{ry_mean:.2f}%"`**. After a temporary February 2026 dip to **`+1.64%`** (`4.76%` CPI), disinflation kept CPI at `2.42%–3.28%` YoY (`Apr–Sep 2026`), sustaining real 10Y yields at **`+3.83%` to `+4.36%`** (`{python} f"{ry_sep26['real_10y_pct']:.2f}%"` in September 2026).
+:::
+
+## Context
+
+In emerging-market sovereign fixed income, treating "the 10-year yield" as a single scalar hides two operational risks that bank treasury, ALM, and sovereign risk desks manage every day: **non-parallel curve deformation** and **spread-versus-beta attribution**.
+
+Between January 2019 and November 2026, Indonesia's rupiah government bond (INDOGB) curve traversed four distinct monetary regimes: pre-pandemic tightening (`2019`), pandemic quantitative easing (`2020–2021`), post-COVID global hikes (`2022–2024`), a domestic easing cycle (`2025`, BI Rate cut to `4.75%`), and a sharp rupiah-and-liquidity tightening shock in `2026` (`BI Rate` hiked `+125 bps` back to `6.00%` alongside heavy SRBI issuance). For desks running duration, curve-steepener, or cross-market UST-hedged books, the critical question is how much of 2026's curve move was global rate beta versus domestic factor rotation.
+
+## Problem
+
+Risk and treasury teams monitoring Indonesian sovereign curves face three empirical questions:
+
+1. **Factor structure & numerical stability (H1):** How accurately does a three-factor Nelson-Siegel curve fit DJPPR's multi-tenor sovereign benchmarks (`2Y–25Y`), how well do its level/slope/curvature factors map onto empirical PCA components of daily yield changes, and what macro variables (`ΔBI Rate`, `ΔUSD/IDR`, `ΔUST 10Y`) drive each factor?
+2. **Sovereign spread decoupling (H2):** Did the `INDOGB − UST` spread act as a constant risk premium in 2026, or did it widen asymmetrically during mid-year FX/SRBI stress and the Q4 equity/bond sell-off?
+3. **Real-yield buffer (H3):** How did ex-post real 10-year yields (`10Y nominal − CPI YoY`) compare in 2026 against Indonesia's `2019–2026` historical distribution?
+
+## Data
+
+| Source | Coverage | Frequency & Format | Notes |
+|---|---|---|---|
+| DJPPR SUN Benchmark Quotes (`S10` fallback) | `2019-01-02` → `2026-11-27` (`1,910` trading days) | Daily; XLSX (`2019–2024`) + PDF (`2025–2026`) | `5Y`, `10Y`, `15Y`, `20Y` primary-dealer benchmark series (`FR` bonds) |
+| DJPPR SBSN Benchmark Quotes (`S10` fallback) | `2022-01-03` → `2026-11-27` (`1,172` trading days) | Daily; PDF (`2022–2026`) | `2Y`, `4Y`, `12/13Y`, `25Y` benchmark sukuk (`PBS` series) |
+| PHEI IGSYC Snapshot (`S10`) | `2026-11-30` cutoff cross-check | HTML snapshot | `0.1Y–40Y` zero/par curve & exact benchmark residual TTMs |
+| US Treasury Yields (`S11`) | `2019-01-02` → `2026-11-30` (`2YY=F` from `2021-12-02`) | Daily JSON via Yahoo Finance (`^TNX`, `^FVX`, `^TYX`, `^IRX`, `2YY=F`) | Verified against `home.treasury.gov/.../yield.xml` on `2026-12-01` (`5.054%` vs `5.06%` 10Y; `4.887%` vs `4.89%` 5Y) |
+| Bank Indonesia Policy Rate (`S9`) | `2019-01-01` → `2026-11-30` (`96` monthly observations) | HTML (`HiddenFieldChartData`) | Official BI Rate levels (`3.50%`–`6.25%`) and exact decision dates |
+| Bank Indonesia CPI YoY (`S12`) | `2019-01` → `2026-09` (`93` months) | Paginated HTML table (`data-inflasi.aspx`) | Official monthly YoY CPI; `2026-09` (`3.28%`) is the latest print published at cutoff |
+| USD/IDR Reference Rate (`S13` open fallback) | `2019-01-02` → `2026-11-30` | Daily JSON via `api.frankfurter.app` (ECB reference) | Aligned via backward `asof` join (`≤5d`) |
+
+**Universe & data-hygiene notes:**
+
+- **Multi-tenor fallback documentation:** Because public PHEI (`phei.co.id`) exposes only today/yesterday IGSYC snapshots without a free multi-year archive, `build.py` constructs the daily multi-tenor panel (`2Y, 4Y, 5Y, 10Y, 15Y, 20Y, 25Y`) from DJPPR's official primary-dealer quotes. Note that `2Y`, `4Y`, and `25Y` SBSN benchmark series begin in January 2022 (`1,161` days with `≥6` tenors through `2026-11-27`), whereas `5Y–20Y` SUN benchmarks span the full `2019–2026` window (`1,910` days).
+- **Source price-in-yield typo removal:** In `djppr_sun_2023.xlsx`, four consecutive rows (`2023-09-25` through `2023-09-29`) mistakenly carry 5Y bond *prices* (`100.07`, `99.78`, `99.56`, `99.46`) inside the `20Y Yield` column. `build.py` rejects any yield outside `[2.0%, 15.0%]` so those four cells remain `null` rather than corrupting Nelson-Siegel or PCA covariance estimates.
+- **Residual-maturity & annual benchmark roll:** DJPPR rotates benchmark series every January (e.g., `2026` uses `PBS030` as `2Y` with `1.62Y` residual TTM at cutoff, `PBS040` as `4Y` at `3.96Y`, `FR0109` as `5Y` at `4.28Y`, `FR0108` as `10Y` at `9.38Y`). Those annual series handoffs explain isolated year-start jumps (such as `-76 bps` in `4Y` on `2024-01-02`).
+
+Frozen files: [`data/frozen/`](https://github.com/alfajr666/studies/tree/main/studies/2027-01-24-indogb-curve-lab/data/frozen).
+
+## Approach
+
+We fit daily Nelson-Siegel curves across `2022-01-07` → `2026-11-27` using both unconstrained `qlib.stats.nelson_siegel_fit` (free $\lambda$) and fixed-$\lambda$ Diebold-Li ($\lambda = 2.0\text{Y}$) ordinary least squares, cross-check the daily factors against an eigen-decomposition (PCA) of daily yield changes $\Delta y_t$ (in bps), test macro factor betas via non-overlapping weekly HC3-robust OLS regressions, and track `INDOGB − UST` spreads plus ex-post real 10Y yields back to January 2019.
+
+::: {.callout-note collapse="true"}
+## Method details & why we fix $\lambda = 2.0\text{Y}$ for factor tracking
+
+1. **Nelson-Siegel & collinearity diagnostics:** The Nelson-Siegel yield curve at maturity $\tau$ is
+   $$y(\tau) = \beta_0 + \beta_1\left(\frac{1 - e^{-\tau/\lambda}}{\tau/\lambda}\right) + \beta_2\left(\frac{1 - e^{-\tau/\lambda}}{\tau/\lambda} - e^{-\tau/\lambda}\right)$$
+   While unconstrained nonlinear least squares (`nelson_siegel_fit`) yields a slightly lower median fit error (**`{python} f"{free_med_rmse:.2f}"` bps**), when the curve is flat or inverted (`2023–2024` and `2026`), $\lambda$ drifts above `12` on **`{python} n_blowup` of `1,161` days**, making the slope and curvature loadings nearly collinear and causing $\beta_1, \beta_2$ to explode into offsetting thousands. Fixing $\lambda = 2.0\text{Y}$ (Diebold-Li, 2006 — putting peak curvature loading at $\tau \approx 3.59\text{Y}$, right in the `2Y–5Y` belly) eliminates collinearity completely at a cost of just **~1.2 bps** median RMSE (**`{python} f"{dl_med_rmse:.2f}"` bps** median, **`{python} f"{dl_mean_rmse:.2f}"` bps** mean).
+2. **PCA on daily changes:** We form the covariance matrix of daily yield differences $\Delta y_t \in \mathbb{R}^{7}$ (in bps across `[2Y, 4Y, 5Y, 10Y, 15Y, 20Y, 25Y]`) for both the full multi-tenor sample (`n = 1,152` diffs) and `2026 YTD` (`n = 217` diffs), orienting eigenvectors canonically (PC1 sum $>0$, PC2 `10Y − 2Y` $>0$, PC3 belly $>$ wings), and correlate daily PC scores against $\Delta\beta_0, \Delta\beta_1, \Delta\beta_2$.
+3. **Weekly macro driver OLS:** Using non-overlapping 5-trading-day blocks (`n = 232`), we estimate $\Delta F_t = \alpha + \gamma_{\text{BI}}\Delta\text{BI}_t + \gamma_{\text{FX}}\Delta\text{FX}_t + \gamma_{\text{UST}}\Delta\text{UST}_{10\text{Y},t} + \varepsilon_t$ with `HC3` standard errors.
+:::
+
+## Analysis
+
+### 1. Curve snapshots: steepening, inversion, and the Q4 belly hump
+
+```{python}
+#| label: fig-cs-1
+#| fig-cap: "Across 2026, the INDOGB curve moved from a textbook +134 bps steepness (End-2025) to a -27 bps inversion in June, then shifted into a 7.5%–7.7% belly hump by late November (closely matching PHEI's IGSYC cutoff curve)."
+fig1 = go.Figure()
+t_grid = np.linspace(2.0, 25.0, 120)
+snap_cfg = [
+    ("2022 Start", GREY_DARK, "dot"),
+    ("End-2025 (Pre-Shock)", TEAL, "solid"),
+    ("Jun 2026 Inversion", RED, "solid"),
+    ("Oct-Nov Sell-off", GREY, "dash"),
+    ("Nov 2026 Cutoff", GOLD, "solid"),
+]
+for lbl, col, dash in snap_cfg:
+    sub = snaps.filter(pl.col("snapshot_label") == lbl).sort("tenor_y")
+    r0 = sub.row(0, named=True)
+    y_ns = nelson_siegel(t_grid, r0["b0"], r0["b1"], r0["b2"], r0["lam"])
+    dt_s = r0["snapshot_date"].strftime("%d %b %y")
+    fig1.add_trace(
+        go.Scatter(
+            x=t_grid.tolist(),
+            y=y_ns.tolist(),
+            name=f"{lbl} ({dt_s})",
+            line=dict(color=col, width=2.5 if col in (GOLD, TEAL, RED) else 1.7, dash=dash),
+        )
+    )
+    fig1.add_trace(
+        go.Scatter(
+            x=sub["tenor_y"].to_list(),
+            y=sub["actual_yield_pct"].to_list(),
+            mode="markers",
+            marker=dict(color=col, size=6.5),
+            showlegend=False,
+        )
+    )
+phei = snaps.filter(pl.col("source") == "PHEI IGSYC").filter(pl.col("tenor_y").is_between(2.0, 25.0)).sort("tenor_y")
+fig1.add_trace(
+    go.Scatter(
+        x=phei["tenor_y"].to_list(),
+        y=phei["actual_yield_pct"].to_list(),
+        mode="lines+markers",
+        name="PHEI IGSYC (Cutoff cross-check)",
+        line=dict(color="#b07cc6", width=1.6, dash="dot"),
+        marker=dict(symbol="diamond", size=6),
+    )
+)
+fig1.update_xaxes(title_text="Maturity (years)", tickvals=[2, 4, 5, 10, 15, 20, 25])
+fig1.update_yaxes(title_text="Yield (%)", range=[3.8, 8.1])
+fig1.update_layout(height=440, margin=dict(l=60, r=25, t=65, b=95))
+apply_theme(
+    fig1,
+    title="INDOGB curve snapshots & Nelson-Siegel fits (2022–Nov 2026)",
+    source=SRC_DJPPR,
+    cutoff=CUTOFF,
+).show()
+```
+
+At the `2026-11-30` cutoff, DJPPR primary-dealer quotes (`2Y 6.93%`, `5Y 7.54%`, `10Y 7.70%`, `25Y 7.68%`) align cleanly with PHEI's independent IGSYC zero/par benchmark (`2Y 7.10%`, `5Y 7.66%`, `10Y 7.78%`, `25Y 7.78%`), with the slight `8–17 bps` gap at `2Y–5Y` reflecting `PBS030` (`1.62Y` TTM) and `FR0109` (`4.28Y` TTM) rolling down below exact integer tenors.
+
+### 2. Daily Nelson-Siegel factors and fit quality (H1)
+
+```{python}
+#| label: fig-cs-2
+#| fig-cap: "Diebold-Li level (β₀) rose from 6.98% to 7.63% in 2026 while curvature (β₂) flipped from -1.75% to +2.78% as the belly repriced above the wings; daily fit RMSE held at a 5.4 bps median."
+fig2 = make_subplots(
+    rows=2, cols=1, shared_xaxes=True, vertical_spacing=0.08,
+    row_heights=[0.72, 0.28],
+    subplot_titles=("Diebold-Li factors (%, λ = 2.0Y)", "Daily fit RMSE (bps)"),
+)
+fig2.add_trace(go.Scatter(x=ns["date"].to_list(), y=ns["b0"].to_list(), name="β₀ Level (%)", line=dict(color=GOLD, width=2.2)), row=1, col=1)
+fig2.add_trace(go.Scatter(x=ns["date"].to_list(), y=ns["b1"].to_list(), name="β₁ Slope (%)", line=dict(color=TEAL, width=1.8)), row=1, col=1)
+fig2.add_trace(go.Scatter(x=ns["date"].to_list(), y=ns["b2"].to_list(), name="β₂ Curvature (%)", line=dict(color="#b07cc6", width=1.8)), row=1, col=1)
+fig2.add_hline(y=0, line=dict(color=GREY_DARK, width=1), row=1, col=1)
+fig2.add_trace(go.Scatter(x=ns["date"].to_list(), y=ns["rmse_bps"].to_list(), name="DL RMSE (bps)", line=dict(color=GREY, width=1.4), fill="tozeroy", fillcolor="rgba(138,138,147,0.18)"), row=2, col=1)
+annotate_event(fig2, "2024-04-24", "Apr '24 hike", color=GREY)
+annotate_event(fig2, "2026-05-20", "May '26 +50 bps", color=RED)
+annotate_event(fig2, "2026-11-18", "Nov '26 6.00%", color=GOLD)
+fig2.update_yaxes(title_text="Factor (%)", row=1, col=1)
+fig2.update_yaxes(title_text="RMSE (bps)", row=2, col=1)
+fig2.update_layout(height=520, margin=dict(l=60, r=25, t=75, b=95))
+apply_theme(
+    fig2,
+    title="Daily Nelson-Siegel factor decomposition & fit RMSE (2022–2026)",
+    source=SRC_DJPPR,
+    cutoff=CUTOFF,
+).show()
+```
+
+Notice the structural rotation in $\beta_2$ (curvature): throughout `2023–2025`, $\beta_2$ stayed negative (`-1%` to `-4%`), giving the INDOGB curve a concave, upward-sloping profile. In mid-2026, $\beta_2$ swung violently from **`-1.75%`** (`2025-12-31`) to **`+2.78%`** (`2026-11-27`) — a **+453 bps** curvature reversal as `4Y–10Y` yields rose above both `2Y` and `25Y`.
+
+### 3. PCA variance explained and factor loadings (H1)
+
+```{python}
+#| label: fig-cs-3
+#| fig-cap: "Three principal components capture 91.6% of daily INDOGB curve variance in 2026 (vs 84.6% in 2022–2026), with PC1 (level) jumping from 58.6% to 71.3% and loadings matching textbook level, slope, and belly curvature."
+fig3 = make_subplots(
+    rows=1, cols=2,
+    subplot_titles=("Variance explained by PC (%)", "2026 YTD eigenvector loadings (2Y–25Y)"),
+    horizontal_spacing=0.13,
+)
+fig3.add_trace(
+    go.Bar(x=pca_full["pc"].to_list(), y=pca_full["var_explained_pct"].to_list(), name="2022–2026 Full", marker_color=GREY),
+    row=1, col=1,
+)
+fig3.add_trace(
+    go.Bar(x=pca_26["pc"].to_list(), y=pca_26["var_explained_pct"].to_list(), name="2026 YTD", marker_color=GOLD),
+    row=1, col=1,
+)
+tenors_lbl = ["2Y", "4Y", "5Y", "10Y", "15Y", "20Y", "25Y"]
+load_cols = ["load_2y", "load_4y", "load_5y", "load_10y", "load_15y", "load_20y", "load_25y"]
+for pc_name, col, dash in [("PC1", GOLD, "solid"), ("PC2", TEAL, "solid"), ("PC3", "#b07cc6", "dash")]:
+    r_pc = pca_26.filter(pl.col("pc") == pc_name).row(0, named=True)
+    fig3.add_trace(
+        go.Scatter(
+            x=tenors_lbl,
+            y=[r_pc[c] for c in load_cols],
+            name=f"{pc_name} loading",
+            mode="lines+markers",
+            line=dict(color=col, width=2.4, dash=dash),
+        ),
+        row=1, col=2,
+    )
+fig3.add_hline(y=0, line=dict(color=GREY_DARK, width=1), row=1, col=2)
+fig3.update_yaxes(title_text="Share of daily variance (%)", row=1, col=1)
+fig3.update_yaxes(title_text="Eigenvector loading", row=1, col=2)
+fig3.update_layout(barmode="group", height=420, margin=dict(l=55, r=25, t=75, b=95))
+apply_theme(
+    fig3,
+    title="PCA of daily INDOGB yield changes (Δy in bps)",
+    source=SRC_DJPPR,
+    cutoff=CUTOFF,
+).show()
+```
+
+The empirical PCA eigenvectors confirm textbook fixed-income geometry and map cleanly onto Diebold-Li factors:
+
+- **PC1 (Level, `{python} f"{pc1_26:.1f}%"` in 2026):** Positive across every tenor (`+0.42` at 2Y, `+0.57` at 5Y, `+0.46` at 10Y, `+0.12` at 25Y). Over the full sample, $\text{corr}(\Delta\text{PC1}, \Delta\beta_0) = +0.501$ (and $+0.70+$ with average curve level shifts).
+- **PC2 (Slope / Twist, `{python} f"{pc2_26:.1f}%"` in 2026):** Steepening/flattening rotation (`+0.69` at 2Y vs `-0.35` at 5Y and `-0.32` at 10Y in absolute sign; $\text{corr}(\Delta\text{PC2}, \Delta\beta_1) = -0.838$ across 2022–2026, where negative $\Delta\beta_1$ flattens `2s10s`).
+- **PC3 (Curvature / Butterfly, `{python} f"{pc3_26:.1f}%"` in 2026):** Wings (`-0.51` at 2Y, `+0.35` at 20Y/25Y) versus belly (`+0.57` at 4Y, `-0.33` at 5Y), capturing local `4Y–10Y` dislocations.
+
+### 4. 10Y INDOGB vs US Treasury and sovereign spread (H2)
+
+```{python}
+#| label: fig-cs-4
+#| fig-cap: "The 10Y INDOGB–UST spread stayed tight around +184–203 bps in Jan 2026 before widening to +297 bps during June FX stress and +286 bps in early November — still well below its 2019–2026 mean (+380 bps)."
+fig4 = make_subplots(
+    rows=2, cols=1, shared_xaxes=True, vertical_spacing=0.08,
+    row_heights=[0.55, 0.45],
+    subplot_titles=("10Y INDOGB vs 10Y US Treasury (%)", "INDOGB − UST spread (bps)"),
+)
+fig4.add_trace(go.Scatter(x=c19["date"].to_list(), y=c19["y_10y"].to_list(), name="10Y INDOGB (%)", line=dict(color=GOLD, width=2.2)), row=1, col=1)
+fig4.add_trace(go.Scatter(x=c19["date"].to_list(), y=c19["ust_10y_pct"].to_list(), name="10Y UST (^TNX, %)", line=dict(color=TEAL, width=1.8)), row=1, col=1)
+fig4.add_trace(go.Scatter(x=c19["date"].to_list(), y=c19["spread_10y_bps"].to_list(), name="10Y spread (bps)", line=dict(color=GOLD, width=2.0), fill="tozeroy", fillcolor="rgba(212,168,67,0.12)"), row=2, col=1)
+c19_5 = c19.drop_nulls(subset=["spread_5y_bps"])
+fig4.add_trace(go.Scatter(x=c19_5["date"].to_list(), y=c19_5["spread_5y_bps"].to_list(), name="5Y spread (bps)", line=dict(color=GREY, width=1.3, dash="dot")), row=2, col=1)
+annotate_event(fig4, "2020-03-24", "Mar '20 COVID peak", color=RED)
+annotate_event(fig4, "2026-06-11", "Jun '26 +297 bps", color=RED)
+annotate_event(fig4, "2026-11-02", "Oct-Nov sell-off", color=GREY)
+fig4.update_yaxes(title_text="Yield (%)", row=1, col=1)
+fig4.update_yaxes(title_text="Spread (bps)", row=2, col=1)
+fig4.update_layout(height=520, margin=dict(l=60, r=25, t=75, b=95))
+apply_theme(
+    fig4,
+    title="10Y INDOGB vs US Treasury yield and sovereign spreads (2019–2026)",
+    source=SRC_UST,
+    cutoff=CUTOFF,
+).show()
+```
+
+### 5. Ex-post real 10Y yield across inflation cycles (H3)
+
+```{python}
+#| label: fig-cs-5
+#| fig-cap: "Ex-post real 10Y INDOGB yield averaged +4.08% (2019–Sep 2026) and stayed between +3.83% and +4.36% from Apr–Sep 2026, rebounding cleanly after February's temporary 4.76% CPI spike."
+fig5 = make_subplots(specs=[[{"secondary_y": False}]])
+fig5.add_hline(y=ry_mean, line=dict(color=GREY, width=1.2, dash="dash"))
+fig5.add_trace(go.Scatter(x=ry_valid["month_end_date"].to_list(), y=ry_valid["real_10y_pct"].to_list(), name="Ex-post real 10Y (10Y − CPI YoY, %)", line=dict(color=GOLD, width=2.6), fill="tozeroy", fillcolor="rgba(212,168,67,0.14)"))
+fig5.add_trace(go.Scatter(x=ry_valid["month_end_date"].to_list(), y=ry_valid["real_bi_rate_pct"].to_list(), name="Ex-post real BI Rate (%)", line=dict(color=TEAL, width=1.8)))
+fig5.add_trace(go.Scatter(x=ry_valid["month_end_date"].to_list(), y=ry_valid["cpi_yoy_pct"].to_list(), name="CPI YoY (%)", line=dict(color=GREY, width=1.4, dash="dot")))
+annotate_event(fig5, "2022-09-30", "Sep '22 fuel hike (1.15% real)", color=RED)
+annotate_event(fig5, "2025-02-28", "Feb '25 6.94% real", color=TEAL)
+annotate_event(fig5, "2026-02-27", "Feb '26 CPI 4.76%", color=GREY)
+fig5.update_yaxes(title_text="Annualized rate (%)")
+fig5.update_layout(height=420, margin=dict(l=60, r=25, t=65, b=95))
+apply_theme(
+    fig5,
+    title="Ex-post real 10Y INDOGB yield and real BI policy rate (2019–Sep 2026)",
+    source=SRC_MACRO,
+    cutoff=CUTOFF,
+).show()
+```
+
+### 6. The 2s10s slope across tightening and easing cycles
+
+```{python}
+#| label: fig-cs-6
+#| fig-cap: "After steepening to +134 bps at end-2025, 2s10s collapsed by -161 bps into a -27 bps inversion on 19 June 2026 before rebounding to +77 bps as Q4 2Y yields normalized."
+c_sl = curve.filter(pl.col("date") >= pl.date(2022, 1, 1)).drop_nulls(subset=["slope_2s10s_bps"])
+fig6 = make_subplots(specs=[[{"secondary_y": True}]])
+shade_period(fig6, "2026-05-01", "2026-07-31", label="May–Jul 2026 stress")
+fig6.add_hline(y=0, line=dict(color=RED, width=1.2, dash="dot"), secondary_y=False)
+fig6.add_trace(go.Scatter(x=c_sl["date"].to_list(), y=c_sl["slope_2s10s_bps"].to_list(), name="2s10s slope (10Y − 2Y, bps)", line=dict(color=GOLD, width=2.2)), secondary_y=False)
+fig6.add_trace(go.Scatter(x=c_sl["date"].to_list(), y=c_sl["slope_5s20s_bps"].to_list(), name="5s20s slope (20Y − 5Y, bps)", line=dict(color=GREY, width=1.4, dash="dot")), secondary_y=False)
+fig6.add_trace(go.Scatter(x=c_sl["date"].to_list(), y=c_sl["bi_rate_pct"].to_list(), name="BI Rate (%)", line=dict(color=TEAL, width=1.8), line_shape="hv"), secondary_y=True)
+annotate_event(fig6, "2026-06-19", "Jun 19: -27 bps", color=RED)
+annotate_event(fig6, "2026-11-18", "Nov 18: BI 6.00%", color=TEAL)
+fig6.update_yaxes(title_text="Curve slope (bps)", secondary_y=False)
+fig6.update_yaxes(title_text="BI Rate (%)", range=[3.0, 6.8], secondary_y=True)
+fig6.update_layout(height=420, margin=dict(l=60, r=60, t=65, b=95))
+apply_theme(
+    fig6,
+    title="INDOGB 2s10s & 5s20s curve slopes vs BI Rate (2022–2026)",
+    source=SRC_DJPPR,
+    cutoff=CUTOFF,
+).show()
+```
+
+## Results
+
+```{python}
+#| echo: false
+Markdown(f"""
+| Model / Regression (HC3 SEs) | Sample | $n$ | $R^2$ | $\\Delta\\text{{BI Rate}}$ (bps/bp) | $\\Delta\\text{{USD/IDR}}$ (bps/1%) | $\\Delta\\text{{UST 10Y}}$ (bps/bp) |
+|---|---|---:|---:|---:|---:|---:|
+| Weekly $\\Delta 10\\text{{Y}}$ INDOGB (bps) | `2022–2026` | {reg_dy10_all['n']} | {reg_dy10_all['r2']:.3f} | {reg_dy10_all['b_bi']:+.2f} ($p={reg_dy10_all['p_bi']:.3f}$) | **{reg_dy10_all['b_fx']:+.2f}** ($p < 10^{{-6}}$) | **{reg_dy10_all['b_ust']:+.2f}** ($p={reg_dy10_all['p_ust']:.4f}$) |
+| Weekly $\\Delta\\beta_0$ Level (bps) | `2022–2026` | {reg_db0_all['n']} | {reg_db0_all['r2']:.3f} | {reg_db0_all['b_bi']:+.2f} ($p={reg_db0_all['p_bi']:.3f}$) | **{reg_db0_all['b_fx']:+.2f}** ($p={reg_db0_all['p_fx']:.4f}$) | **{reg_db0_all['b_ust']:+.2f}** ($p={reg_db0_all['p_ust']:.4f}$) |
+| Weekly $\\Delta 2\\text{{s}}10\\text{{s}}$ Slope (bps) | `2022–2026` | {reg_d2s10s_all['n']} | {reg_d2s10s_all['r2']:.3f} | **{reg_d2s10s_all['b_bi']:+.2f}** ($p={reg_d2s10s_all['p_bi']:.4f}$) | {reg_d2s10s_all['b_fx']:+.2f} ($p={reg_d2s10s_all['p_fx']:.3f}$) | {reg_d2s10s_all['b_ust']:+.2f} ($p={reg_d2s10s_all['p_ust']:.3f}$) |
+| Weekly $\\Delta 10\\text{{Y}}$ INDOGB (bps) | `2026 YTD` | {reg_dy10_26['n']} | {reg_dy10_26['r2']:.3f} | {reg_dy10_26['b_bi']:+.2f} ($p={reg_dy10_26['p_bi']:.3f}$) | {reg_dy10_26['b_fx']:+.2f} ($p={reg_dy10_26['p_fx']:.3f}$) | {reg_dy10_26['b_ust']:+.2f} ($p={reg_dy10_26['p_ust']:.3f}$) |
+""")
+```
+
+Three empirical findings stand out for portfolio and risk managers:
+
+1. **FX beats UST as the marginal level driver (`+4.94 bps` per 1% USD/IDR):** Over 232 non-overlapping weekly observations (`2022–2026`), a 1% rupiah depreciation moves 10Y INDOGB by **`+4.94 bps`** ($t = 5.22$), whereas a 10 bp move in 10Y UST translates into only **`+1.7 bps`** on 10Y INDOGB ($t = 3.20$). Meanwhile, BI Rate hikes act almost purely on curve *slope* (**`−0.32 bps`** flattening per 1 bp BI hike, $p = 0.0038$), explaining why May–June tightening inverted `2s10s`.
+2. **2026 compressed three curve shapes into eleven months:** Parallel level risk jumped from **58.6%** of daily variance (`2022–2026`) to **71.3%** in 2026, yet slope (**14.1%**) and belly curvature (**6.2%**) drove a **−161 bps** `2s10s` flattening through June followed by a **+453 bps** Diebold-Li $\beta_2$ swing from `-1.75%` to `+2.78%` by November.
+3. **High ex-post real yields cushioned domestic demand despite lower foreign share:** At **`+3.83%` to `+4.36%`** ex-post real 10Y yield across `Apr–Sep 2026` (and near `~4.4%` against September's `3.28%` CPI at November's `7.70%` nominal yield), domestic pension funds, insurers, and retail buyers received a real buffer close to the 8-year average (**`+4.08%`**) — see the [Curve & P&L Simulator](simulator.qmd) to stress-test portfolio duration and convexity under these regimes.
+
+## Implications
+
+- **Model curve risk with at least two factors, preferably three:** Desks relying solely on `DV01` (parallel PC1) missed ~29% of 2026 daily variance; `2s10s` barbells and `4Y–10Y` belly ladders behaved sharply differently during the June inversion and Q4 hump.
+- **Hedge rupiah beta alongside UST duration:** Because weekly INDOGB moves respond roughly 3× more strongly (in t-stat terms) to USD/IDR moves than to US Treasury moves, hedging IDR sovereign books with UST futures alone leaves substantial domestic spread basis risk (`+184 → +297 bps`).
+- **Use fixed-$\lambda$ Diebold-Li ($\lambda = 2.0\text{Y}$) for risk monitoring:** Unconstrained $\lambda$ optimization produces slightly lower daily RMSE (`4.19` vs `5.40 bps`) at the severe cost of collinear factor explosions on nearly 29% of trading days (`336/1,161`). Fixed-$\lambda$ factors remain clean, continuous, and directly usable in stress tests.
+
+## Limitations
+
+1. **Benchmark series rotation & residual maturity drift:** DJPPR's `2Y`, `4Y`, `5Y`, `10Y`, `15Y`, `20Y`, and `25Y` benchmarks track specific on-the-run `FR` and `PBS` bonds rather than constant-maturity zero-coupon rates. By November 2026, `PBS030` (`2Y` label) had rolled down to `1.62Y` TTM and `FR0109` (`5Y` label) to `4.28Y`, introducing minor year-end/year-start series jumps (`e.g. 2024-01-02`). Multi-year PHEI IGSYC constant-maturity curves require a commercial B2B feed.
+2. **Ex-post CPI through September 2026 only:** Our real-yield measure uses realized YoY headline CPI rather than market-implied inflation expectations (Indonesia has no liquid inflation-linked breakeven curve), and BI's public inflation portal had published through `2026-09` (`3.28%`) at cutoff, leaving October–November 2026 real yields uncomputed rather than forward-filled.
+3. **US Treasury Yahoo Finance proxies & time-zone offset:** Multi-year daily UST curves use Yahoo Finance (`^TNX`, `^FVX`, `^TYX`, `2YY=F`) verified within `~1 bp` against official US Treasury `yield.xml` on `2026-12-01`, rather than official `home.treasury.gov` CMT CSVs. Additionally, US market close lags Jakarta close by ~12 hours, so daily co-movement reflects asynchronous closing windows (mitigated via weekly blocks in OLS).
+4. **2019–2021 lacks short-end SBSN benchmarks:** DJPPR's `Daftar Kuotasi Harga SBSN Seri Benchmark` archive begins in January 2022 (`2Y, 4Y, 12/13Y, 25Y`), restricting multi-tenor Nelson-Siegel and PCA modeling to `2022–2026` while `10Y` spreads and real yields span `2019–2026`.
+
+## What would change my view
+
+- **Full multi-year constant-maturity IGSYC history:** Access to daily PHEI zero-coupon curves (`2019–2026`) would eliminate benchmark-roll discontinuities and pin down short-end (`0.25Y–2Y`) curvature cleanly.
+- **Survey or breakeven inflation expectations:** If consensus 1-year-ahead inflation forecasts diverged sharply above `4.5%` in Q4 2026, ex-ante real 10Y yields would compress well below the `~4%` ex-post reading.
+- **Sustained rupiah appreciation:** Under a multi-quarter rupiah rally below `Rp 16,500`, the asymmetric `USD/IDR → INDOGB` level beta (`+4.94 bps/1%`) could flatten and allow `INDOGB − UST` spreads to compress back toward `150–175 bps`.
+
+## Appendix
+
+```{python}
+#| echo: false
+lines = [
+    "| Snapshot | Date | 2Y (%) | 4Y (%) | 5Y (%) | 10Y (%) | 15Y (%) | 20Y (%) | 25Y (%) | 2s10s (bps) | NS RMSE (bps) |",
+    "|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|",
+]
+for lbl in ["2022 Start", "End-2025 (Pre-Shock)", "Jun 2026 Spread Peak", "Jun 2026 Inversion", "Oct-Nov Sell-off", "2026 Peak 10Y", "Nov 2026 Cutoff"]:
+    sub = snaps.filter(pl.col("snapshot_label") == lbl).sort("tenor_y")
+    if sub.height == 0:
+        continue
+    ymap = {r["tenor_y"]: r["actual_yield_pct"] for r in sub.iter_rows(named=True)}
+    dt = sub["snapshot_date"][0]
+    rmse = sub["rmse_bps"][0]
+    s210 = (ymap[10.0] - ymap[2.0]) * 100.0
+    lines.append(
+        f"| {lbl} | {dt} | {ymap[2.0]:.2f}% | {ymap[4.0]:.2f}% | {ymap[5.0]:.2f}% | {ymap[10.0]:.2f}% | {ymap[15.0]:.2f}% | {ymap[20.0]:.2f}% | {ymap[25.0]:.2f}% | {s210:+.0f} | {rmse:.1f} |"
+    )
+Markdown("\n".join(lines))
+```
+
+[▶ Simulator](simulator.qmd) · [Story](story.qmd) · [← Study home](index.qmd)
+
+{{< include /_partials/disclaimer.md >}}

@@ -1,0 +1,226 @@
+---
+title: "How Indonesia's Yield Curve Bent in 2026"
+subtitle: "Jakarta entered 2026 with a steep, textbook sovereign curve. By June it inverted, and by November it had shifted up 167 bps into a flat belly hump — driven more by the rupiah and central bank sterilization than by US Treasuries."
+date: 2027-01-24
+categories: [bonds, story]
+description: "How the INDOGB 2Y–25Y curve shifted +167 bps at 10Y, inverted 2s10s to -27 bps in June 2026, and kept ex-post real 10Y yields near 4%."
+image: figures/hero.png
+params:
+  cutoff: "2026-11-30"
+---
+
+<span class="piece-tag">Story</span><span class="cutoff-badge">Data as of {{< meta params.cutoff >}}</span>
+
+```{python}
+#| include: false
+import numpy as np
+import polars as pl
+import plotly.graph_objects as go
+from plotly.subplots import make_subplots
+from qlib.charts import apply_theme, annotate_event, shade_period, GOLD, TEAL, GREY, RED
+from qlib.stats import nelson_siegel
+
+CUTOFF = "2026-11-30"
+SRC_DJPPR = "DJPPR Primary-Dealer Sovereign Benchmarks (SUN & SBSN)"
+SRC_MACRO = "DJPPR Benchmarks, Bank Indonesia (BI Rate & CPI), Yahoo Finance UST"
+
+curve = pl.read_parquet("data/frozen/curve_daily.parquet")
+snaps = pl.read_parquet("data/frozen/curve_snapshots.parquet")
+ns = pl.read_parquet("data/frozen/ns_factors_daily.parquet")
+pca = pl.read_parquet("data/frozen/pca_summary.parquet")
+ry = pl.read_parquet("data/frozen/real_yield_monthly.parquet")
+
+c26 = curve.filter(pl.col("date") >= pl.date(2026, 1, 1))
+end25 = curve.filter(pl.col("date") <= pl.date(2025, 12, 31)).drop_nulls(subset=["y_2y", "y_10y"]).tail(1).row(0, named=True)
+jun_inv = c26.drop_nulls(subset=["slope_2s10s_bps"]).sort("slope_2s10s_bps").head(1).row(0, named=True)
+jun_sp = c26.filter(pl.col("date") <= pl.date(2026, 7, 31)).sort("spread_10y_bps", descending=True).head(1).row(0, named=True)
+oct_sell = c26.filter((pl.col("date") >= pl.date(2026, 10, 1)) & (pl.col("date") <= pl.date(2026, 11, 5))).sort("y_10y", descending=True).head(1).row(0, named=True)
+cutoff_r = c26.tail(1).row(0, named=True)
+
+pca26 = pca.filter(pl.col("sample") == "2026 YTD")
+pc1_26 = float(pca26.filter(pl.col("pc") == "PC1")["var_explained_pct"][0])
+pc2_26 = float(pca26.filter(pl.col("pc") == "PC2")["var_explained_pct"][0])
+pc3_26 = float(pca26.filter(pl.col("pc") == "PC3")["var_explained_pct"][0])
+
+ry_valid = ry.drop_nulls(subset=["real_10y_pct"])
+ry_mean = float(ry_valid["real_10y_pct"].mean())
+ry_sep26 = ry.filter(pl.col("year_month") == "2026-09").row(0, named=True)
+```
+
+## Opening
+
+On 31 December 2025, Indonesia's sovereign yield curve looked like a textbook bond market after an easing cycle. Bank Indonesia had cut its policy rate down to **4.75%**, headline inflation was running just under **3%**, and the rupiah sat near **Rp `{python} f"{end25['usdidr']:,.0f}"`**. Across the government curve, 2-year paper yielded **`{python} f"{end25['y_2y']:.2f}%"`**, the 5-year stood at **`{python} f"{end25['y_5y']:.2f}%"`**, and the 10-year benchmark traded at **`{python} f"{end25['y_10y']:.2f}%"`** — a clean, upward-sloping **`{python} f"{end25['slope_2s10s_bps']:+.0f}"` bps** gap between two-year and ten-year debt.
+
+Eleven months later, that textbook curve had been bent twice over. By **`{python} str(cutoff_r['date'])`**, the 10-year INDOGB yield sat at **`{python} f"{cutoff_r['y_10y']:.2f}%"`** (**`{python} f"{(cutoff_r['y_10y'] - end25['y_10y']) * 100:+.0f}"` bps** higher), the 2-year had surged **`{python} f"{(cutoff_r['y_2y'] - end25['y_2y']) * 100:+.0f}"` bps** to **`{python} f"{cutoff_r['y_2y']:.2f}%"`**, and the belly had bowed upward into a humped plateau where 4-year through 25-year yields all clustered between **`7.5%` and `7.7%`**.
+
+More striking still was what happened in between: on **19 June 2026**, Indonesia's sovereign curve actually **inverted**, with 2-year yields (`{python} f"{jun_inv['y_2y']:.2f}%"`) trading **`{python} f"{abs(jun_inv['slope_2s10s_bps']):.0f}"` bps above** 10-year yields (`{python} f"{jun_inv['y_10y']:.2f}%"`).
+
+## What everyone assumed
+
+Whenever Indonesian government bonds sell off, the standard market shorthand blames one thing: US Treasury yields. Because emerging-market local debt is priced off global dollar rates, the conventional assumption entering 2026 was that INDOGBs would simply shadow the 10-year US Treasury up and down in a steady parallel shift, keeping the sovereign spread roughly constant around its late-2025 level (**`{python} f"{end25['spread_10y_bps']:+.0f}"` bps**).
+
+If that were the whole story, two things could not have happened. First, Indonesia's yield curve would not have inverted at the front end in June while US 10-year yields sat near **4.45%**. Second, the gap between 10-year INDOGB and 10-year US Treasuries would not have swung by more than **110 bps** inside a single calendar year.
+
+## What the data shows
+
+```{python}
+#| label: fig-story-1
+#| fig-cap: "Indonesia's sovereign yield curve went from a steep +134 bps slope at end-2025 to a -27 bps inversion in June 2026, before settling into a humped ~7.7% plateau by November."
+fig1 = go.Figure()
+t_grid = np.linspace(2.0, 25.0, 120)
+snap_styles = [
+    ("End-2025 (Pre-Shock)", TEAL, "solid"),
+    ("Jun 2026 Inversion", RED, "solid"),
+    ("Oct-Nov Sell-off", GREY, "dash"),
+    ("Nov 2026 Cutoff", GOLD, "solid"),
+]
+for lbl, col, dash in snap_styles:
+    sub = snaps.filter(pl.col("snapshot_label") == lbl).sort("tenor_y")
+    r0 = sub.row(0, named=True)
+    y_ns = nelson_siegel(t_grid, r0["b0"], r0["b1"], r0["b2"], r0["lam"])
+    dt_s = r0["snapshot_date"].strftime("%d %b %y")
+    fig1.add_trace(
+        go.Scatter(
+            x=t_grid.tolist(),
+            y=y_ns.tolist(),
+            name=f"{lbl} ({dt_s})",
+            line=dict(color=col, width=2.6 if col != GREY else 1.8, dash=dash),
+            hovertemplate="%{x:.1f}Y: %{y:.2f}%<extra></extra>",
+        )
+    )
+    fig1.add_trace(
+        go.Scatter(
+            x=sub["tenor_y"].to_list(),
+            y=sub["actual_yield_pct"].to_list(),
+            mode="markers",
+            marker=dict(color=col, size=7),
+            showlegend=False,
+            hovertemplate="%{x:.0f}Y DJPPR: %{y:.2f}%<extra></extra>",
+        )
+    )
+fig1.update_xaxes(title_text="Maturity (years)", tickvals=[2, 4, 5, 10, 15, 20, 25])
+fig1.update_yaxes(title_text="Yield (%)", range=[4.4, 8.1])
+fig1.update_layout(height=430, margin=dict(l=60, r=25, t=65, b=90))
+apply_theme(
+    fig1,
+    title="INDOGB yield curve regimes across 2026 (2Y–25Y)",
+    source=SRC_DJPPR,
+    cutoff=CUTOFF,
+).show()
+```
+
+Breaking the 2026 yield curve into **level**, **slope**, and **curvature** via daily Nelson-Siegel fits and Principal Component Analysis (PCA) shows what actually moved:
+
+1. **Level still did most of the heavy lifting (`{python} f"{pc1_26:.1f}%"` of variance):** Across `217` daily curve moves in 2026, the first principal component — a broad upward shift across maturities — accounted for **`{python} f"{pc1_26:.1f}%"`** of total daily variance. Between December 2025 and November 2026, the rupiah weakened from **Rp `{python} f"{end25['usdidr']:,.0f}"`** to **Rp `{python} f"{cutoff_r['usdidr']:,.0f}"`**, pulling the entire sovereign curve higher.
+2. **Slope twists explained another `{python} f"{pc2_26:.1f}%"` — and produced June's inversion:** As FX pressure mounted in May and June, Bank Indonesia hiked the policy rate **+100 bps** in three steps (`4.75% → 5.75%`) and scaled up twice-weekly SRBI sterilization bills above **7.7%**. Front-end 2-year SBN yields exploded **+275 bps** off end-2025 levels to **`{python} f"{c26.drop_nulls(subset=['y_2y']).sort('y_2y', descending=True)['y_2y'][0]:.2f}%"`** on 11 June, temporarily inverting `2s10s` to **`{python} f"{jun_inv['slope_2s10s_bps']:.0f}"` bps** on 19 June.
+3. **Curvature bent the belly in Q4 (`{python} f"{pc3_26:.1f}%"`):** When BI slowed SRBI issuance in Q4 and hiked BI Rate to **6.00%** on 18 November, 2-year yields cooled back below **7.0%**. Yet an autumn risk-off wave across Indonesian equities and bonds pushed 5- to 20-year yields up to **`7.5%–7.8%`**, turning the curve from inverted to visibly **humped** through the belly (`4Y–10Y`).
+
+```{python}
+#| label: fig-story-2
+#| fig-cap: "2s10s flattened from +134 bps at end-2025 into a -27 bps inversion during Bank Indonesia's May–June tightening rush before steepening back to +77 bps by November."
+c_slope = curve.filter(pl.col("date") >= pl.date(2022, 1, 1)).drop_nulls(subset=["slope_2s10s_bps"])
+fig2 = make_subplots(specs=[[{"secondary_y": True}]])
+shade_period(fig2, "2026-05-01", "2026-07-31", label="May–Jul FX & SRBI stress")
+fig2.add_hline(y=0, line=dict(color=RED, width=1, dash="dot"), secondary_y=False)
+fig2.add_trace(
+    go.Scatter(
+        x=c_slope["date"].to_list(),
+        y=c_slope["slope_2s10s_bps"].to_list(),
+        name="2s10s slope (10Y − 2Y, bps)",
+        line=dict(color=GOLD, width=2.2),
+        hovertemplate="%{x|%d %b %Y}: %{y:+.0f} bps<extra></extra>",
+    ),
+    secondary_y=False,
+)
+fig2.add_trace(
+    go.Scatter(
+        x=c_slope["date"].to_list(),
+        y=c_slope["bi_rate_pct"].to_list(),
+        name="BI Rate (%)",
+        line=dict(color=TEAL, width=1.8, dash="dot"),
+        line_shape="hv",
+        hovertemplate="%{x|%d %b %Y}: %{y:.2f}%<extra></extra>",
+    ),
+    secondary_y=True,
+)
+annotate_event(fig2, "2026-05-20", "May '26 +50 bps", color=RED)
+annotate_event(fig2, "2026-10-21", "Oct sell-off", color=GREY)
+annotate_event(fig2, "2026-11-18", "Nov '26 6.00%", color=TEAL)
+fig2.update_yaxes(title_text="2s10s slope (bps)", secondary_y=False)
+fig2.update_yaxes(title_text="BI Rate (%)", range=[3.0, 6.8], secondary_y=True)
+fig2.update_layout(height=410, margin=dict(l=60, r=60, t=65, b=90))
+apply_theme(
+    fig2,
+    title="INDOGB 2s10s curve slope vs Bank Indonesia policy rate (2022–2026)",
+    source=SRC_DJPPR,
+    cutoff=CUTOFF,
+).show()
+```
+
+## The turn
+
+Look across the entire **2019–2026** history and a quieter, arguably more consequential story appears underneath those nominal swings: **Indonesia's ex-post real 10-year yield barely blinked**.
+
+Because domestic headline CPI remained contained (`2.42%–3.28%` YoY from April through September 2026 after a brief February **`4.76%`** spike), higher nominal bond yields translated almost directly into fatter real compensation. Across `93` months from January 2019 through September 2026 (the latest CPI print published by Bank Indonesia), Indonesia's ex-post real 10-year yield (`10Y INDOGB − CPI YoY`) averaged **`{python} f"{ry_mean:.2f}%"`**, finishing September 2026 at **`{python} f"{ry_sep26['real_10y_pct']:.2f}%"`** — and running even wider in October–November as nominal 10Y yields pushed toward **`7.70%`**.
+
+Meanwhile, the **10Y INDOGB–UST spread** told a story of *regime decoupling*, not mechanical beta. In **June 2026**, domestic FX/SRBI stress blew the 10-year spread out from **`{python} f"{end25['spread_10y_bps']:+.0f}"` bps** (end-2025) to **`{python} f"{jun_sp['spread_10y_bps']:+.0f}"` bps** — and **`+333 bps`** at the 5-year point. Yet in September, as 10Y US Treasury yields climbed near **5.0%**, the INDOGB–UST spread actually *compressed* back toward **`+213 bps`**, before re-widening to **`{python} f"{cutoff_r['spread_10y_bps']:+.0f}"` bps** in late November as domestic October–November selling hit Jakarta harder than New York.
+
+```{python}
+#| label: fig-story-3
+#| fig-cap: "Ex-post real 10Y INDOGB yields averaged +4.08% across 2019–2026 and stayed near +3.8% to +4.4% through Apr–Sep 2026 as contained CPI kept pace well below rising nominal yields."
+ry_p = ry.drop_nulls(subset=["real_10y_pct"])
+fig3 = go.Figure()
+fig3.add_hline(y=ry_mean, line=dict(color=GREY, width=1.2, dash="dash"))
+fig3.add_trace(
+    go.Scatter(
+        x=ry_p["month_end_date"].to_list(),
+        y=ry_p["indogb_10y_pct"].to_list(),
+        name="10Y INDOGB nominal (%)",
+        line=dict(color=TEAL, width=1.8),
+        hovertemplate="%{x|%b %Y}: %{y:.2f}%<extra></extra>",
+    )
+)
+fig3.add_trace(
+    go.Scatter(
+        x=ry_p["month_end_date"].to_list(),
+        y=ry_p["cpi_yoy_pct"].to_list(),
+        name="Indonesia CPI YoY (%)",
+        line=dict(color=GREY, width=1.6, dash="dot"),
+        hovertemplate="%{x|%b %Y}: %{y:.2f}%<extra></extra>",
+    )
+)
+fig3.add_trace(
+    go.Scatter(
+        x=ry_p["month_end_date"].to_list(),
+        y=ry_p["real_10y_pct"].to_list(),
+        name="Ex-post real 10Y yield (%)",
+        line=dict(color=GOLD, width=2.8),
+        fill="tozeroy",
+        fillcolor="rgba(212, 168, 67, 0.14)",
+        hovertemplate="%{x|%b %Y}: %{y:.2f}%<extra></extra>",
+    )
+)
+fig3.update_yaxes(title_text="Annualized rate / yield (%)")
+fig3.update_layout(height=400, margin=dict(l=60, r=25, t=65, b=90))
+apply_theme(
+    fig3,
+    title="10Y INDOGB nominal yield, headline CPI YoY, and ex-post real yield (2019–2026)",
+    source=SRC_MACRO,
+    cutoff=CUTOFF,
+).show()
+```
+
+## Why it matters
+
+For fixed-income risk managers, bank ALM desks, and long-term IDR allocators, 2026 delivered three practical lessons:
+
+- **Parallel duration is 71% of the risk, not 100%:** The remaining **~20%** of daily curve variance in 2026 came from slope twists (`{python} f"{pc2_26:.1f}%"`) and belly curvature (`{python} f"{pc3_26:.1f}%"`) — enough to flip `2s10s` by **−161 bps** in six months (`+134 → −27 bps`) and punish unhedged short-end and belly ladders differently from 20Y duration books.
+- **FX drives Indonesia's curve level more reliably than US Treasuries do:** Weekly changes in USD/IDR explain more of INDOGB level moves than matched weekly US yield changes, explaining why spreads widened by over 100 bps in June and again in November.
+- **High real yields act as a structural cushion:** At roughly **3.8%–4.4% real**, Indonesian 10-year bonds offer substantial inflation-adjusted carry once rupiah volatility cools — which you can stress-test across every historical curve snapshot in the [interactive Curve & Portfolio P&L simulator](simulator.qmd).
+
+::: {.study-links}
+[**▶ Try the simulator**Pick any date (2022–2026), shock level/slope/curvature, and test Duration + Convexity P&L.](simulator.qmd)
+[**Read the case study**Full Nelson-Siegel diagnostics, PCA loadings, weekly regressions, and limitations.](case-study.qmd)
+:::
+
+{{< include /_partials/disclaimer.md >}}

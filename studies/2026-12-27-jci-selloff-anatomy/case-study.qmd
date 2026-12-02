@@ -1,0 +1,459 @@
+---
+title: "Case study · Stress-period decomposition: breadth, liquidity and flows as early warnings"
+subtitle: "How deep, how broad, and how fast was the 2026 JCI drawdown, and which sectors, liquidity buckets, and ownership flows led the sell-off and rebound?"
+date: 2026-12-29
+categories: [stocks, case-study]
+description: "Practitioner decomposition of the -46.3% 2026 IHSG sell-off across 199/200 IDX equities: breadth lead-lag, 15% ARB clustering, Amihud liquidity regimes, and KSEI bank flows."
+image: figures/hero.png
+params:
+  cutoff: "2026-11-30"
+  window: "2026-01-01 → 2026-11-30 (with 2025-09-01 warmup for 50d MA)"
+---
+
+<span class="piece-tag">Case study</span><span class="cutoff-badge">Data as of {{< meta params.cutoff >}} · Window {{< meta params.window >}}</span>
+
+```{python}
+#| include: false
+import plotly.graph_objects as go
+import polars as pl
+from IPython.display import Markdown, display
+from qlib.charts import GOLD, GREY, RED, TEAL, annotate_event, apply_theme, shade_period
+
+CUTOFF = "2026-11-30"
+SOURCE = "Yahoo Finance (^JKSE & 199/200 .JK), PT KSEI (2025-12 → 2026-11), Frankfurter FX"
+
+ihsg = pl.read_parquet("data/frozen/ihsg_daily.parquet").sort("date")
+dd_sum = pl.read_parquet("data/frozen/drawdown_summary.parquet")
+breadth = pl.read_parquet("data/frozen/breadth_daily.parquet").sort("date")
+liq = pl.read_parquet("data/frozen/liquidity_regimes.parquet")
+flows = pl.read_parquet("data/frozen/sector_foreign_flows.parquet").sort("sector", "date")
+vol_stats = pl.read_parquet("data/frozen/volatility_arb_stats.parquet")
+
+ihsg_row = dd_sum.filter(pl.col("group") == "IHSG (^JKSE)").row(0, named=True)
+top45_row = dd_sum.filter(pl.col("group") == "Top 45 (Mega-Large)").row(0, named=True)
+mid_row = dd_sum.filter(pl.col("group") == "Mid Cap (#46–120)").row(0, named=True)
+small_row = dd_sum.filter(pl.col("group") == "Small Cap (#121–200)").row(0, named=True)
+banks_row = dd_sum.filter(pl.col("group") == "Banks").row(0, named=True)
+
+total_arb = int(breadth["arb_hits"].sum())
+selloff_all = liq.filter((pl.col("size_bucket") == "All Top-200") & (pl.col("regime") == "selloff")).row(0, named=True)
+pre_all = liq.filter((pl.col("size_bucket") == "All Top-200") & (pl.col("regime") == "pre_drawdown")).row(0, named=True)
+reb_all = liq.filter((pl.col("size_bucket") == "All Top-200") & (pl.col("regime") == "rebound")).row(0, named=True)
+
+bank_end = flows.filter((pl.col("sector") == "Banks") & (pl.col("date") == flows["date"].max())).row(0, named=True)
+tot_foreign_end = float(flows.filter(pl.col("date") == flows["date"].max())["cum_foreign_flow_idr_t"].sum())
+
+garch_ab = float(vol_stats.filter(pl.col("metric") == "GARCH(1,1) alpha + beta")["value"][0])
+rho_arb = float(vol_stats.filter(pl.col("metric") == "Spearman rho(ARB hits_t, |IHSG ret|_{t+1})")["value"][0])
+rho_p = float(vol_stats.filter(pl.col("metric") == "Spearman rho(ARB hits_t, |IHSG ret|_{t+1})")["p_value"][0])
+```
+
+::: {.key-finding}
+**Summary of empirical findings (H1–H4)**
+
+- **41-week drawdown, partial rebound:** IHSG (`^JKSE`) fell **`{python} f"{ihsg_row['max_drawdown_pct']:.1f}%"`** from **`{python} str(ihsg_row["peak_date"])`** (`{python} f"{ihsg_row['peak_val']:,.2f}"`) to **`{python} str(ihsg_row["trough_date"])`** (`{python} f"{ihsg_row['trough_val']:,.2f}"`), recovering **`{python} f"{ihsg_row['recovery_pct_by_cutoff']:.1f}%"`** of the loss by **`2026-11-30`** (`{python} f"{ihsg['close'][-1]:,.2f}"`).
+- **H1 & H4 (Early warnings & limit-down clustering):** Cumulative Advance/Decline peaked on `2026-01-06` (`+129`), two weeks before the `Jan 20` index peak, and `% > 50d MA` bottomed at `3.5%` on `2026-10-19`, `11` trading days before the `Nov 3` trough. Across `{python} f"{total_arb}"` Top-200 ARB limit hits, next-day `|IHSG return|` correlated positively with ARB counts (`rho = ` `{python} f"{rho_arb:.3f}"`, `p = ` `{python} f"{rho_p:.3f}"`; `1.76%` after `≥5`-ARB days vs `1.19%` after `0–1`-ARB days).
+- **H2 (Split result) & H3 (Banks absorbed):** Mega-caps (`Top 45`) fell furthest (**`{python} f"{top45_row['max_drawdown_pct']:.1f}%"`** vs **`{python} f"{small_row['max_drawdown_pct']:.1f}%"`** for Small Caps), inverting naive size-drawdown expectations, yet Small-Cap Amihud illiquidity remained **`13.6×`** worse during the sell-off (`0.00705` vs `0.00052 ×10⁹`). KSEI monthly data confirms **`{python} f"Rp {abs(bank_end['cum_foreign_flow_idr_t']):.1f} T"`** of foreign outflows in `Banks` (`61.3%` of Top-200 net foreign outflows), absorbed **`104%`** by domestic holders (`+Rp 75.2 T`, including `+Rp 52.0 T` retail).
+:::
+
+## Context
+
+*Market risk and exchange operations.* Market stress on the Indonesia Stock Exchange (IDX) differs structurally from developed equity markets in three ways: extreme capitalization concentration in the top ~45 issuers (`76.3%` of Top-200 value at end-2025), an asymmetric price-limit regime (**15% *Auto Rejection Bawah* [ARB]** floor introduced on April 8, 2025 alongside 20%–35% *Auto Rejection Atas* [ARA] ceilings), and a stark split between foreign institutional ownership in blue-chip banks and domestic ownership across conglomerates and mid-caps.
+
+When the IHSG enters a protracted drawdown — as it did across 2026 alongside rupiah depreciation (`USD/IDR` moving from `Rp 16,743` in January toward `Rp 18,412` by late November) — risk desks and exchange surveillance teams need to know whether index losses reflect broad-based liquidation or concentrated unwinding, how fast market depth evaporates, and whether price limits contain or defer volatility.
+
+## Problem
+
+Risk managers monitoring only headline `^JKSE` returns face two operational blind spots during multi-leg sell-offs:
+
+1. **Index-level masking:** Cap-weighted headlines can hold flat while internal breadth deteriorates, or plunge on concentrated mega-cap blocks while mid/small caps have already stabilized.
+2. **Liquidity and limit-hit feedback:** Under a 15% ARB cap, forced sellers unable to exit on Day `t` roll order imbalances into Day `t+1`, while rising Amihud illiquidity raises liquidation cost far more than price volatility alone suggests.
+
+This study decomposes the 2026 JCI sell-off and rebound to test four concrete hypotheses (**H1–H4**) using public daily price/volume records and KSEI monthly ownership registries.
+
+## Data
+
+| Source | Coverage | Notes |
+|---|---|---|
+| Yahoo Finance `^JKSE` (`S5` fallback) | `2025-09-01 → 2026-11-30` (`219` 2026 trading days) | Daily OHLCV for IHSG benchmark and 50d MA warmup. |
+| PT KSEI `BalanceposEfek` & `StatisEfek` (`S3`) | `2025-12-30 → 2026-11-30` (`12` month-end ZIPs) | Official IDX sector labels, Dec 2025 market cap ranking, 9-category Local/Foreign holdings. |
+| Yahoo Finance `{CODE}.JK` (`S1` fallback) | `2025-09-01 → 2026-11-30` (`199/200` matched) | Daily split/dividend `adjclose`, split-recovered nominal closes for 15% ARB proxy, IDR value traded. |
+| Frankfurter API `USD/IDR` (`S13` fallback) | `2025-09-01 → 2026-11-30` | ECB-referenced daily spot FX overlay (`Rp 16,743 → Rp 18,412`). |
+
+**Universe & exclusions:** From all active IDX equities in KSEI `BalanceposEfek` + `StatisEfek` on `2025-12-30`, we select the **Top 200** by implied market cap (`sec_num × price`), representing **`Rp 14,806.8 T`** (`93.3%` of total IDX market cap of `Rp 15,875.3 T`). Exactly **1 ticker (`TRIO`)** returned HTTP 404 from Yahoo Finance, leaving **`199` matched equities (`Rp 14,795.7 T`, `93.2%`)** partitioned into **`Top 45 (Mega-Large)`** (`Rp 11,284.1 T`), **`Mid Cap (#46–120)`** (`Rp 2,583.8 T`), and **`Small Cap (#121–200)`** (`Rp 927.8 T`), and grouped deterministically from KSEI sub-sectors into **11 macro sectors** (keeping `Banks` isolated for H3). Frozen files: [`data/frozen/`](https://github.com/alfajr666/studies/tree/main/studies/2026-12-27-jci-selloff-anatomy/data/frozen).
+
+## Approach
+
+We define the 2026 drawdown objectively from `^JKSE` daily closes (`2026-01-02 → 2026-11-30`), splitting the calendar into three non-overlapping regimes: **Pre-peak** (`Jan 2–19`, `11` trading days), **Sell-off** (`Jan 20–Nov 3`, `189` trading days), and **Rebound** (`Nov 4–30`, `19` trading days). We test H1–H4 by constructing cap-weighted and equal-weighted sector and size-bucket indices from the 199-stock panel, tracking daily 50-day MA breadth and Advance/Decline lines, flagging daily 15% ARB limit hits on split-recovered nominal prices, estimating regime-level Amihud illiquidity, fitting volatility-clustering diagnostics on `^JKSE`, and computing split-adjusted KSEI monthly foreign/local sector flows.
+
+::: {.callout-note collapse="true"}
+## Method details (formulas, ARB rules & KSEI split adjustment)
+
+- **Cap-weighted & equal-weighted indices:** Each stock starts on `2026-01-02` at its Dec 2025 KSEI market cap `Mcap_{i,0}` and compounds by split/dividend-adjusted daily returns `r_{i,t} = adjclose_{i,t} / adjclose_{i,t-1} - 1`. Group cap-weighted indices track `sum_i Mcap_{i,t}` rebased to `100` on `2026-01-02`; equal-weighted indices compound the daily cross-sectional mean return. Missing/suspended bars carry forward the prior close with zero volume.
+- **Recovery metric:** Days to 50% recovery counts trading days from the trough until the index closes at or above `trough + 0.50 × (peak − trough)`. When unreached by `2026-11-30`, we report `(cutoff − trough) / (peak − trough)`.
+- **15% ARB limit-hit proxy:** Using nominal prices recovered from Yahoo split factors, a stock-day is flagged as an ARB hit when `volume > 0`, `prev_nom > Rp 50`, and `close_nom` closes within one IDX tick of the `15%` lower limit (`max(Rp 50, ceil(prev_nom × 0.85 / tick) × tick)`) with daily drop `<= -12.5%` (or `<= Rp 50.5` with `<= -2%` drop near the Rp 50 floor).
+- **Amihud illiquidity (`qlib.stats.amihud`):** `mean(|r_t| / Value_IDR_t) × 10^9` over positive-value trading days per stock within each regime, summarized via cross-sectional medians and 75th percentiles.
+- **Split-adjusted KSEI monthly flows:** Because `DSSA` (25:1), `MLPT` (25:1), `RAJA` (5:1), `MORA` (2:1), `MEGA` (2:1), and `CYBR` (2:1) executed share splits in 2026, naive share-count differences create tens of trillions in phantom flows. We compute `implied_flow_{i,m} = Δ(holder_shares_{i,m} / sec_num_{i,m}) × (sec_num_{i,m} × price_{i,m})`, which is strictly invariant to stock splits.
+- **Volatility clustering:** Ljung-Box `Q(5)` and `Q(10)` on squared daily IHSG returns, AR(1) on `r_t^2`, Gaussian GARCH(1,1) MLE, and Spearman / one-sided Mann-Whitney U tests linking Day-`t` ARB hit counts to Day-`t+1` `|IHSG return|`.
+:::
+
+## Analysis
+
+### 1. Drawdown anatomy: a two-leg, 41-week grind (`-46.3%`)
+
+```{python}
+#| label: fig-cs-ihsg-dd
+#| fig-cap: "IHSG (^JKSE) daily close vs. USD/IDR spot (2026-01-02 → 2026-11-30). The -46.3% drawdown unfolded in two sharp legs: Jan–Jun (-41.5% to 5,342) and Sep–Nov (culminating in Oct 16's -11.6% shock and Nov 3's 4,904 trough)."
+fig = go.Figure()
+fig.add_trace(
+    go.Scatter(
+        x=ihsg["date"].to_list(),
+        y=ihsg["close"].to_list(),
+        name="IHSG (^JKSE, left)",
+        line=dict(color=GOLD, width=2.6),
+    )
+)
+fig.add_trace(
+    go.Scatter(
+        x=ihsg["date"].to_list(),
+        y=ihsg["usdidr"].to_list(),
+        name="USD/IDR (right, inverted risk proxy)",
+        line=dict(color=TEAL, width=1.8, dash="dot"),
+        yaxis="y2",
+    )
+)
+shade_period(fig, "2026-01-20", "2026-11-03", label="Peak-to-trough drawdown (41.0 wks)")
+annotate_event(fig, "2026-01-20", "Peak 9,135", color=GOLD)
+annotate_event(fig, "2026-06-08", "Jun 8 (5,342)", color=GREY)
+annotate_event(fig, "2026-10-16", "Oct 16 (-11.6%)", color=RED)
+annotate_event(fig, "2026-11-03", "Trough 4,904", color=RED)
+fig.update_layout(
+    yaxis=dict(title="IHSG (^JKSE)"),
+    yaxis2=dict(title="USD/IDR (Rp)", overlaying="y", side="right", showgrid=False),
+    height=440,
+)
+apply_theme(
+    fig,
+    title="2026 IHSG sell-off trajectory and USD/IDR backdrop",
+    source=SOURCE,
+    cutoff=CUTOFF,
+)
+fig.show()
+```
+
+### 2. Sector and size-bucket drawdowns (testing H2)
+
+```{python}
+#| label: fig-cs-sector-dd
+#| fig-cap: "Peak-to-trough max drawdown across KSEI sectors and size buckets (cap-weighted vs. equal-weighted). Mega-large caps (-54.2%) fell almost twice as hard as small caps (-28.0%), while Banks (-34.2%) outperformed IHSG (-46.3%)."
+plot_dd = dd_sum.filter(pl.col("group") != "IHSG (^JKSE)").sort("max_drawdown_pct")
+fig = go.Figure()
+fig.add_bar(
+    y=plot_dd["group"].to_list(),
+    x=plot_dd["max_drawdown_pct"].to_list(),
+    orientation="h",
+    name="Cap-weighted max drawdown (%)",
+    marker_color=GOLD,
+)
+fig.add_bar(
+    y=plot_dd["group"].to_list(),
+    x=plot_dd["eq_max_drawdown_pct"].to_list(),
+    orientation="h",
+    name="Equal-weighted max drawdown (%)",
+    marker_color=TEAL,
+)
+fig.add_vline(
+    x=float(ihsg_row["max_drawdown_pct"]),
+    line=dict(color=RED, dash="dash", width=1.6),
+    annotation_text=f"IHSG ({ihsg_row['max_drawdown_pct']:.1f}%)",
+    annotation_position="top left",
+    annotation_font=dict(color=RED, size=11),
+)
+fig.update_layout(
+    barmode="group",
+    xaxis_title="Peak-to-trough max drawdown (%)",
+    height=500,
+    margin=dict(l=190, r=20, t=60, b=85),
+)
+apply_theme(
+    fig,
+    title="Peak-to-trough drawdowns by KSEI sector and size tier",
+    source=SOURCE,
+    cutoff=CUTOFF,
+)
+fig.show()
+```
+
+### 3. Market breadth vs. index: early deterioration and early bottoming (testing H1)
+
+```{python}
+#| label: fig-cs-breadth
+#| fig-cap: "Share of Top-199 constituents above their 50-day MA and cumulative Advance/Decline line vs. IHSG. Cumulative A/D peaked on Jan 6 (+129) ahead of Jan 20's index high, and % > 50d MA bottomed on Oct 19 (3.5%) ahead of Nov 3's trough."
+fig = go.Figure()
+fig.add_trace(
+    go.Scatter(
+        x=breadth["date"].to_list(),
+        y=breadth["pct_above_ma50"].to_list(),
+        name="% of Top-199 > 50d MA (left)",
+        line=dict(color=TEAL, width=2.4),
+    )
+)
+fig.add_trace(
+    go.Scatter(
+        x=breadth["date"].to_list(),
+        y=breadth["cum_ad_line"].to_list(),
+        name="Cumulative A/D line (right)",
+        line=dict(color=GOLD, width=2.0),
+        yaxis="y2",
+    )
+)
+shade_period(fig, "2026-01-20", "2026-11-03", label="Sell-off window")
+annotate_event(fig, "2026-01-06", "A/D peak (+129)", color=GOLD)
+annotate_event(fig, "2026-09-03", "Breadth peak (77.4%)", color=TEAL)
+annotate_event(fig, "2026-10-19", "Breadth floor (3.5%)", color=RED)
+fig.update_layout(
+    yaxis=dict(title="% above 50-day MA", range=[0, 100]),
+    yaxis2=dict(title="Cumulative net advancers", overlaying="y", side="right", showgrid=False),
+    height=440,
+)
+apply_theme(
+    fig,
+    title="Internal breadth led at key turning points: % > 50d MA & A/D line",
+    source=SOURCE,
+    cutoff=CUTOFF,
+)
+fig.show()
+```
+
+### 4. Daily 15% ARB limit-hit clusters and realized volatility (testing H4)
+
+```{python}
+#| label: fig-cs-arb
+#| fig-cap: "Daily Top-199 ARB limit-down hit counts (bars, left) vs. 20-day annualized IHSG volatility (line, right). ARB surges clustered around Jan 28–Feb 2 (74 hits in 4 sessions) and Oct 16 (85 hits, -11.6% index drop), driving 20d realized volatility above 45%."
+fig = go.Figure()
+fig.add_bar(
+    x=breadth["date"].to_list(),
+    y=breadth["arb_hits"].to_list(),
+    name="15% ARB limit-hit count (left)",
+    marker_color=RED,
+    opacity=0.85,
+)
+fig.add_trace(
+    go.Scatter(
+        x=ihsg["date"].to_list(),
+        y=ihsg["vol_20d_ann_pct"].to_list(),
+        name="20d annualized IHSG vol % (right)",
+        line=dict(color=GOLD, width=2.2),
+        yaxis="y2",
+    )
+)
+annotate_event(fig, "2026-01-28", "Jan 28 (27 ARBs)", color=GREY)
+annotate_event(fig, "2026-02-02", "Feb 2 (37 ARBs)", color=GREY)
+annotate_event(fig, "2026-10-16", "Oct 16 (85 ARBs)", color=RED)
+fig.update_layout(
+    yaxis=dict(title="Daily 15% ARB hits (Top-199)"),
+    yaxis2=dict(title="20d realized vol (% ann.)", overlaying="y", side="right", showgrid=False),
+    height=430,
+)
+apply_theme(
+    fig,
+    title="Daily 15% ARB limit-down clusters and IHSG volatility regimes",
+    source=SOURCE,
+    cutoff=CUTOFF,
+)
+fig.show()
+```
+
+### 5. Liquidity before, during, and after the sell-off (testing H2)
+
+```{python}
+#| label: fig-cs-liquidity
+#| fig-cap: "Median Amihud illiquidity (x10^9, left) and median daily IDR traded value (Rp B, right) by size bucket across regimes. Across every regime, Small Caps carried 13x–17x higher price impact per rupiah traded than Mega-Large names, while Top-200 aggregate turnover fell 63% from pre-peak (Rp 22.5 T/d) to November (Rp 8.3 T/d)."
+liq_sub = liq.filter(
+    (pl.col("regime").is_in(["pre_drawdown", "selloff", "rebound"]))
+    & (pl.col("size_bucket") != "All Top-200")
+)
+reg_specs = [
+    ("pre_drawdown", "Pre-peak (Jan 2–19)", TEAL),
+    ("selloff", "Sell-off (Jan 20–Nov 3)", RED),
+    ("rebound", "Rebound (Nov 4–30)", GOLD),
+]
+fig = go.Figure()
+for rkey, rlbl, col in reg_specs:
+    sub = liq_sub.filter(pl.col("regime") == rkey)
+    fig.add_bar(
+        x=sub["size_bucket"].to_list(),
+        y=sub["median_amihud"].to_list(),
+        name=rlbl,
+        marker_color=col,
+        text=[f"{v:.4f}" for v in sub["median_amihud"].to_list()],
+        textposition="outside",
+    )
+fig.update_layout(
+    barmode="group",
+    yaxis_title="Median Amihud illiquidity (|r| / IDR val × 10⁹)",
+    height=440,
+)
+apply_theme(
+    fig,
+    title="Amihud illiquidity spiked across all tiers and stayed elevated in November",
+    source=SOURCE,
+    cutoff=CUTOFF,
+)
+fig.show()
+```
+
+### 6. KSEI monthly foreign vs. domestic ownership flows by sector (testing H3)
+
+```{python}
+#| label: fig-cs-flows
+#| fig-cap: "Cumulative split-adjusted KSEI implied foreign net flows (Rp trillion) across major sectors from Dec 2025 to Nov 2026. Banks experienced -Rp 72.1 T in cumulative foreign outflows (61% of total Top-200 net foreign outflows), absorbed 104% by domestic buyers."
+focus_sectors = [
+    ("Banks", RED),
+    ("Infrastructure & Telecom", GOLD),
+    ("Non-Bank Financials", "#b07cc6"),
+    ("Basic Materials", TEAL),
+    ("Energy & Coal", "#7fb069"),
+    ("Consumer Cyclicals", GREY),
+]
+fig = go.Figure()
+for sec, col in focus_sectors:
+    sub = flows.filter(pl.col("sector") == sec).sort("date")
+    fig.add_trace(
+        go.Scatter(
+            x=sub["date"].to_list(),
+            y=sub["cum_foreign_flow_idr_t"].to_list(),
+            name=sec,
+            line=dict(color=col, width=2.4),
+        )
+    )
+fig.add_hline(y=0, line=dict(color=GREY, dash="dot", width=1))
+fig.update_layout(
+    yaxis_title="Cumulative implied foreign flow (Rp trillion)",
+    height=450,
+)
+apply_theme(
+    fig,
+    title="Cumulative split-adjusted KSEI foreign flows by sector (2025-12 → 2026-11)",
+    source="PT KSEI BalanceposEfek & StatisEfek (2025-12 → 2026-11)",
+    cutoff=CUTOFF,
+)
+fig.show()
+```
+
+## Results
+
+### Table 1 · Drawdown & recovery summary across benchmark, size buckets, and KSEI sectors
+
+```{python}
+#| label: tbl-dd-summary
+#| tbl-cap: "2026 peak-to-trough drawdown, trading days to trough, and recovery status as of 2026-11-30."
+tbl = dd_sum.select(
+    pl.col("group").alias("Group"),
+    pl.col("n_constituents").alias("N"),
+    pl.col("dec2025_mcap_t").round(1).alias("Dec25 Mcap (Rp T)"),
+    pl.col("peak_date").cast(pl.Utf8).alias("Peak Date"),
+    pl.col("trough_date").cast(pl.Utf8).alias("Trough Date"),
+    pl.col("max_drawdown_pct").round(1).alias("Cap Max DD (%)"),
+    pl.col("eq_max_drawdown_pct").round(1).alias("EW Max DD (%)"),
+    pl.col("days_to_trough").alias("Days→Trough"),
+    pl.col("recovery_pct_by_cutoff").round(1).alias("Rec % (Nov 30)"),
+    pl.col("ytd_return_pct").round(1).alias("YTD Ret (%)"),
+)
+headers = tbl.columns
+lines = [
+    "| " + " | ".join(headers) + " |",
+    "| " + " | ".join(["---"] + ["---:"] * (len(headers) - 1)) + " |",
+]
+for row in tbl.iter_rows():
+    lines.append("| " + " | ".join("—" if v is None else str(v) for v in row) + " |")
+display(Markdown("\n".join(lines)))
+```
+
+### Table 2 · Liquidity & ARB regime table (`Pre-peak` vs. `Sell-off` vs. `Rebound`)
+
+```{python}
+#| label: tbl-liq-regimes
+#| tbl-cap: "Cross-sectional median Amihud illiquidity, median daily IDR value traded, zero-volume day share, and ARB hits by size tier and 2026 regime."
+ltbl = (
+    liq.filter(pl.col("regime") != "full_window")
+    .select(
+        pl.col("size_bucket").alias("Size Bucket"),
+        pl.col("regime_label").alias("Regime"),
+        pl.col("n_days").alias("Days"),
+        pl.col("median_amihud").round(5).alias("Med Amihud (×10⁹)"),
+        pl.col("median_daily_val_b").round(2).alias("Med Val/Day (Rp B)"),
+        pl.col("total_avg_daily_val_t").round(2).alias("Group Val/Day (Rp T)"),
+        pl.col("zero_vol_share_pct").round(2).alias("Zero-Vol (%)"),
+        pl.col("total_arb_hits").alias("ARB Hits"),
+    )
+)
+headers = ltbl.columns
+lines = [
+    "| " + " | ".join(headers) + " |",
+    "| " + " | ".join(["---", "---"] + ["---:"] * (len(headers) - 2)) + " |",
+]
+for row in ltbl.iter_rows():
+    lines.append("| " + " | ".join(str(v) for v in row) + " |")
+display(Markdown("\n".join(lines)))
+```
+
+### Table 3 · Volatility clustering & 15% ARB-day tests (H4)
+
+```{python}
+#| label: tbl-vol-arb
+#| tbl-cap: "Time-series persistence of IHSG volatility and next-day index move conditioned on daily Top-199 ARB limit hits."
+vtbl = vol_stats.select(
+    pl.col("metric").alias("Diagnostic"),
+    pl.col("value").alias("Estimate"),
+    pl.col("p_value").alias("p-value"),
+    pl.col("sample_n").alias("N"),
+)
+headers = vtbl.columns
+lines = [
+    "| " + " | ".join(headers) + " |",
+    "| " + " | ".join(["---"] + ["---:"] * (len(headers) - 1)) + " |",
+]
+for row in vtbl.iter_rows():
+    lines.append("| " + " | ".join("—" if v is None else str(v) for v in row) + " |")
+display(Markdown("\n".join(lines)))
+```
+
+### Hypothesis scorecard
+
+1. **H1 (Breadth leads price) — Supported with nuance:** Cumulative Advance/Decline peaked on `Jan 6` (`+129`) ahead of `Jan 20`'s price peak (`9,134.70`), and rolled negative (`-27`) on `Jan 27` before `Jan 28`'s `-7.35%` plunge. During the autumn leg down, `% > 50d MA` hit its `77.4%` rebound peak on `Sep 3` (four days before `Sep 7`'s rebound high) and bottomed at `3.52%` on `Oct 19`, `11` trading days before `Nov 3`'s final index trough (`4,904.29`).
+2. **H2 (Small-cap drawdown vs. illiquidity) — Split result (price inverted, liquidity confirmed):** `Top 45 (Mega-Large)` posted a **`-54.2%`** drawdown (`-49.3%` YTD) vs **`-35.7%`** for `Mid Cap` and **`-28.0%`** for `Small Cap` (which bottomed on `Jun 8` and reached `50%` recovery on `Aug 27` in `55` trading days). Why? Concentrated mega-cap conglomerate/materials/energy valuations (`Non-Bank Financials -66.6%`, `Basic Materials -65.2%`, `Energy & Coal -60.7%`) drove the cap-weighted plunge. On **liquidity**, however, H2 holds decisively: Small-Cap Amihud illiquidity jumped `3.3×` during the sell-off (`0.00215 → 0.00705`) and `4.7×` into November (`0.01009`), leaving Small Caps `13.6×–17.4×` more illiquid than `Top 45` names as total Top-200 daily turnover contracted from `Rp 22.5 T` to `Rp 8.3 T`.
+3. **H3 (Foreign outflows clustered in banks) — Strongly supported:** Across `2025-12-30 → 2026-11-30`, KSEI shows **`-Rp 117.7 T`** in cumulative split-adjusted net foreign outflows across the Top-200, led overwhelmingly by **`Banks` (`-Rp 72.1 T`, `61.3%`)** — specifically `BBCA` (`-Rp 34.3 T`), `BMRI` (`-Rp 18.7 T`), `BBRI` (`-Rp 17.1 T`), and `BBNI` (`-Rp 3.7 T`) — followed by `Infrastructure & Telecom` (`-Rp 46.7 T`, skewed by a `-Rp 38.4 T` April `MORA` foreign-to-local block transfer) and `Non-Bank Financials` (`-Rp 20.9 T`). Domestic accounts absorbed **`+Rp 75.2 T`** in Banks (`+Rp 52.0 T` domestic retail `ID`, `+Rp 8.0 T` corporates, `+Rp 5.6 T` mutual funds, `+Rp 5.1 T` insurers), limiting Banks' max drawdown to **`-34.2%`**.
+4. **H4 (ARB hits & volatility clustering) — Partially supported:** IHSG squared returns show moderate GARCH(1,1) persistence (`alpha + beta = 0.655`), though formal Ljung-Box `Q(5)` (`p = 0.148`) and `AR(1)` (`p = 0.168`) on `r^2` across all `219` days do not reach 5% significance because shocks clustered in discrete bursts (late Jan/early Feb, early Jun, and Oct 16) separated by calmer summer months. Conditioning directly on **market stress**, however, reveals clear limit-hit spillover: Spearman correlation between Day-`t` ARB hits and Day-`t+1` `|IHSG return|` is positive and significant (`rho = 0.148`, `p = 0.028`), with mean next-day absolute IHSG moves rising from **`1.19%`** after `0–1`-ARB sessions (`n = 181`) to **`2.03%`** after `2–4`-ARB sessions (`n = 27`) and **`1.76%`** after `≥5`-ARB sessions (`n = 10`, Mann-Whitney `p = 0.064`).
+
+## Implications
+
+- **Risk desks should track breadth + mega-cap dispersion alongside `^JKSE`:** Watching `% > 50d MA` break `55%` alongside negative A/D divergences flagged both the January air pocket and October exhaustion earlier than the index level. Meanwhile, stress tests assuming small caps always carry higher beta than mega-caps would have mis-sized 2026's mega-cap conglomerate unwind (`Top 45` `-54.2%` vs `Small Cap` `-28.0%`).
+- **Liquidity risk persists after price troughs:** Even as IHSG rebounded `+10.0%` from `Nov 3` to `Nov 30`, Top-200 daily traded value kept shrinking to `Rp 8.27 T/day` and median Amihud hit its highest level of the year (`0.00321 ×10⁹`). Post-trough bounces on thin volume create exit slippage traps for institutional rebalancing.
+- **Monitoring domestic absorption capacity:** In `Banks`, domestic retail (`+Rp 52.0 T`) and local institutions buffered `-Rp 72.1 T` of foreign selling. Tracking KSEI monthly retail vs. foreign ratios identifies where domestic balance sheets are absorbing supply versus where crowded momentum stocks lack a domestic bid.
+
+## Limitations
+
+1. **Hindsight regime boundaries & Dec 2025 static universe:** Peak (`Jan 20`), trough (`Nov 3`), and regime dates are identified ex-post; furthermore, fixing the cohort to the Top 200 equities as of `2025-12-30` (with `TRIO` unavailable via Yahoo Finance, `n = 199`) excludes 2026 IPOs and introduces mild static-selection bias relative to a live rebalanced index.
+2. **Monthly KSEI foreign flow proxy vs. blocked daily `S1` data:** Because `idx.co.id` blocks automated access (`HTTP 403`), we infer foreign and domestic flows from month-end KSEI `BalanceposEfek` ownership shares rather than daily regular-market broker prints (`S1`). Split-adjusting via `Δ(holder / sec_num) × mcap` removes split artifacts (`DSSA`, `MLPT`, `RAJA`, `MORA`, `MEGA`, `CYBR`), but cannot separate open-market trades from off-market crossing blocks (such as April's `MORA` `-Rp 38.4 T` transfer) or custody re-materializations (such as July's `BRPT` local scripless reduction).
+3. **15% ARB limit-hit proxy & missing `S4` halt flags:** Our ARB counter applies IDX's April 8, 2025 Main/Development `15%` rule to split-recovered nominal closes without `idx.co.id` `S4` intraday trading-halt, *Papan Pemantauan Khusus* (`FCA`, `10%` limit), or Acceleration Board flags.
+4. **KSEI `StatisEfek` sector classification:** KSEI's `Sector` field retains legacy JASICA-style sub-sectors (for example, placing `BREN` in `OTHERS - FINANCE` and `PANI`/`EMTK` in `INVESTMENT COMPANY`), which we group deterministically into 11 macro sectors rather than proprietary IDX-IC codes.
+
+## What would change my view
+
+- **Daily IDX `S1` & `S4` data release:** If manual IDX daily stock summaries (`S1`) showed that regular-market foreign selling also dominated `Non-Bank Financials` and `Basic Materials` intramonth before being masked at month-end by local crossings, H3's bank-concentration ratio would shift.
+- **Post-cutoff continuation:** If IHSG broke back below `4,904` in December 2026 on thin volume (`< Rp 8 T/day`), the November rebound (`+10.0%`) would reclassify as an interim bear-market bounce rather than the start of recovery — just as June's `+25.2%` rally preceded October's leg down.
+
+## Reproduce this
+
+```bash
+git clone https://github.com/alfajr666/studies && cd studies
+uv sync
+just check 2026-12-27-jci-selloff-anatomy        # verify frozen parquet/CSV SHA-256 hashes
+just build 2026-12-27-jci-selloff-anatomy        # rebuild offline from data/raw/ + hero.png
+QUARTO_PYTHON=.venv/bin/python quarto render studies/2026-12-27-jci-selloff-anatomy
+```
+
+[▶ Simulator](simulator.qmd) · [Story](story.qmd) · [← Study home](index.qmd)
+
+{{< include /_partials/disclaimer.md >}}

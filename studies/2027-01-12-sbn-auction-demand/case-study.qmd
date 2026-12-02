@@ -1,0 +1,497 @@
+---
+title: "Case Study · Auction Tails as an Early Funding-Stress Indicator"
+subtitle: "What do bid-to-cover ratios, awarded-vs-target shortfalls, and clearing tails over DJPPR secondary curves reveal about SUN & SBSN demand through 2026?"
+date: 2027-01-14
+categories: [bonds, case-study]
+description: "Practitioner study of 188 DJPPR SUN & SBSN primary auctions (2023–Nov 2026): BTC drop (3.12x → 2.03x), June & Oct 2026 shortfalls, tail vs BTC correlation (rho = -0.461), and tenor shortening."
+image: figures/hero.png
+params:
+  cutoff: "2026-11-30"
+  window: "2023-01-01 → 2026-11-30"
+---
+
+<span class="piece-tag">Case study</span><span class="cutoff-badge">Data as of {{< meta params.cutoff >}} · Window {{< meta params.window >}}</span>
+
+```{python}
+#| include: false
+import numpy as np
+import polars as pl
+import plotly.graph_objects as go
+from plotly.subplots import make_subplots
+from scipy import stats as sp_stats
+import statsmodels.api as sm
+from IPython.display import Markdown
+from qlib.charts import apply_theme, annotate_event, shade_period, GOLD, TEAL, GREY, GREY_DARK, RED
+
+CUTOFF = "2026-11-30"
+SRC_DJPPR = "DJPPR Ministry of Finance (Hasil Lelang, Rencana Lelang, Daily Benchmarks)"
+SRC_MACRO = "DJPPR, Bank Indonesia (BI Rate), & ECB USD/IDR via Frankfurter API"
+
+auc = pl.read_parquet("data/frozen/auctions_summary.parquet")
+ser = pl.read_parquet("data/frozen/auction_series.parquet")
+mon = pl.read_parquet("data/frozen/auctions_monthly.parquet")
+worst = pl.read_parquet("data/frozen/worst_auctions.parquet")
+
+stress_ym_df = mon.filter(pl.col("instrument") == "ALL").select(["year_month", "is_stress_month"])
+auc_m = auc.join(stress_ym_df, on="year_month", how="left")
+
+sun = auc.filter(pl.col("instrument") == "SUN").sort("auction_date")
+sbsn = auc.filter(pl.col("instrument") == "SBSN").sort("auction_date")
+
+y25 = auc.filter(pl.col("year") == 2025)
+y26 = auc.filter(pl.col("year") == 2026)
+
+# Stress vs calm comparisons (full sample)
+s_all = auc_m.filter(pl.col("is_stress_month"))
+c_all = auc_m.filter(~pl.col("is_stress_month"))
+_, p_btc_all = sp_stats.mannwhitneyu(s_all["bid_to_cover"].to_numpy(), c_all["bid_to_cover"].to_numpy())
+_, p_aw_all = sp_stats.mannwhitneyu(s_all["awarded_to_target"].to_numpy(), c_all["awarded_to_target"].to_numpy())
+_, p_tail_all = sp_stats.mannwhitneyu(s_all["weighted_tail_bps"].to_numpy(), c_all["weighted_tail_bps"].to_numpy())
+or_below_all, p_below_all = sp_stats.fisher_exact([
+    [int(s_all["below_target"].sum()), int((~s_all["below_target"]).sum())],
+    [int(c_all["below_target"].sum()), int((~c_all["below_target"]).sum())],
+])
+
+# 2026 stress vs 2026 non-stress
+s26 = auc_m.filter((pl.col("year") == 2026) & pl.col("is_stress_month"))
+c26 = auc_m.filter((pl.col("year") == 2026) & (~pl.col("is_stress_month")))
+_, p_btc_26 = sp_stats.mannwhitneyu(s26["bid_to_cover"].to_numpy(), c26["bid_to_cover"].to_numpy())
+_, p_aw_26 = sp_stats.mannwhitneyu(s26["awarded_to_target"].to_numpy(), c26["awarded_to_target"].to_numpy())
+_, p_tail_26 = sp_stats.mannwhitneyu(s26["weighted_tail_bps"].to_numpy(), c26["weighted_tail_bps"].to_numpy())
+or_below_26, p_below_26 = sp_stats.fisher_exact([
+    [int(s26["below_target"].sum()), int((~s26["below_target"]).sum())],
+    [int(c26["below_target"].sum()), int((~c26["below_target"]).sum())],
+])
+
+# 2026 vs 2025
+_, p_btc_yoy = sp_stats.mannwhitneyu(y26["bid_to_cover"].to_numpy(), y25["bid_to_cover"].to_numpy())
+_, p_aw_yoy = sp_stats.mannwhitneyu(y26["awarded_to_target"].to_numpy(), y25["awarded_to_target"].to_numpy())
+_, p_tail_yoy = sp_stats.mannwhitneyu(y26["weighted_tail_bps"].to_numpy(), y25["weighted_tail_bps"].to_numpy())
+_, p_bills_yoy = sp_stats.mannwhitneyu(y26["bills_bid_share_pct"].to_numpy(), y25["bills_bid_share_pct"].to_numpy())
+
+# Cross-sectional correlations & OLS (tail vs BTC)
+r_tail_btc, p_r_btc = sp_stats.pearsonr(auc["bid_to_cover"].to_numpy(), auc["weighted_tail_bps"].to_numpy())
+rho_tail_btc, p_rho_btc = sp_stats.spearmanr(auc["bid_to_cover"].to_numpy(), auc["weighted_tail_bps"].to_numpy())
+ols_tail = sm.OLS(
+    auc["weighted_tail_bps"].to_numpy(),
+    sm.add_constant(np.log(auc["bid_to_cover"].to_numpy())),
+).fit(cov_type="HC3")
+
+jun_m = mon.filter((pl.col("year_month") == "2026-06") & (pl.col("instrument") == "ALL")).row(0, named=True)
+nov_m = mon.filter((pl.col("year_month") == "2026-11") & (pl.col("instrument") == "ALL")).row(0, named=True)
+oct27 = auc.filter((pl.col("auction_date") == pl.date(2026, 10, 27)) & (pl.col("instrument") == "SUN")).row(0, named=True)
+may12 = auc.filter((pl.col("auction_date") == pl.date(2026, 5, 12)) & (pl.col("instrument") == "SUN")).row(0, named=True)
+n_tail_series = ser.filter(pl.col("tail_bps").is_not_null()).height
+```
+
+::: {.key-finding}
+**Summary**
+
+- **H1 confirmed — 2026 demand compression and stress-month BTC drops:** Across **188 primary DJPPR auctions** (`95` SUN, `93` SBSN, `2023-01-03` → `2026-11-24`), median bid-to-cover fell from **`{python} f"{y25['bid_to_cover'].median():.2f}x"`** in 2025 to **`{python} f"{y26['bid_to_cover'].median():.2f}x"`** in 2026 ($p = 4.6 \times 10^{-8}$). Within 2026, objectively flagged stress months (`2026-03`, `2026-05`, `2026-06`, $n = 12$) cleared at **`{python} f"{s26['bid_to_cover'].median():.2f}x"`** median BTC versus **`{python} f"{c26['bid_to_cover'].median():.2f}x"`** in non-stress months ($p = `{python} f"{p_btc_26:.4f}"`$).
+- **H2 confirmed (with a 2023 price-discipline distinction):** Stress-month auctions missed indicative targets **`{python} f"{s_all['below_target'].mean() * 100:.1f}%"`** of the time (`28/60`) versus **`{python} f"{c_all['below_target'].mean() * 100:.1f}%"`** (`20/128`) in calm months (Fisher OR = **`{python} f"{or_below_all:.2f}"`**, $p = 1.1 \times 10^{-5}$). In 2026, **4 of 5 June auctions** missed target (`80%` monthly fill), and `2026-10-27` SUN cleared just **`68.8%`** (`Rp 20.65 T` of `Rp 30.0 T`). Unlike late-2023 misses—where DJPPR rejected high yields despite `4x–7x` BTC—2026 shortfalls combined sub-`2x` BTC with positive tails.
+- **H3 confirmed — Auction tails track thinner coverage and turned sharply positive in 2026:** Weighted-average tails correlate inversely with BTC across all 188 auctions ($r = `{python} f"{r_tail_btc:+.3f}"`$, Spearman $\rho = `{python} f"{rho_tail_btc:+.3f}"`$, $p < 10^{-10}$). In 2026, median tails widened to **`{python} f"{y26['weighted_tail_bps'].median():+.2f}"` bps** from **`{python} f"{y25['weighted_tail_bps'].median():+.2f}"` bps** in 2025 ($p = `{python} f"{p_tail_yoy:.4f}"`$), hitting **`{python} f"{s26['weighted_tail_bps'].median():+.2f}"` bps** in 2026 stress months while short-bill ($\le 1.5\text{Y}$) bid share surged from **`18.3%`** in 2025 to **`50.5%`** by November 2026.
+:::
+
+## Context
+
+Indonesia's Ministry of Finance finances the bulk of its rupiah deficit through bi-weekly primary auctions managed by DJPPR via Bank Indonesia's auction platform, alternating Tuesdays between conventional **SUN** (*Surat Utang Negara*, governed by PMK 168/PMK.08/2019) and Islamic **SBSN** (*Surat Berharga Syariah Negara*, governed by PMK 195/PMK.08/2020 and PMK 65/2026).
+
+For sovereign debt managers, bank ALM/treasury desks, and EM fixed-income risk teams, primary auction mechanics carry information that secondary benchmark closing quotes smooth over. Secondary dealer quotes reflect indicative two-way marks at the end of the day; primary tenders force dealers, institutional investors, and Bank Indonesia to commit cash at clearing yields against an explicit government funding target. As shown in [Study 2 (SRBI vs SBN Carry)](../2026-12-19-srbi-vs-sbn-carry/index.qmd) and [Study 5 (Who Owns SBN Now?)](../2026-12-31-who-owns-sbn/index.qmd), 2026 brought a sharp test of domestic absorption capacity: indicative auction targets stepped up to **Rp 996 T** through November 2026 (+23% over full-year 2025's Rp 809 T) just as rupiah depreciation toward Rp 18,229 and **+125 bps** of BI Rate hikes (`4.75% → 6.00%`) pressured local balance sheets.
+
+## Problem
+
+Treasury and risk desks monitoring sovereign supply face three operational questions:
+
+1. **Demand depth (H1):** How severely did bid-to-cover ratios compress in 2026—both relative to 2025 and across conventional SUN versus sharia SBSN tenders?
+2. **Target shortfalls (H2):** When the government awards below its pre-announced indicative target, how do we distinguish **issuer price discipline** (rejecting high-yield bids when pre-funded) from **genuine demand stress**?
+3. **Price concessions & duration avoidance (H3):** Do clearing yields step above secondary curves (positive auction tails) and do bidders retreat into short discount bills (`SPN`/`SPN-S`) ahead of or during stress months?
+
+## Data
+
+| Source | Coverage | Frequency & Format | Notes |
+|---|---|---|---|
+| DJPPR *Hasil Lelang* (`S7`) | `2023-01-03` → `2026-11-24` (`188` primary auctions, `1,406` series rows) | API JSON + HTML press-release tables | Series-level incoming bids, awarded nominal (`Rp T`), coupon, maturity, weighted-average yield (WAY), and BTC |
+| DJPPR *Rencana Lelang* (`S7` targets) | `2023-01-03` → `2026-11-24` (`188` matched pre-announcements) | API JSON + HTML text | Exact `Target Indikatif` and `Target Maksimal` (`150%` SUN; `200%` SBSN) published prior to each tender |
+| DJPPR Daily Benchmarks (`S10` fallback) | `2023-01-02` → `2026-11-27` (daily primary-dealer quotes) | Annual XLSX (`2023–2024` SUN) + PDF (`2025–2026` SUN, `2023–2026` SBSN) | `5Y/10Y/15Y/20Y` SUN and `2Y/4Y/13Y/25Y` SBSN benchmark prices, yields, and exact maturity dates |
+| BI Rate (`S9`) & USD/IDR (`S13` fallback) | `2023-01-01` → `2026-11-30` | BI `bi-rate.aspx` + `api.frankfurter.app` (ECB reference) | Macro event context (`BI Rate` steps and monthly/auction-day `USD/IDR`) |
+
+**Universe & exclusions:** We collect every primary rupiah SUN and SBSN auction from `2023-01-01` through the `2026-11-30` cutoff (`n = 188`), excluding debt switches (*pembelian kembali / debt switch*), cancelled buybacks, retail SBN offerings, and post-cutoff tenders (`2026-12-01` SBSN). One supplementary Greenshoe Option (`2024-04-24` SBSN GSO, `Rp 5.925 T` awarded) is excluded from the primary tender count and recorded separately in `gso_awarded_idr_t` on its parent `2024-04-23` SBSN auction. Every single one of the `188` primary auctions matches its `Rencana Lelang` indicative target and cross-checks series sums against headline press-release totals within `Rp 0.05 T`.
+
+Frozen files: [`data/frozen/`](https://github.com/alfajr666/studies/tree/main/studies/2027-01-12-sbn-auction-demand/data/frozen).
+
+## Approach
+
+For each auction date $t$ and instrument $k \in \{\text{SUN}, \text{SBSN}\}$, we compute aggregate bid-to-cover ($\text{BTC}_{k,t} = \text{Incoming}_{k,t} / \text{Awarded}_{k,t}$), awarded-to-indicative-target ($\text{Aw/Tgt}_{k,t} = \text{Awarded}_{k,t} / \text{Target}_{k,t}$), and short-bill bid share ($\le 1.5\text{Y}$ `SPN`/`SPN-S` share of incoming bids). We measure **auction tail** at the series level by matching each awarded coupon bond (`FR` or `PBS` with remaining tenor $\tau \ge 1.3\text{Y}$) against the same-day (or backward-asof $\le 7\text{d}$) DJPPR primary-dealer benchmark curve, then weighting series tails by awarded volume.
+
+::: {.callout-note collapse="true"}
+## Method details: curve matching, tail bounds, stress months, and stress score
+
+- **Curve interpolation & bounds:** For each benchmark file, we compute each benchmark bond's exact remaining tenor $\tau_b(t) = (\text{Maturity}_b - t) / 365.25$ on auction date $t$. `SBSN` series are linearly interpolated against DJPPR's `2Y/4Y/13Y/25Y` SBSN curve; `SUN` series are interpolated against DJPPR's `5Y/10Y/15Y/20Y` SUN curve (with `2Y/4Y` SBSN nodes used if a `SUN` series falls below `3.5Y`). Short extrapolation is capped at `1.5Y` below the shortest node and `2.5Y` above the longest node; consequently, discount bills (`SPN`/`SPN-S`, `<=1.2Y`) and `30Y–40Y` ultra-long bonds (`FR0102`, `FR0105`) receive `null` tails (`out_of_range`) rather than adding curve-slope bias. Out of `1,406` series rows, **`{python} f"{n_tail_series}"`** coupon-bond observations yield clean on-curve tails, covering **`188/188` (`100%`)** of primary auctions.
+- **Series & auction tail:** $\text{Tail}_{i,t} = (\text{WAY}_{i,t} - y_{\text{bench},t}(\tau_i)) \times 100$ in basis points (positive = cleared *cheaper / higher yield* than secondary quotes). Auction-level $\text{Weighted Tail}_t = \sum_i w_{i,t}\,\text{Tail}_{i,t}$ where $w_{i,t} = \text{Awarded}_{i,t} / \sum_j \text{Awarded}_{j,t}$.
+- **Objective stress-month rule:** A calendar month (`ALL` combined) is flagged as a stress month when **any** of three conditions holds: monthly aggregate $\text{BTC} < 1.80\text{x}$, monthly aggregate $\text{Awarded/Target} < 0.90$, or monthly average weighted tail $\ge +5.0\text{ bps}$.
+- **Composite stress score (for Worst-10 ranking):** $\text{Score}_t = 4\max(0, 1 - \text{Aw/Tgt}_t) + 1.5\max(0, 2.0 - \text{BTC}_t) + \max(0, \text{Weighted Tail}_t)/10$.
+:::
+
+## Analysis
+
+### 1. Bid-to-cover ratios over time: SUN vs SBSN (H1)
+
+```{python}
+#| label: fig-cs-1
+#| fig-cap: "Bid-to-cover compressed from a 3.12x median in 2025 to 2.03x in 2026 across 188 auctions, with conventional SUN consistently posting tighter coverage than SBSN."
+fig1 = go.Figure()
+fig1.add_hline(y=2.0, line=dict(color=GREY, width=1, dash="dot"))
+fig1.add_trace(
+    go.Scatter(
+        x=sbsn["auction_date"].to_list(),
+        y=sbsn["bid_to_cover"].to_list(),
+        name=f"SBSN (median {sbsn['bid_to_cover'].median():.2f}x)",
+        mode="lines+markers",
+        line=dict(color=TEAL, width=1.9),
+        marker=dict(size=5),
+        hovertemplate="%{x|%d %b %Y} SBSN: %{y:.2f}x<extra></extra>",
+    )
+)
+fig1.add_trace(
+    go.Scatter(
+        x=sun["auction_date"].to_list(),
+        y=sun["bid_to_cover"].to_list(),
+        name=f"SUN (median {sun['bid_to_cover'].median():.2f}x)",
+        mode="lines+markers",
+        line=dict(color=GOLD, width=2.4),
+        marker=dict(size=5.5),
+        hovertemplate="%{x|%d %b %Y} SUN: %{y:.2f}x<extra></extra>",
+    )
+)
+shade_period(fig1, "2023-10-01", "2023-12-31", label="Q4 '23")
+shade_period(fig1, "2024-10-01", "2024-12-31", label="Q4 '24")
+shade_period(fig1, "2026-03-01", "2026-06-30", label="2026 shock")
+annotate_event(fig1, "2024-04-24", "Apr '24 hike", color=GREY)
+annotate_event(fig1, "2026-05-20", "May '26 +50 bps", color=RED)
+fig1.update_yaxes(title_text="Bid-to-cover (x)", range=[0, 7.6])
+fig1.update_layout(height=420, margin=dict(l=55, r=20, t=65, b=85))
+apply_theme(
+    fig1,
+    title="Primary auction bid-to-cover: SUN vs SBSN (Jan 2023 – Nov 2026)",
+    source=SRC_DJPPR,
+    cutoff=CUTOFF,
+).show()
+```
+
+Across the full four-year sample, **SBSN** maintained higher median coverage (**`{python} f"{sbsn['bid_to_cover'].median():.2f}x"`**, mean `{python} f"{sbsn['bid_to_cover'].mean():.2f}x"`) than **SUN** (**`{python} f"{sun['bid_to_cover'].median():.2f}x"`**, mean `{python} f"{sun['bid_to_cover'].mean():.2f}x"`), largely because SBSN indicative targets averaged **Rp 9.6 T** per tender versus **Rp 24.7 T** for SUN. That structural buffer did not insulate either market in 2026: SUN median BTC fell from **2.90x** in 2025 to **1.85x** in 2026, while SBSN fell from **3.40x** to **2.26x**.
+
+### 2. Awarded vs indicative target amounts (H2)
+
+```{python}
+#| label: fig-cs-2
+#| fig-cap: "Quarterly and monthly issuance show heavy below-target rationing in late 2023 (price discipline) versus concentrated 2026 shortfalls in May, June (80% fill), and October."
+mon_sun = mon.filter(pl.col("instrument") == "SUN").sort("year_month")
+mon_sbsn = mon.filter(pl.col("instrument") == "SBSN").sort("year_month")
+mon_all = mon.filter(pl.col("instrument") == "ALL").sort("year_month")
+
+fig2 = make_subplots(specs=[[{"secondary_y": True}]])
+fig2.add_trace(
+    go.Bar(
+        x=mon_all["year_month"].to_list(),
+        y=mon_all["total_target_idr_t"].to_list(),
+        name="Monthly indicative target (Rp T)",
+        marker_color="#33333d",
+        hovertemplate="%{x} Target: Rp %{y:.1f} T<extra></extra>",
+    ),
+    secondary_y=False,
+)
+aw_cols = [RED if (v is not None and v < 0.90) else GOLD for v in mon_all["agg_awarded_to_target"].to_list()]
+fig2.add_trace(
+    go.Bar(
+        x=mon_all["year_month"].to_list(),
+        y=mon_all["total_awarded_idr_t"].to_list(),
+        name="Monthly awarded (Rp T, red < 90% fill)",
+        marker_color=aw_cols,
+        hovertemplate="%{x} Awarded: Rp %{y:.1f} T<extra></extra>",
+    ),
+    secondary_y=False,
+)
+fig2.add_trace(
+    go.Scatter(
+        x=mon_all["year_month"].to_list(),
+        y=[v * 100.0 for v in mon_all["agg_awarded_to_target"].to_list()],
+        name="Awarded / Target (%)",
+        line=dict(color=TEAL, width=2),
+        mode="lines",
+        hovertemplate="%{x}: %{y:.1f}%<extra></extra>",
+    ),
+    secondary_y=True,
+)
+fig2.add_hline(y=100.0, line=dict(color=GREY, width=1, dash="dot"), secondary_y=True)
+fig2.update_layout(barmode="group", height=420, margin=dict(l=55, r=55, t=65, b=85))
+fig2.update_yaxes(title_text="IDR Trillions (nominal)", secondary_y=False)
+fig2.update_yaxes(title_text="Awarded / Target (%)", range=[40, 155], secondary_y=True)
+apply_theme(
+    fig2,
+    title="Monthly indicative target vs awarded volume (Jan 2023 – Nov 2026)",
+    source=SRC_DJPPR,
+    cutoff=CUTOFF,
+).show()
+```
+
+In 2023, **`45.8%`** of auctions (`22/48`) awarded below target—most visibly in October 2023 (`Rp 45.8 T` awarded vs `Rp 75.0 T` target, **`61.1%`** fill). In 2025, only **`6.4%`** (`3/47`) missed target. In 2026, misses re-emerged specifically during FX and rate stress: **`{python} f"{may12['auction_date']}"`** SUN (`Rp 30.3 T` of `Rp 36.0 T`), four consecutive June auctions (`2026-06-02` SBSN, `2026-06-09` SUN, `2026-06-17` SBSN, `2026-06-23` SUN), `2026-09-29` SUN (`Rp 28.8 T` of `Rp 30.0 T`), and `2026-10-27` SUN (`{python} f"Rp {oct27['awarded_idr_t']:.2f} T"` of `{python} f"Rp {oct27['indicative_target_idr_t']:.1f} T"`, **`{python} f"{oct27['awarded_to_target']*100:.1f}%"`**).
+
+### 3. Auction tails over the secondary curve (H3)
+
+```{python}
+#| label: fig-cs-3
+#| fig-cap: "Auction tails turned persistently positive in 2024 and 2026 (+1.55 bps median in 2026 vs +0.09 bps in 2025) and correlate inversely with bid-to-cover (Spearman rho = -0.461)."
+fig3 = make_subplots(
+    rows=1, cols=2,
+    column_widths=[0.60, 0.40],
+    subplot_titles=("Weighted auction tail timeline (bps)", "Weighted tail vs bid-to-cover"),
+)
+fig3.add_hline(y=0, line=dict(color=GREY, width=1), row=1, col=1)
+fig3.add_hline(y=0, line=dict(color=GREY, width=1), row=1, col=2)
+
+fig3.add_trace(
+    go.Scatter(
+        x=sbsn["auction_date"].to_list(),
+        y=sbsn["weighted_tail_bps"].to_list(),
+        name="SBSN tail (bps)",
+        mode="lines+markers",
+        line=dict(color=TEAL, width=1.6),
+        marker=dict(size=4.5),
+        hovertemplate="%{x|%d %b %Y} SBSN: %{y:+.2f} bps<extra></extra>",
+    ),
+    row=1, col=1,
+)
+fig3.add_trace(
+    go.Scatter(
+        x=sun["auction_date"].to_list(),
+        y=sun["weighted_tail_bps"].to_list(),
+        name="SUN tail (bps)",
+        mode="lines+markers",
+        line=dict(color=GOLD, width=2.1),
+        marker=dict(size=5),
+        hovertemplate="%{x|%d %b %Y} SUN: %{y:+.2f} bps<extra></extra>",
+    ),
+    row=1, col=1,
+)
+
+for yr_lbl, sub_df, colr in [
+    ("2023–2025 auctions", auc.filter(pl.col("year") <= 2025), GREY),
+    ("2026 auctions", y26, GOLD),
+]:
+    fig3.add_trace(
+        go.Scatter(
+            x=sub_df["bid_to_cover"].to_list(),
+            y=sub_df["weighted_tail_bps"].to_list(),
+            mode="markers",
+            name=yr_lbl,
+            marker=dict(color=colr, size=6.5, opacity=0.8),
+            hovertemplate="%{text}: BTC %{x:.2f}x, Tail %{y:+.2f} bps<extra></extra>",
+            text=[f"{r['auction_date']} {r['instrument']}" for r in sub_df.iter_rows(named=True)],
+        ),
+        row=1, col=2,
+    )
+
+x_btc = np.linspace(1.15, 6.8, 60)
+y_hat = ols_tail.params[0] + ols_tail.params[1] * np.log(x_btc)
+fig3.add_trace(
+    go.Scatter(
+        x=x_btc.tolist(),
+        y=y_hat.tolist(),
+        mode="lines",
+        name="Log-BTC OLS fit",
+        line=dict(color=RED, width=2, dash="dash"),
+    ),
+    row=1, col=2,
+)
+fig3.update_yaxes(title_text="Weighted tail (bps)", range=[-32, 24], row=1, col=1)
+fig3.update_yaxes(title_text="Weighted tail (bps)", range=[-32, 24], row=1, col=2)
+fig3.update_xaxes(title_text="Bid-to-cover (x)", row=1, col=2)
+fig3.update_layout(height=420, margin=dict(l=55, r=20, t=70, b=85))
+apply_theme(
+    fig3,
+    title="Sovereign auction tails vs secondary benchmarks (Jan 2023 – Nov 2026)",
+    source=SRC_DJPPR,
+    cutoff=CUTOFF,
+).show()
+```
+
+Plotting auction tails against `bid-to-cover` exposes the mechanical clearing trade-off. Across all `188` auctions, higher bid coverage compresses clearing tails ($r = `{python} f"{r_tail_btc:+.3f}"`$, Spearman $\rho = `{python} f"{rho_tail_btc:+.3f}"`$, HC3 log-BTC slope **`{python} f"{ols_tail.params[1]:+.2f}"` bps** per unit of $\ln\text{BTC}$, $t = `{python} f"{ols_tail.tvalues[1]:.2f}"`$, $p < 10^{-8}$). It also resolves the 2023 anomaly: in late 2023 (`2023-10` to `2023-12`), weighted tails averaged **−4.5 to −2.2 bps** even when awards missed target, proving DJPPR was aggressively *stopping through* secondary marks rather than struggling to clear supply. In contrast, during `2024-04` (`+6.64 bps`), `2026-03` (`+4.26 bps`), `2026-05` (`+4.83 bps`), and `2026-11` (`+4.42 bps`), dealers extracted positive concessions above secondary marks.
+
+### 4. Incoming bids by tenor bucket: the 2026 duration retreat
+
+```{python}
+#| label: fig-cs-4
+#| fig-cap: "Short discount bills (<=1.5Y) doubled from 18.3% of incoming bids in 2025 to 32.6% in 2026—and reached 50.5% in November 2026 as bidders avoided duration."
+m_tenor = (
+    auc.group_by("year_month")
+    .agg(
+        pl.col("inc_short_bills_idr_t").sum().alias("b_short"),
+        pl.col("inc_short_belly_idr_t").sum().alias("b_sbelly"),
+        pl.col("inc_belly_idr_t").sum().alias("b_belly"),
+        pl.col("inc_long_idr_t").sum().alias("b_long"),
+        pl.col("incoming_bids_idr_t").sum().alias("b_tot"),
+    )
+    .sort("year_month")
+    .with_columns(
+        (pl.col("b_short") / pl.col("b_tot") * 100.0).alias("pct_short"),
+        (pl.col("b_sbelly") / pl.col("b_tot") * 100.0).alias("pct_sbelly"),
+        (pl.col("b_belly") / pl.col("b_tot") * 100.0).alias("pct_belly"),
+        (pl.col("b_long") / pl.col("b_tot") * 100.0).alias("pct_long"),
+    )
+)
+fig4 = go.Figure()
+for nm, col, clr in [
+    ("<=1.5Y (SPN / SPN-S Bills)", "pct_short", RED),
+    ("1.5–5.5Y (Short-Belly)", "pct_sbelly", GOLD),
+    ("5.5–10.5Y (Belly)", "pct_belly", TEAL),
+    (">10.5Y (Long & Ultra-Long)", "pct_long", GREY),
+]:
+    fig4.add_trace(
+        go.Scatter(
+            x=m_tenor["year_month"].to_list(),
+            y=m_tenor[col].to_list(),
+            name=nm,
+            mode="lines",
+            stackgroup="one",
+            line=dict(width=0.8, color=clr),
+            hovertemplate="%{x}: %{y:.1f}%<extra></extra>",
+        )
+    )
+fig4.update_yaxes(title_text="Share of monthly incoming bids (%)", range=[0, 100])
+fig4.update_layout(height=410, margin=dict(l=55, r=20, t=65, b=85))
+apply_theme(
+    fig4,
+    title="Composition of incoming auction bids by tenor bucket (2023 – Nov 2026)",
+    source=SRC_DJPPR,
+    cutoff=CUTOFF,
+).show()
+```
+
+### 5. Stress months vs rupiah and policy rate context
+
+```{python}
+#| label: fig-cs-5
+#| fig-cap: "Monthly stress regimes (gold-shaded) cluster around FX depreciation waves and BI tightening cycles: Q4 2023, Apr 2024, Q4 2024–Jan 2025, and Mar/May/Jun 2026."
+fig5 = make_subplots(specs=[[{"secondary_y": True}]])
+fig5.add_trace(
+    go.Bar(
+        x=mon_all["year_month"].to_list(),
+        y=mon_all["agg_btc"].to_list(),
+        name="Monthly aggregate BTC (x)",
+        marker_color=[RED if s else "#3a3a46" for s in mon_all["is_stress_month"].to_list()],
+        hovertemplate="%{x} Agg BTC: %{y:.2f}x<extra></extra>",
+    ),
+    secondary_y=False,
+)
+fig5.add_trace(
+    go.Scatter(
+        x=mon_all["year_month"].to_list(),
+        y=mon_all["usdidr_end"].to_list(),
+        name="Month-end USD/IDR",
+        line=dict(color=TEAL, width=2.4),
+        hovertemplate="%{x}: Rp %{y:,.0f}<extra></extra>",
+    ),
+    secondary_y=True,
+)
+fig5.add_hline(y=1.8, line=dict(color=GOLD, width=1.2, dash="dot"), secondary_y=False)
+fig5.update_yaxes(title_text="Monthly aggregate BTC (x)", secondary_y=False)
+fig5.update_yaxes(title_text="USD/IDR", secondary_y=True)
+fig5.update_layout(height=410, margin=dict(l=55, r=55, t=65, b=85))
+apply_theme(
+    fig5,
+    title="Auction stress months (red bars) vs USD/IDR trajectory (2023 – Nov 2026)",
+    source=SRC_MACRO,
+    cutoff=CUTOFF,
+).show()
+```
+
+#### Worst 10 Primary Auctions (Ranked by Composite Stress Score)
+
+```{python}
+#| echo: false
+lines = [
+    "| Rank | Date | Inst | Target (Rp T) | Incoming (Rp T) | Awarded (Rp T) | BTC | Aw / Tgt | Weighted Tail | Max Series Tail | Score |",
+    "|---:|---|---|---:|---:|---:|---:|---:|---:|---:|---:|",
+]
+for r in worst.head(10).iter_rows(named=True):
+    lines.append(
+        f"| #{r['stress_rank']} | {r['auction_date']} | {r['instrument']} | "
+        f"{r['indicative_target_idr_t']:.1f} | {r['incoming_bids_idr_t']:.2f} | "
+        f"{r['awarded_idr_t']:.2f} | {r['bid_to_cover']:.2f}x | "
+        f"{r['awarded_to_target']:.2f}x | {r['weighted_tail_bps']:+.2f} bps | "
+        f"{r['max_tail_bps']:+.2f} bps | {r['stress_score']:.2f} |"
+    )
+Markdown("\n".join(lines))
+```
+
+## Results
+
+```{python}
+#| echo: false
+Markdown(f"""
+| Comparison / Hypothesis | Sample ($n$) | Group A (Stress / 2026) | Group B (Calm / 2025) | Test & $p$-value |
+|---|---|---:|---:|---|
+| **H1 (Full sample):** BTC in stress vs calm months | `60` vs `128` | Med `{s_all['bid_to_cover'].median():.2f}x` (`{s_all['bid_to_cover'].mean():.2f}x`) | Med `{c_all['bid_to_cover'].median():.2f}x` (`{c_all['bid_to_cover'].mean():.2f}x`) | Mann-Whitney $p = {p_btc_all:.4g}$ |
+| **H1 (2026 only):** BTC in Mar/May/Jun vs other 2026 | `12` vs `33` | Med `{s26['bid_to_cover'].median():.2f}x` (`{s26['bid_to_cover'].mean():.2f}x`) | Med `{c26['bid_to_cover'].median():.2f}x` (`{c26['bid_to_cover'].mean():.2f}x`) | Mann-Whitney $p = {p_btc_26:.4f}$ |
+| **H1 (YoY shift):** 2026 vs 2025 bid-to-cover | `45` vs `47` | Med `{y26['bid_to_cover'].median():.2f}x` (`{y26['bid_to_cover'].mean():.2f}x`) | Med `{y25['bid_to_cover'].median():.2f}x` (`{y25['bid_to_cover'].mean():.2f}x`) | Mann-Whitney $p = {p_btc_yoy:.2e}$ |
+| **H2 (Full sample):** Below-target frequency | `60` vs `128` | `28/60` (`{s_all['below_target'].mean()*100:.1f}%`) | `20/128` (`{c_all['below_target'].mean()*100:.1f}%`) | Fisher OR = `{or_below_all:.2f}`, $p = {p_below_all:.2e}$ |
+| **H2 (2026 only):** Below-target in Mar/May/Jun | `12` vs `33` | `5/12` (`{s26['below_target'].mean()*100:.1f}%`) | `2/33` (`{c26['below_target'].mean()*100:.1f}%`) | Fisher OR = `{or_below_26:.2f}`, $p = {p_below_26:.4f}$ |
+| **H3 (2026 only):** Weighted tail (bps) stress vs calm | `12` vs `33` | Med `{s26['weighted_tail_bps'].median():+.2f}` (`{s26['weighted_tail_bps'].mean():+.2f}`) | Med `{c26['weighted_tail_bps'].median():+.2f}` (`{c26['weighted_tail_bps'].mean():+.2f}`) | Mann-Whitney $p = {p_tail_26:.4f}$ |
+| **H3 (YoY shift):** 2026 vs 2025 weighted tail (bps) | `45` vs `47` | Med `{y26['weighted_tail_bps'].median():+.2f}` (`{y26['weighted_tail_bps'].mean():+.2f}`) | Med `{y25['weighted_tail_bps'].median():+.2f}` (`{y25['weighted_tail_bps'].mean():+.2f}`) | Mann-Whitney $p = {p_tail_yoy:.4f}$ |
+| **Duration retreat:** 2026 vs 2025 `<=1.5Y` bill share | `45` vs `47` | Mean `{y26['bills_bid_share_pct'].mean():.1f}%` | Mean `{y25['bills_bid_share_pct'].mean():.1f}%` | Mann-Whitney $p = {p_bills_yoy:.2e}$ |
+""")
+```
+
+## Implications
+
+1. **Pair `Aw/Tgt` with `Weighted Tail` and `BTC`—never read target misses in isolation:** A target miss paired with `4x+` BTC and negative tails (`2023-10-24`, `2023-11-07`) reflects **Ministry of Finance rate-cap discipline**; a target miss paired with `<1.8x` BTC and `+2` to `+11 bps` tails (`2024-04-23`, `2026-05-12`, `2026-06-23`, `2026-10-27`) signals genuine primary-market indigestibility.
+2. **Track short-bill bid share as an early risk-aversion gauge:** Even after monthly total awards recovered above `100%` of target in August–November 2026, the surge in `<=1.5Y` bill bids to **`48.3%–50.5%`** and persistent **`+4.42 bps`** November tails warned that domestic duration appetite had not normalized.
+3. **SUN vs SBSN divergence matters for supply calendars:** Conventional SUN bears roughly **2.6x** the per-auction funding load of SBSN (`Rp 24.7 T` vs `Rp 9.6 T` average target). When FX stress hits, SUN absorbs the larger share of duration-induced BTC compression (`1.85x` in 2026 vs `2.26x` for SBSN).
+
+## Limitations
+
+1. **DJPPR benchmark curve interpolation bounds (`2Y–25Y`):** Because DJPPR's daily primary-dealer benchmark files quote `5Y/10Y/15Y/20Y` SUN and `2Y/4Y/13Y/25Y` SBSN—and public PHEI multi-year IGSYC history is behind a commercial paywall—discount bills (`SPN`/`SPN-S` $\le 1.2\text{Y}$) and ultra-long `30Y–40Y` bonds (`FR0102`, `FR0105`) are excluded from `tail_bps`. Additionally, in early January 2023 `13Y` SBSN (`PBS037`) was `#N/A`, forcing linear interpolation straight across `4Y–25Y`.
+2. **Indicative targets vs fiscal cash buffers & Greenshoe Options:** DJPPR's indicative targets are discretionary guidelines (`150%` max for SUN, `200%` for SBSN), not hard binding quotas. When the Treasury has accumulated cash or pre-funding (as in Q4 2023), DJPPR accepts less than target even when bids are abundant. Conversely, the `2024-04-23` SBSN shortfall (`Rp 5.08 T` vs `Rp 11.0 T`) was partially offset the next day via a `Rp 5.925 T` Greenshoe Option (`gso_awarded_idr_t`), bringing combined two-day issuance exactly to `Rp 11.0 T`.
+3. **No investor-type breakdown in public auction releases:** DJPPR press releases disclose aggregate incoming, competitive, and non-competitive volumes (with competitive/non-competitive omitted from May 2025 onward), but do not separate Bank Indonesia, commercial banks, pension/insurance funds, and non-resident bids at each tender.
+4. **End-of-day secondary benchmark vs 11:00 WIB auction cutoff:** DJPPR's daily benchmark yields reflect end-of-day dealer quotes rather than an exact 11:00 WIB intraday snapshot, so intraday sell-offs or rallies between 11:00 WIB and market close introduce a few basis points of measurement noise into individual series tails.
+
+## What would change my view
+
+- **Intraday 11:00 WIB PHEI/dealer composite snapshots:** Exact auction-cutoff secondary marks (including `3M–1Y` T-bill benchmarks and `30Y` nodes) would remove end-of-day timing noise and allow tail measurement on the `SPN`/`SPN-S` bill slice that absorbed half of late-2026 demand.
+- **Series-level bidder-type attribution (BI vs banks vs foreign):** Disclosing how much non-competitive or bill demand came from Bank Indonesia versus commercial banks would separate true private-sector risk aversion from central-bank liquidity operations.
+- **A full fiscal-year easing rally:** In 2025, easing rates produced `3.12x` BTC and near-zero tails (`+0.09 bps`). Observing whether a future 2027 easing cycle immediately restores `5.5–15Y` duration demand—or leaves the market structurally anchored in short tenors—would test how sticky 2026's defensive shift is.
+
+## Appendix
+
+```{python}
+#| echo: false
+ann = (
+    auc.group_by(["year", "instrument"])
+    .agg(
+        pl.len().alias("Auctions"),
+        pl.col("indicative_target_idr_t").sum().round(1).alias("Target (Rp T)"),
+        pl.col("incoming_bids_idr_t").sum().round(1).alias("Incoming (Rp T)"),
+        pl.col("awarded_idr_t").sum().round(1).alias("Awarded (Rp T)"),
+        pl.col("bid_to_cover").median().round(2).alias("Med BTC"),
+        pl.col("below_target").sum().alias("Below Tgt"),
+        pl.col("weighted_tail_bps").median().round(2).alias("Med Tail (bps)"),
+        pl.col("bills_bid_share_pct").mean().round(1).alias("Bills Share"),
+    )
+    .sort(["year", "instrument"])
+)
+rows_md = [
+    "| Year | Inst | Auctions | Target (Rp T) | Incoming (Rp T) | Awarded (Rp T) | Med BTC | Below Tgt | Med Tail (bps) | Bills Share |",
+    "|---:|---|---:|---:|---:|---:|---:|---:|---:|---:|",
+]
+for r in ann.iter_rows(named=True):
+    rows_md.append(
+        f"| {r['year']} | {r['instrument']} | {r['Auctions']} | {r['Target (Rp T)']:.1f} | "
+        f"{r['Incoming (Rp T)']:.1f} | {r['Awarded (Rp T)']:.1f} | {r['Med BTC']:.2f}x | "
+        f"{r['Below Tgt']} | {r['Med Tail (bps)']:+.2f} | {r['Bills Share']:.1f}% |"
+    )
+Markdown("\n".join(rows_md))
+```
+
+[▶ Simulator](simulator.qmd) · [Story](story.qmd) · [← Study home](index.qmd)
+
+{{< include /_partials/disclaimer.md >}}

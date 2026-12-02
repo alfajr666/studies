@@ -1,0 +1,99 @@
+bi_shock_bps,bi_rate_scenario_pct,instrument,category,coupon_type,tenor_years,gross_yield_pct,tax_rate_pct,expense_ratio_pct,net_yield_pct,monthly_net_per_100m_idr,pickup_vs_lps_bank_bps,breakeven_gross_deposit_pct,lps_guaranteed
+-150,4.5,ORI030T3,Retail SBN (ORI),Fixed,3.0,6.9,10.0,0.0,6.21,517500.0,281.0,7.7625,true
+-150,4.5,ORI030T6,Retail SBN (ORI),Fixed,6.0,7.0,10.0,0.0,6.3,525000.0,290.0,7.875,true
+-150,4.5,SR025T3,Retail SBN (SR),Fixed,3.0,6.8,10.0,0.0,6.12,510000.0,272.0,7.65,true
+-150,4.5,SR025T5,Retail SBN (SR),Fixed,5.0,6.9,10.0,0.0,6.21,517500.0,281.0,7.7625,true
+-150,4.5,SBR015T2,Retail SBN (SBR),Floating with floor,2.0,6.75,10.0,0.0,6.075,506250.0,267.5,7.5938,true
+-150,4.5,SBR015T4,Retail SBN (SBR),Floating with floor,4.0,6.85,10.0,0.0,6.165,513750.0,276.5,7.7062,true
+-150,4.5,ST017T2,Retail SBN (ST),Floating with floor,2.0,6.95,10.0,0.0,6.255,521250.0,285.5,7.8187,true
+-150,4.5,ST017T4,Retail SBN (ST),Floating with floor,4.0,7.05,10.0,0.0,6.345,528750.0,294.5,7.9312,true
+-150,4.5,Deposit (LPS Bank Umum Cap),Bank Deposit,Variable,1.0,3.5,20.0,0.0,2.8,233333.0,-60.0,3.5,true
+-150,4.5,Deposit (LPS BPR Cap),Bank Deposit,Variable,1.0,5.75,20.0,0.0,4.6,383333.0,120.0,5.75,true
+-150,4.5,"Promo Bank Deposit (6.00%, Uninsured)",Bank Deposit,Fixed,1.0,6.0,20.0,0.0,4.8,400000.0,140.0,6.0,false
+-150,4.5,"RDPT Fixed-Income Fund (2Y SBN, 1.0% TER)",Mutual Fund,Market Yield,2.0,6.93,10.0,1.0,5.237,436417.0,183.7,6.5462,false
+-150,4.5,"RDPT Fixed-Income Fund (5Y SBN, 1.0% TER)",Mutual Fund,Market Yield,5.0,7.54,10.0,1.0,5.786,482167.0,238.6,7.2325,false
+-150,4.5,"RDPU Money-Market Fund (12M SRBI, 0.75% TER)",Mutual Fund,Money Market,1.0,6.8446,10.0,0.75,5.4101,450842.0,201.0,6.7626,false
+-100,5.0,ORI030T3,Retail SBN (ORI),Fixed,3.0,6.9,10.0,0.0,6.21,517500.0,281.0,7.7625,true
+-100,5.0,ORI030T6,Retail SBN (ORI),Fixed,6.0,7.0,10.0,0.0,6.3,525000.0,290.0,7.875,true
+-100,5.0,SR025T3,Retail SBN (SR),Fixed,3.0,6.8,10.0,0.0,6.12,510000.0,272.0,7.65,true
+-100,5.0,SR025T5,Retail SBN (SR),Fixed,5.0,6.9,10.0,0.0,6.21,517500.0,281.0,7.7625,true
+-100,5.0,SBR015T2,Retail SBN (SBR),Floating with floor,2.0,6.75,10.0,0.0,6.075,506250.0,267.5,7.5938,true
+-100,5.0,SBR015T4,Retail SBN (SBR),Floating with floor,4.0,6.85,10.0,0.0,6.165,513750.0,276.5,7.7062,true
+-100,5.0,ST017T2,Retail SBN (ST),Floating with floor,2.0,6.95,10.0,0.0,6.255,521250.0,285.5,7.8187,true
+-100,5.0,ST017T4,Retail SBN (ST),Floating with floor,4.0,7.05,10.0,0.0,6.345,528750.0,294.5,7.9312,true
+-100,5.0,Deposit (LPS Bank Umum Cap),Bank Deposit,Variable,1.0,3.75,20.0,0.0,3.0,250000.0,-40.0,3.75,true
+-100,5.0,Deposit (LPS BPR Cap),Bank Deposit,Variable,1.0,6.0,20.0,0.0,4.8,400000.0,140.0,6.0,true
+-100,5.0,"Promo Bank Deposit (6.00%, Uninsured)",Bank Deposit,Fixed,1.0,6.0,20.0,0.0,4.8,400000.0,140.0,6.0,false
+-100,5.0,"RDPT Fixed-Income Fund (2Y SBN, 1.0% TER)",Mutual Fund,Market Yield,2.0,6.93,10.0,1.0,5.237,436417.0,183.7,6.5462,false
+-100,5.0,"RDPT Fixed-Income Fund (5Y SBN, 1.0% TER)",Mutual Fund,Market Yield,5.0,7.54,10.0,1.0,5.786,482167.0,238.6,7.2325,false
+-100,5.0,"RDPU Money-Market Fund (12M SRBI, 0.75% TER)",Mutual Fund,Money Market,1.0,6.8446,10.0,0.75,5.4101,450842.0,201.0,6.7626,false
+-50,5.5,ORI030T3,Retail SBN (ORI),Fixed,3.0,6.9,10.0,0.0,6.21,517500.0,281.0,7.7625,true
+-50,5.5,ORI030T6,Retail SBN (ORI),Fixed,6.0,7.0,10.0,0.0,6.3,525000.0,290.0,7.875,true
+-50,5.5,SR025T3,Retail SBN (SR),Fixed,3.0,6.8,10.0,0.0,6.12,510000.0,272.0,7.65,true
+-50,5.5,SR025T5,Retail SBN (SR),Fixed,5.0,6.9,10.0,0.0,6.21,517500.0,281.0,7.7625,true
+-50,5.5,SBR015T2,Retail SBN (SBR),Floating with floor,2.0,6.75,10.0,0.0,6.075,506250.0,267.5,7.5938,true
+-50,5.5,SBR015T4,Retail SBN (SBR),Floating with floor,4.0,6.85,10.0,0.0,6.165,513750.0,276.5,7.7062,true
+-50,5.5,ST017T2,Retail SBN (ST),Floating with floor,2.0,6.95,10.0,0.0,6.255,521250.0,285.5,7.8187,true
+-50,5.5,ST017T4,Retail SBN (ST),Floating with floor,4.0,7.05,10.0,0.0,6.345,528750.0,294.5,7.9312,true
+-50,5.5,Deposit (LPS Bank Umum Cap),Bank Deposit,Variable,1.0,4.0,20.0,0.0,3.2,266667.0,-20.0,4.0,true
+-50,5.5,Deposit (LPS BPR Cap),Bank Deposit,Variable,1.0,6.25,20.0,0.0,5.0,416667.0,160.0,6.25,true
+-50,5.5,"Promo Bank Deposit (6.00%, Uninsured)",Bank Deposit,Fixed,1.0,6.0,20.0,0.0,4.8,400000.0,140.0,6.0,false
+-50,5.5,"RDPT Fixed-Income Fund (2Y SBN, 1.0% TER)",Mutual Fund,Market Yield,2.0,6.93,10.0,1.0,5.237,436417.0,183.7,6.5462,false
+-50,5.5,"RDPT Fixed-Income Fund (5Y SBN, 1.0% TER)",Mutual Fund,Market Yield,5.0,7.54,10.0,1.0,5.786,482167.0,238.6,7.2325,false
+-50,5.5,"RDPU Money-Market Fund (12M SRBI, 0.75% TER)",Mutual Fund,Money Market,1.0,6.8446,10.0,0.75,5.4101,450842.0,201.0,6.7626,false
+0,6.0,ORI030T3,Retail SBN (ORI),Fixed,3.0,6.9,10.0,0.0,6.21,517500.0,281.0,7.7625,true
+0,6.0,ORI030T6,Retail SBN (ORI),Fixed,6.0,7.0,10.0,0.0,6.3,525000.0,290.0,7.875,true
+0,6.0,SR025T3,Retail SBN (SR),Fixed,3.0,6.8,10.0,0.0,6.12,510000.0,272.0,7.65,true
+0,6.0,SR025T5,Retail SBN (SR),Fixed,5.0,6.9,10.0,0.0,6.21,517500.0,281.0,7.7625,true
+0,6.0,SBR015T2,Retail SBN (SBR),Floating with floor,2.0,7.0,10.0,0.0,6.3,525000.0,290.0,7.875,true
+0,6.0,SBR015T4,Retail SBN (SBR),Floating with floor,4.0,7.1,10.0,0.0,6.39,532500.0,299.0,7.9875,true
+0,6.0,ST017T2,Retail SBN (ST),Floating with floor,2.0,7.2,10.0,0.0,6.48,540000.0,308.0,8.1,true
+0,6.0,ST017T4,Retail SBN (ST),Floating with floor,4.0,7.3,10.0,0.0,6.57,547500.0,317.0,8.2125,true
+0,6.0,Deposit (LPS Bank Umum Cap),Bank Deposit,Variable,1.0,4.25,20.0,0.0,3.4,283333.0,-0.0,4.25,true
+0,6.0,Deposit (LPS BPR Cap),Bank Deposit,Variable,1.0,6.5,20.0,0.0,5.2,433333.0,180.0,6.5,true
+0,6.0,"Promo Bank Deposit (6.00%, Uninsured)",Bank Deposit,Fixed,1.0,6.0,20.0,0.0,4.8,400000.0,140.0,6.0,false
+0,6.0,"RDPT Fixed-Income Fund (2Y SBN, 1.0% TER)",Mutual Fund,Market Yield,2.0,6.93,10.0,1.0,5.237,436417.0,183.7,6.5462,false
+0,6.0,"RDPT Fixed-Income Fund (5Y SBN, 1.0% TER)",Mutual Fund,Market Yield,5.0,7.54,10.0,1.0,5.786,482167.0,238.6,7.2325,false
+0,6.0,"RDPU Money-Market Fund (12M SRBI, 0.75% TER)",Mutual Fund,Money Market,1.0,6.8446,10.0,0.75,5.4101,450842.0,201.0,6.7626,false
+50,6.5,ORI030T3,Retail SBN (ORI),Fixed,3.0,6.9,10.0,0.0,6.21,517500.0,281.0,7.7625,true
+50,6.5,ORI030T6,Retail SBN (ORI),Fixed,6.0,7.0,10.0,0.0,6.3,525000.0,290.0,7.875,true
+50,6.5,SR025T3,Retail SBN (SR),Fixed,3.0,6.8,10.0,0.0,6.12,510000.0,272.0,7.65,true
+50,6.5,SR025T5,Retail SBN (SR),Fixed,5.0,6.9,10.0,0.0,6.21,517500.0,281.0,7.7625,true
+50,6.5,SBR015T2,Retail SBN (SBR),Floating with floor,2.0,7.5,10.0,0.0,6.75,562500.0,335.0,8.4375,true
+50,6.5,SBR015T4,Retail SBN (SBR),Floating with floor,4.0,7.6,10.0,0.0,6.84,570000.0,344.0,8.55,true
+50,6.5,ST017T2,Retail SBN (ST),Floating with floor,2.0,7.7,10.0,0.0,6.93,577500.0,353.0,8.6625,true
+50,6.5,ST017T4,Retail SBN (ST),Floating with floor,4.0,7.8,10.0,0.0,7.02,585000.0,362.0,8.775,true
+50,6.5,Deposit (LPS Bank Umum Cap),Bank Deposit,Variable,1.0,4.5,20.0,0.0,3.6,300000.0,20.0,4.5,true
+50,6.5,Deposit (LPS BPR Cap),Bank Deposit,Variable,1.0,6.75,20.0,0.0,5.4,450000.0,200.0,6.75,true
+50,6.5,"Promo Bank Deposit (6.00%, Uninsured)",Bank Deposit,Fixed,1.0,6.0,20.0,0.0,4.8,400000.0,140.0,6.0,false
+50,6.5,"RDPT Fixed-Income Fund (2Y SBN, 1.0% TER)",Mutual Fund,Market Yield,2.0,6.93,10.0,1.0,5.237,436417.0,183.7,6.5462,false
+50,6.5,"RDPT Fixed-Income Fund (5Y SBN, 1.0% TER)",Mutual Fund,Market Yield,5.0,7.54,10.0,1.0,5.786,482167.0,238.6,7.2325,false
+50,6.5,"RDPU Money-Market Fund (12M SRBI, 0.75% TER)",Mutual Fund,Money Market,1.0,6.8446,10.0,0.75,5.4101,450842.0,201.0,6.7626,false
+100,7.0,ORI030T3,Retail SBN (ORI),Fixed,3.0,6.9,10.0,0.0,6.21,517500.0,281.0,7.7625,true
+100,7.0,ORI030T6,Retail SBN (ORI),Fixed,6.0,7.0,10.0,0.0,6.3,525000.0,290.0,7.875,true
+100,7.0,SR025T3,Retail SBN (SR),Fixed,3.0,6.8,10.0,0.0,6.12,510000.0,272.0,7.65,true
+100,7.0,SR025T5,Retail SBN (SR),Fixed,5.0,6.9,10.0,0.0,6.21,517500.0,281.0,7.7625,true
+100,7.0,SBR015T2,Retail SBN (SBR),Floating with floor,2.0,8.0,10.0,0.0,7.2,600000.0,380.0,9.0,true
+100,7.0,SBR015T4,Retail SBN (SBR),Floating with floor,4.0,8.1,10.0,0.0,7.29,607500.0,389.0,9.1125,true
+100,7.0,ST017T2,Retail SBN (ST),Floating with floor,2.0,8.2,10.0,0.0,7.38,615000.0,398.0,9.225,true
+100,7.0,ST017T4,Retail SBN (ST),Floating with floor,4.0,8.3,10.0,0.0,7.47,622500.0,407.0,9.3375,true
+100,7.0,Deposit (LPS Bank Umum Cap),Bank Deposit,Variable,1.0,4.75,20.0,0.0,3.8,316667.0,40.0,4.75,true
+100,7.0,Deposit (LPS BPR Cap),Bank Deposit,Variable,1.0,7.0,20.0,0.0,5.6,466667.0,220.0,7.0,true
+100,7.0,"Promo Bank Deposit (6.00%, Uninsured)",Bank Deposit,Fixed,1.0,6.0,20.0,0.0,4.8,400000.0,140.0,6.0,false
+100,7.0,"RDPT Fixed-Income Fund (2Y SBN, 1.0% TER)",Mutual Fund,Market Yield,2.0,6.93,10.0,1.0,5.237,436417.0,183.7,6.5462,false
+100,7.0,"RDPT Fixed-Income Fund (5Y SBN, 1.0% TER)",Mutual Fund,Market Yield,5.0,7.54,10.0,1.0,5.786,482167.0,238.6,7.2325,false
+100,7.0,"RDPU Money-Market Fund (12M SRBI, 0.75% TER)",Mutual Fund,Money Market,1.0,6.8446,10.0,0.75,5.4101,450842.0,201.0,6.7626,false
+150,7.5,ORI030T3,Retail SBN (ORI),Fixed,3.0,6.9,10.0,0.0,6.21,517500.0,281.0,7.7625,true
+150,7.5,ORI030T6,Retail SBN (ORI),Fixed,6.0,7.0,10.0,0.0,6.3,525000.0,290.0,7.875,true
+150,7.5,SR025T3,Retail SBN (SR),Fixed,3.0,6.8,10.0,0.0,6.12,510000.0,272.0,7.65,true
+150,7.5,SR025T5,Retail SBN (SR),Fixed,5.0,6.9,10.0,0.0,6.21,517500.0,281.0,7.7625,true
+150,7.5,SBR015T2,Retail SBN (SBR),Floating with floor,2.0,8.5,10.0,0.0,7.65,637500.0,425.0,9.5625,true
+150,7.5,SBR015T4,Retail SBN (SBR),Floating with floor,4.0,8.6,10.0,0.0,7.74,645000.0,434.0,9.675,true
+150,7.5,ST017T2,Retail SBN (ST),Floating with floor,2.0,8.7,10.0,0.0,7.83,652500.0,443.0,9.7875,true
+150,7.5,ST017T4,Retail SBN (ST),Floating with floor,4.0,8.8,10.0,0.0,7.92,660000.0,452.0,9.9,true
+150,7.5,Deposit (LPS Bank Umum Cap),Bank Deposit,Variable,1.0,5.0,20.0,0.0,4.0,333333.0,60.0,5.0,true
+150,7.5,Deposit (LPS BPR Cap),Bank Deposit,Variable,1.0,7.25,20.0,0.0,5.8,483333.0,240.0,7.25,true
+150,7.5,"Promo Bank Deposit (6.00%, Uninsured)",Bank Deposit,Fixed,1.0,6.0,20.0,0.0,4.8,400000.0,140.0,6.0,false
+150,7.5,"RDPT Fixed-Income Fund (2Y SBN, 1.0% TER)",Mutual Fund,Market Yield,2.0,6.93,10.0,1.0,5.237,436417.0,183.7,6.5462,false
+150,7.5,"RDPT Fixed-Income Fund (5Y SBN, 1.0% TER)",Mutual Fund,Market Yield,5.0,7.54,10.0,1.0,5.786,482167.0,238.6,7.2325,false
+150,7.5,"RDPU Money-Market Fund (12M SRBI, 0.75% TER)",Mutual Fund,Money Market,1.0,6.8446,10.0,0.75,5.4101,450842.0,201.0,6.7626,false

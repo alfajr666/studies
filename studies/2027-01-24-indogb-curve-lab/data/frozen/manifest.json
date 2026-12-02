@@ -1,0 +1,439 @@
+{
+  "study_slug": "2027-01-24-indogb-curve-lab",
+  "data_cutoff": "2026-11-30",
+  "window_start": "2019-01-02",
+  "window_end": "2026-11-27",
+  "timezone": "Asia/Jakarta",
+  "synthetic": false,
+  "sources": [
+    {
+      "name": "DJPPR Sovereign Benchmark Series Catalog API",
+      "url": "https://api-djppr.kemenkeu.go.id/web/api/v1/page?url=daftarkuotasihargasbnseribenchmarkmingguan",
+      "retrieved_at": "2026-12-02T19:51:21.533728Z",
+      "terms_note": "Public catalog metadata published by DJPPR, Ministry of Finance."
+    },
+    {
+      "name": "DJPPR SUN Benchmark Daily Quotes 2019 (per 31 Desember 2019)",
+      "url": "https://api-djppr.kemenkeu.go.id/web/api/v1/media/84D2E746-5192-49B5-BEB5-AA5BEDFE01FB",
+      "retrieved_at": "2026-12-02T19:51:42.579213Z",
+      "terms_note": "Public primary-dealer benchmark quotes published by DJPPR, Ministry of Finance."
+    },
+    {
+      "name": "DJPPR SUN Benchmark Daily Quotes 2020 (per 30 Desember 2020)",
+      "url": "https://api-djppr.kemenkeu.go.id/web/api/v1/media/66FFCA7E-BABF-42C3-9E09-BD53B78E67E2",
+      "retrieved_at": "2026-12-02T19:52:03.541331Z",
+      "terms_note": "Public primary-dealer benchmark quotes published by DJPPR, Ministry of Finance."
+    },
+    {
+      "name": "DJPPR SUN Benchmark Daily Quotes 2021 (per 30 Desember 2021)",
+      "url": "https://api-djppr.kemenkeu.go.id/web/api/v1/media/63899C28-E95E-4984-9EBC-C2E6E0B0A637",
+      "retrieved_at": "2026-12-02T19:52:24.289716Z",
+      "terms_note": "Public primary-dealer benchmark quotes published by DJPPR, Ministry of Finance."
+    },
+    {
+      "name": "DJPPR SUN Benchmark Daily Quotes 2022 (per 30 Desember 2022)",
+      "url": "https://api-djppr.kemenkeu.go.id/web/api/v1/media/F75CAB5D-72C9-40D8-9766-E810B27BA24F",
+      "retrieved_at": "2026-12-02T19:52:45.008608Z",
+      "terms_note": "Public primary-dealer benchmark quotes published by DJPPR, Ministry of Finance."
+    },
+    {
+      "name": "DJPPR SUN Benchmark Daily Quotes 2023 (per 29 Desember 2023)",
+      "url": "https://api-djppr.kemenkeu.go.id/web/api/v1/media/47013C28-D48E-4049-B083-148147C038A1",
+      "retrieved_at": "2026-12-02T19:52:45.009501Z",
+      "terms_note": "Public primary-dealer benchmark quotes published by DJPPR, Ministry of Finance."
+    },
+    {
+      "name": "DJPPR SUN Benchmark Daily Quotes 2024 (per 31 Desember 2024)",
+      "url": "https://api-djppr.kemenkeu.go.id/web/api/v1/media/365E46F3-1E88-4BBF-8FE1-751C9F76A830",
+      "retrieved_at": "2026-12-02T19:52:45.010055Z",
+      "terms_note": "Public primary-dealer benchmark quotes published by DJPPR, Ministry of Finance."
+    },
+    {
+      "name": "DJPPR SUN Benchmark Daily Quotes 2025 (per 31 Desember 2025)",
+      "url": "https://api-djppr.kemenkeu.go.id/web/api/v1/media/6AFE5AF2-CD9C-406C-8D0F-9DBCD6DF1830",
+      "retrieved_at": "2026-12-02T19:52:45.011308Z",
+      "terms_note": "Public primary-dealer benchmark quotes published by DJPPR, Ministry of Finance."
+    },
+    {
+      "name": "DJPPR SUN Benchmark Daily Quotes 2026 (per 27 November 2026)",
+      "url": "https://api-djppr.kemenkeu.go.id/web/api/v1/media/67EFDEC1-4693-4CAB-BF8F-088B61CD17B3",
+      "retrieved_at": "2026-12-02T19:52:45.012419Z",
+      "terms_note": "Public primary-dealer benchmark quotes published by DJPPR, Ministry of Finance."
+    },
+    {
+      "name": "DJPPR SBSN Benchmark Daily Quotes 2022 (per 30 Desember 2022)",
+      "url": "https://api-djppr.kemenkeu.go.id/web/api/v1/media/1064E4CE-F8AE-4AD0-80E9-D47FC0B146AB",
+      "retrieved_at": "2026-12-02T19:53:05.914887Z",
+      "terms_note": "Public primary-dealer benchmark quotes published by DJPPR, Ministry of Finance."
+    },
+    {
+      "name": "DJPPR SBSN Benchmark Daily Quotes 2023 (per 29 Desember 2023)",
+      "url": "https://api-djppr.kemenkeu.go.id/web/api/v1/media/DD017C83-E1F2-4AFD-81A0-4EEC9443F681",
+      "retrieved_at": "2026-12-02T19:53:05.921138Z",
+      "terms_note": "Public primary-dealer benchmark quotes published by DJPPR, Ministry of Finance."
+    },
+    {
+      "name": "DJPPR SBSN Benchmark Daily Quotes 2024 (per 31 Desember 2024)",
+      "url": "https://api-djppr.kemenkeu.go.id/web/api/v1/media/6C9E8B5E-A05B-41A3-91B7-80A08965FB51",
+      "retrieved_at": "2026-12-02T19:53:05.922476Z",
+      "terms_note": "Public primary-dealer benchmark quotes published by DJPPR, Ministry of Finance."
+    },
+    {
+      "name": "DJPPR SBSN Benchmark Daily Quotes 2025 (per 31 Desember 2025)",
+      "url": "https://api-djppr.kemenkeu.go.id/web/api/v1/media/904DE3F2-E84B-490B-98A7-C130C440DEC3",
+      "retrieved_at": "2026-12-02T19:53:05.923447Z",
+      "terms_note": "Public primary-dealer benchmark quotes published by DJPPR, Ministry of Finance."
+    },
+    {
+      "name": "DJPPR SBSN Benchmark Daily Quotes 2026 (per 27 November 2026)",
+      "url": "https://api-djppr.kemenkeu.go.id/web/api/v1/media/8A6D20EB-ACC8-47C8-B1AE-1B3C2C6EE7E8",
+      "retrieved_at": "2026-12-02T19:53:05.924562Z",
+      "terms_note": "Public primary-dealer benchmark quotes published by DJPPR, Ministry of Finance."
+    },
+    {
+      "name": "PHEI IGSYC & Benchmark SBN Snapshot (Today & Yesterday)",
+      "url": "https://www.phei.co.id/Data/HPW-dan-Imbal-Hasil",
+      "retrieved_at": "2026-12-02T19:53:05.925142Z",
+      "terms_note": "Public daily curve snapshot published by PT Penilai Harga Efek Indonesia (PHEI)."
+    },
+    {
+      "name": "AsianBondsOnline Indonesia LCY Government Bond Yield Curve Snapshots",
+      "url": "https://asianbondsonline.adb.org/charts/government_bond_yields.php?economies=ID",
+      "retrieved_at": "2026-12-02T19:53:05.925541Z",
+      "terms_note": "AsianBondsOnline / ADB yield curve snapshots (Bloomberg LP underlying)."
+    },
+    {
+      "name": "Bank Indonesia BI-Rate Policy Rate History (2016-2026)",
+      "url": "https://www.bi.go.id/en/statistik/indikator/bi-rate.aspx",
+      "retrieved_at": "2026-12-02T19:53:05.927398Z",
+      "terms_note": "Public monetary policy rate published by Bank Indonesia."
+    },
+    {
+      "name": "Bank Indonesia JISDOR Exchange Rate (latest snapshot cross-check)",
+      "url": "https://www.bi.go.id/en/statistik/informasi-kurs/jisdor/default.aspx",
+      "retrieved_at": "2026-12-02T19:53:05.928926Z",
+      "terms_note": "Public JISDOR reference exchange rate published by Bank Indonesia."
+    },
+    {
+      "name": "Bank Indonesia Monthly CPI Inflation YoY (2018-06 to 2026-09)",
+      "url": "https://www.bi.go.id/en/statistik/indikator/data-inflasi.aspx",
+      "retrieved_at": "2026-12-02T19:53:12.626563Z",
+      "terms_note": "Public monthly headline YoY CPI inflation published by Bank Indonesia."
+    },
+    {
+      "name": "Yahoo Finance CBOE 10-Year US Treasury Yield (^TNX)",
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/%5ETNX?period1=1546300800&period2=1796169600&interval=1d",
+      "retrieved_at": "2026-12-02T19:53:13.528400Z",
+      "terms_note": "Public market index/futures yield series via Yahoo Finance chart API."
+    },
+    {
+      "name": "Yahoo Finance CBOE 5-Year US Treasury Yield (^FVX)",
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/%5EFVX?period1=1546300800&period2=1796169600&interval=1d",
+      "retrieved_at": "2026-12-02T19:53:14.400919Z",
+      "terms_note": "Public market index/futures yield series via Yahoo Finance chart API."
+    },
+    {
+      "name": "Yahoo Finance CBOE 30-Year US Treasury Yield (^TYX)",
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/%5ETYX?period1=1546300800&period2=1796169600&interval=1d",
+      "retrieved_at": "2026-12-02T19:53:15.218293Z",
+      "terms_note": "Public market index/futures yield series via Yahoo Finance chart API."
+    },
+    {
+      "name": "Yahoo Finance CBOE 13-Week US Treasury Bill Yield (^IRX)",
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/%5EIRX?period1=1546300800&period2=1796169600&interval=1d",
+      "retrieved_at": "2026-12-02T19:53:16.111917Z",
+      "terms_note": "Public market index/futures yield series via Yahoo Finance chart API."
+    },
+    {
+      "name": "Yahoo Finance CBOT 2-Year US Treasury Yield Futures (2YY=F)",
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/2YY%3DF?period1=1546300800&period2=1796169600&interval=1d",
+      "retrieved_at": "2026-12-02T19:53:16.967224Z",
+      "terms_note": "Public market index/futures yield series via Yahoo Finance chart API."
+    },
+    {
+      "name": "US Treasury Daily Par Yield Curve XML (latest week scale verification)",
+      "url": "https://home.treasury.gov/sites/default/files/interest-rates/yield.xml",
+      "retrieved_at": "2026-12-02T19:53:18.457965Z",
+      "terms_note": "Official US Department of the Treasury daily par yield curve XML."
+    },
+    {
+      "name": "USD/IDR Daily Reference Rate (2019-2026, ECB via Frankfurter API)",
+      "url": "https://api.frankfurter.app/2019-01-01..2026-11-30?from=USD&to=IDR",
+      "retrieved_at": "2026-12-02T19:53:18.463403Z",
+      "terms_note": "European Central Bank reference rates via api.frankfurter.app (open public data)."
+    }
+  ],
+  "files": [
+    {
+      "path": "curve_daily.parquet",
+      "sha256": "41c70c94a1aa178e870c801dd5a4aec67d4b55026c6f2a50b5c361dee162c809",
+      "rows": 1911,
+      "columns": [
+        "date",
+        "y_5y",
+        "y_10y",
+        "y_15y",
+        "y_20y",
+        "y_2y",
+        "y_4y",
+        "y_12_13y",
+        "y_25y",
+        "ust_10y_pct",
+        "ust_5y_pct",
+        "ust_30y_pct",
+        "ust_3m_pct",
+        "ust_2y_proxy_pct",
+        "bi_rate_pct",
+        "usdidr",
+        "year_month",
+        "cpi_yoy_pct",
+        "slope_2s10s_bps",
+        "slope_5s20s_bps",
+        "spread_2y_bps",
+        "spread_5y_bps",
+        "spread_10y_bps",
+        "real_10y_pct",
+        "real_bi_rate_pct"
+      ]
+    },
+    {
+      "path": "curve_daily.csv",
+      "sha256": "77f33ec956a59491e77e7bc45ee524ba98d72cda885eac25092883a29023bc14",
+      "rows": 1911,
+      "columns": [
+        "date",
+        "y_5y",
+        "y_10y",
+        "y_15y",
+        "y_20y",
+        "y_2y",
+        "y_4y",
+        "y_12_13y",
+        "y_25y",
+        "ust_10y_pct",
+        "ust_5y_pct",
+        "ust_30y_pct",
+        "ust_3m_pct",
+        "ust_2y_proxy_pct",
+        "bi_rate_pct",
+        "usdidr",
+        "year_month",
+        "cpi_yoy_pct",
+        "slope_2s10s_bps",
+        "slope_5s20s_bps",
+        "spread_2y_bps",
+        "spread_5y_bps",
+        "spread_10y_bps",
+        "real_10y_pct",
+        "real_bi_rate_pct"
+      ]
+    },
+    {
+      "path": "ns_factors_daily.parquet",
+      "sha256": "5ba224e69fe4d7367e6072e4507c283a6dcadc2373212dd9ffc79d36afd5fae0",
+      "rows": 1161,
+      "columns": [
+        "date",
+        "n_tenors",
+        "b0",
+        "b1",
+        "b2",
+        "lam",
+        "rmse_bps",
+        "b0_free",
+        "b1_free",
+        "b2_free",
+        "lam_free",
+        "rmse_free_bps",
+        "actual_2s10s_bps",
+        "ns_2s10s_bps",
+        "bi_rate_pct",
+        "usdidr",
+        "ust_10y_pct",
+        "y_10y"
+      ]
+    },
+    {
+      "path": "ns_factors_daily.csv",
+      "sha256": "ad979cfb3c790a2b50488f6529e5e4d024b88a8787b2bbc2210faed0bb5c4d60",
+      "rows": 1161,
+      "columns": [
+        "date",
+        "n_tenors",
+        "b0",
+        "b1",
+        "b2",
+        "lam",
+        "rmse_bps",
+        "b0_free",
+        "b1_free",
+        "b2_free",
+        "lam_free",
+        "rmse_free_bps",
+        "actual_2s10s_bps",
+        "ns_2s10s_bps",
+        "bi_rate_pct",
+        "usdidr",
+        "ust_10y_pct",
+        "y_10y"
+      ]
+    },
+    {
+      "path": "pca_summary.parquet",
+      "sha256": "f9f80261c78498459fdd23c079b622087344637b3a978e1a089244ebb5402939",
+      "rows": 14,
+      "columns": [
+        "sample",
+        "pc",
+        "pc_num",
+        "n_diffs",
+        "eigenvalue",
+        "var_explained_pct",
+        "cum_var_pct",
+        "load_2y",
+        "load_4y",
+        "load_5y",
+        "load_10y",
+        "load_15y",
+        "load_20y",
+        "load_25y",
+        "corr_d_b0",
+        "corr_d_b1",
+        "corr_d_b2"
+      ]
+    },
+    {
+      "path": "pca_summary.csv",
+      "sha256": "f2158c98f555f63ce7c14dd6476a6ddd0f3cffd2a55968ebb78a81b0cc40a684",
+      "rows": 14,
+      "columns": [
+        "sample",
+        "pc",
+        "pc_num",
+        "n_diffs",
+        "eigenvalue",
+        "var_explained_pct",
+        "cum_var_pct",
+        "load_2y",
+        "load_4y",
+        "load_5y",
+        "load_10y",
+        "load_15y",
+        "load_20y",
+        "load_25y",
+        "corr_d_b0",
+        "corr_d_b1",
+        "corr_d_b2"
+      ]
+    },
+    {
+      "path": "curve_snapshots.parquet",
+      "sha256": "7006c3c7b4b2a58a2c654cf49587ac2feb165cec0cc98ea4a6fa0a18aa2bd392",
+      "rows": 58,
+      "columns": [
+        "snapshot_label",
+        "snapshot_date",
+        "source",
+        "tenor_y",
+        "actual_yield_pct",
+        "ns_yield_pct",
+        "ns_residual_bps",
+        "b0",
+        "b1",
+        "b2",
+        "lam",
+        "rmse_bps"
+      ]
+    },
+    {
+      "path": "curve_snapshots.csv",
+      "sha256": "36b0e3da967dcde363a54162f35da334f3b03370d013021ffb497d8e2d3414fd",
+      "rows": 58,
+      "columns": [
+        "snapshot_label",
+        "snapshot_date",
+        "source",
+        "tenor_y",
+        "actual_yield_pct",
+        "ns_yield_pct",
+        "ns_residual_bps",
+        "b0",
+        "b1",
+        "b2",
+        "lam",
+        "rmse_bps"
+      ]
+    },
+    {
+      "path": "real_yield_monthly.parquet",
+      "sha256": "bc2c862db0bcdbcbd075841bb899e471b0d0c76aa67e07c2b1384eb032ee4273",
+      "rows": 95,
+      "columns": [
+        "year_month",
+        "month_end_date",
+        "indogb_2y_pct",
+        "indogb_5y_pct",
+        "indogb_10y_pct",
+        "indogb_20y_pct",
+        "ust_5y_pct",
+        "ust_10y_pct",
+        "spread_5y_bps",
+        "spread_10y_bps",
+        "slope_2s10s_bps",
+        "bi_rate_pct",
+        "usdidr_end",
+        "cpi_yoy_pct",
+        "real_10y_pct",
+        "real_bi_rate_pct"
+      ]
+    },
+    {
+      "path": "real_yield_monthly.csv",
+      "sha256": "7f96addeb8debfc743f2a16441dac748f9f13b48c0e25663e778f5755dc873f6",
+      "rows": 95,
+      "columns": [
+        "year_month",
+        "month_end_date",
+        "indogb_2y_pct",
+        "indogb_5y_pct",
+        "indogb_10y_pct",
+        "indogb_20y_pct",
+        "ust_5y_pct",
+        "ust_10y_pct",
+        "spread_5y_bps",
+        "spread_10y_bps",
+        "slope_2s10s_bps",
+        "bi_rate_pct",
+        "usdidr_end",
+        "cpi_yoy_pct",
+        "real_10y_pct",
+        "real_bi_rate_pct"
+      ]
+    },
+    {
+      "path": "bi_rate.parquet",
+      "sha256": "2e8b10b06ba017ff6d164c7641bc7b53f2f026befea4f71f3be89376ebce084a",
+      "rows": 96,
+      "columns": [
+        "date",
+        "bi_rate_pct",
+        "prev_rate_pct",
+        "change_bps",
+        "is_decision_change"
+      ]
+    },
+    {
+      "path": "bi_rate.csv",
+      "sha256": "c3e89fda0b2f93cf78971bc8a915f4b0a7ce6650af62d91d38e4e907c7ddf4d3",
+      "rows": 96,
+      "columns": [
+        "date",
+        "bi_rate_pct",
+        "prev_rate_pct",
+        "change_bps",
+        "is_decision_change"
+      ]
+    }
+  ],
+  "notes": "DJPPR daily primary-dealer sovereign benchmark quotes: SUN 5Y/10Y/15Y/20Y (2019-01-02 to 2026-11-27) and SBSN 2Y/4Y/12-13Y/25Y (2022-01-03 to 2026-11-27) as documented fallback for multi-year PHEI IGSYC history, supplemented by PHEI IGSYC cutoff snapshot, BI Rate, BI monthly CPI YoY (2019-01 to 2026-09), Yahoo Finance daily US Treasury proxies (^IRX/2YY=F/^FVX/^TNX/^TYX verified against Treasury yield.xml), and ECB/Frankfurter USD/IDR daily reference rates. Four 20Y price-in-yield cells on 2023-09-25..29 (~100%) in DJPPR's 2023 workbook are filtered out via [2%, 15%] range validation."
+}

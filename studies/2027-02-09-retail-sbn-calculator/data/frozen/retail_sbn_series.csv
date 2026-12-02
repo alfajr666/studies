@@ -1,0 +1,43 @@
+series,offering_code,family,instrument_type,coupon_type,tradable,early_redemption,tenor_years,offering_start,offering_end,bi_rate_at_launch_pct,initial_coupon_pct,spread_bps,active_coupon_cutoff_pct,proforma_coupon_600_pct,net_coupon_initial_pct,net_coupon_600_pct,breakeven_deposit_initial_pct,breakeven_deposit_600_pct,sales_rp_t,is_latest_2026
+ORI025T3,ORI025,ORI,Conventional (SUN),Fixed,true,false,3,2024-01-29,2024-02-22,6.0,6.25,,6.25,6.25,5.625,5.625,7.0312,7.0312,19.381,false
+ORI025T6,ORI025,ORI,Conventional (SUN),Fixed,true,false,6,2024-01-29,2024-02-22,6.0,6.4,,6.4,6.4,5.76,5.76,7.2,7.2,4.539,false
+SR020T3,SR020,SR,Sharia (SBSN),Fixed,true,false,3,2024-03-01,2024-03-27,6.0,6.3,,6.3,6.3,5.67,5.67,7.0875,7.0875,17.784,false
+SR020T5,SR020,SR,Sharia (SBSN),Fixed,true,false,5,2024-03-01,2024-03-27,6.0,6.4,,6.4,6.4,5.76,5.76,7.2,7.2,3.575,false
+ST012T2,ST012,ST,Sharia (SBSN),Floating with floor,false,true,2,2024-04-26,2024-05-29,6.25,6.4,15,6.4,6.4,5.76,5.76,7.2,7.2,14.57,false
+ST012T4,ST012,ST,Sharia (SBSN),Floating with floor,false,true,4,2024-04-26,2024-05-29,6.25,6.55,30,6.55,6.55,5.895,5.895,7.3687,7.3687,5.08,false
+SBR013T2,SBR013,SBR,Conventional (SUN),Floating with floor,false,true,2,2024-06-10,2024-07-04,6.25,6.45,20,6.45,6.45,5.805,5.805,7.2563,7.2563,14.493,false
+SBR013T4,SBR013,SBR,Conventional (SUN),Floating with floor,false,true,4,2024-06-10,2024-07-04,6.25,6.6,35,6.6,6.6,5.94,5.94,7.425,7.425,4.961,false
+SR021T3,SR021,SR,Sharia (SBSN),Fixed,true,false,3,2024-08-23,2024-09-18,6.25,6.35,,6.35,6.35,5.715,5.715,7.1437,7.1437,19.276,false
+SR021T5,SR021,SR,Sharia (SBSN),Fixed,true,false,5,2024-08-23,2024-09-18,6.25,6.45,,6.45,6.45,5.805,5.805,7.2563,7.2563,4.948,false
+ORI026T3,ORI026,ORI,Conventional (SUN),Fixed,true,false,3,2024-09-30,2024-10-24,6.0,6.3,,6.3,6.3,5.67,5.67,7.0875,7.0875,16.314,false
+ORI026T6,ORI026,ORI,Conventional (SUN),Fixed,true,false,6,2024-09-30,2024-10-24,6.0,6.4,,6.4,6.4,5.76,5.76,7.2,7.2,3.043,false
+ST013T2,ST013,ST,Sharia (SBSN),Floating with floor,false,true,2,2024-11-08,2024-12-04,6.0,6.4,40,6.4,6.4,5.76,5.76,7.2,7.2,15.561,false
+ST013T4,ST013,ST,Sharia (SBSN),Floating with floor,false,true,4,2024-11-08,2024-12-04,6.0,6.5,50,6.5,6.5,5.85,5.85,7.3125,7.3125,4.841,false
+ORI027T3,ORI027,ORI,Conventional (SUN),Fixed,true,false,3,2025-01-27,2025-02-20,5.75,6.65,,6.65,6.65,5.985,5.985,7.4813,7.4813,32.965,false
+ORI027T6,ORI027,ORI,Conventional (SUN),Fixed,true,false,6,2025-01-27,2025-02-20,5.75,6.75,,6.75,6.75,6.075,6.075,7.5938,7.5938,4.394,false
+ST014T2,ST014,ST,Sharia (SBSN),Floating with floor,false,true,2,2025-03-07,2025-04-16,5.75,6.5,75,6.5,6.75,5.85,6.075,7.3125,7.5938,19.358,false
+ST014T4,ST014,ST,Sharia (SBSN),Floating with floor,false,true,4,2025-03-07,2025-04-16,5.75,6.6,85,6.6,6.85,5.94,6.165,7.425,7.7062,4.0,false
+SR022T3,SR022,SR,Sharia (SBSN),Fixed,true,false,3,2025-05-16,2025-06-18,5.75,6.45,,6.45,6.45,5.805,5.805,7.2563,7.2563,20.986,false
+SR022T5,SR022,SR,Sharia (SBSN),Fixed,true,false,5,2025-05-16,2025-06-18,5.75,6.55,,6.55,6.55,5.895,5.895,7.3687,7.3687,6.857,false
+SBR014T2,SBR014,SBR,Conventional (SUN),Floating with floor,false,true,2,2025-07-14,2025-08-07,5.5,6.25,75,6.5,6.75,5.625,6.075,7.0312,7.5938,11.599,false
+SBR014T4,SBR014,SBR,Conventional (SUN),Floating with floor,false,true,4,2025-07-14,2025-08-07,5.5,6.35,85,6.6,6.85,5.715,6.165,7.1437,7.7062,3.319,false
+SR023T3,SR023,SR,Sharia (SBSN),Fixed,true,false,3,2025-08-22,2025-09-15,5.0,5.8,,5.8,5.8,5.22,5.22,6.525,6.525,12.143,false
+SR023T5,SR023,SR,Sharia (SBSN),Fixed,true,false,5,2025-08-22,2025-09-15,5.0,5.95,,5.95,5.95,5.355,5.355,6.6938,6.6938,6.585,false
+ORI028T3,ORI028,ORI,Conventional (SUN),Fixed,true,false,3,2025-09-29,2025-10-23,4.75,5.35,,5.35,5.35,4.815,4.815,6.0187,6.0187,12.0,false
+ORI028T6,ORI028,ORI,Conventional (SUN),Fixed,true,false,6,2025-09-29,2025-10-23,4.75,5.65,,5.65,5.65,5.085,5.085,6.3563,6.3563,3.5,false
+ST015T2,ST015,ST,Sharia (SBSN),Floating with floor,false,true,2,2025-11-10,2025-12-03,4.75,5.2,45,6.2,6.45,4.68,5.805,5.85,7.2563,11.0,false
+ST015T4,ST015,ST,Sharia (SBSN),Floating with floor,false,true,4,2025-11-10,2025-12-03,4.75,5.45,70,6.45,6.7,4.905,6.03,6.1312,7.5375,4.0,false
+ORI029T3,ORI029,ORI,Conventional (SUN),Fixed,true,false,3,2026-01-26,2026-02-19,4.75,5.45,,5.45,5.45,4.905,4.905,6.1312,6.1312,10.952,false
+ORI029T6,ORI029,ORI,Conventional (SUN),Fixed,true,false,6,2026-01-26,2026-02-19,4.75,5.8,,5.8,5.8,5.22,5.22,6.525,6.525,3.488,false
+SR024T3,SR024,SR,Sharia (SBSN),Fixed,true,false,3,2026-03-06,2026-04-15,4.75,5.55,,5.55,5.55,4.995,4.995,6.2437,6.2437,12.14,false
+SR024T5,SR024,SR,Sharia (SBSN),Fixed,true,false,5,2026-03-06,2026-04-15,4.75,5.9,,5.9,5.9,5.31,5.31,6.6375,6.6375,5.349,false
+ST016T2,ST016,ST,Sharia (SBSN),Floating with floor,false,true,2,2026-05-08,2026-06-03,4.75,6.05,130,7.05,7.3,5.445,6.57,6.8063,8.2125,15.302,false
+ST016T4,ST016,ST,Sharia (SBSN),Floating with floor,false,true,4,2026-05-08,2026-06-03,4.75,6.25,150,7.25,7.5,5.625,6.75,7.0312,8.4375,7.316,false
+ORI030T3,ORI030,ORI,Conventional (SUN),Fixed,true,false,3,2026-07-06,2026-07-30,5.75,6.9,,6.9,6.9,6.21,6.21,7.7625,7.7625,34.0,true
+ORI030T6,ORI030,ORI,Conventional (SUN),Fixed,true,false,6,2026-07-06,2026-07-30,5.75,7.0,,7.0,7.0,6.3,6.3,7.875,7.875,6.0,true
+SR025T3,SR025,SR,Sharia (SBSN),Fixed,true,false,3,2026-08-21,2026-09-16,5.75,6.8,,6.8,6.8,6.12,6.12,7.65,7.65,24.935,true
+SR025T5,SR025,SR,Sharia (SBSN),Fixed,true,false,5,2026-08-21,2026-09-16,5.75,6.9,,6.9,6.9,6.21,6.21,7.7625,7.7625,4.835,true
+SBR015T2,SBR015,SBR,Conventional (SUN),Floating with floor,false,true,2,2026-09-28,2026-10-22,5.75,6.75,100,6.75,7.0,6.075,6.3,7.5938,7.875,13.604,true
+SBR015T4,SBR015,SBR,Conventional (SUN),Floating with floor,false,true,4,2026-09-28,2026-10-22,5.75,6.85,110,6.85,7.1,6.165,6.39,7.7062,7.9875,3.403,true
+ST017T2,ST017,ST,Sharia (SBSN),Floating with floor,false,true,2,2026-11-06,2026-12-02,5.75,6.95,120,6.95,7.2,6.255,6.48,7.8187,8.1,,true
+ST017T4,ST017,ST,Sharia (SBSN),Floating with floor,false,true,4,2026-11-06,2026-12-02,5.75,7.05,130,7.05,7.3,6.345,6.57,7.9312,8.2125,,true

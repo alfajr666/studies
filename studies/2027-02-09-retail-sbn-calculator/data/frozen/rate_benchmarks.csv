@@ -1,0 +1,12 @@
+benchmark_id,category,instrument,tenor_years,gross_rate_pct,tax_rate_pct,net_rate_pct,as_of_date,source,notes
+BI_RATE,Policy Rate,Bank Indonesia Policy Rate (BI-Rate),0.02,6.0,0.0,6.0,2026-11-18,Bank Indonesia (bi.go.id),Reference rate for SBR/ST quarterly floating-with-floor resets
+LPS_BANK_UMUM_IDR,Deposit Cap,LPS Guarantee Cap — Bank Umum (IDR),1.0,4.25,20.0,3.4,2026-12-01,LPS PENG-9/DSPB/2026 (1 Dec 2026 – 31 Jan 2027),Max IDR rate insured up to Rp 2B/depositor/bank; exceeding voids entire LPS guarantee
+LPS_BPR_IDR,Deposit Cap,LPS Guarantee Cap — BPR (IDR),1.0,6.5,20.0,5.2,2026-12-01,LPS PENG-10/DSPB/2026 (1 Dec 2026 – 31 Jan 2027),Max IDR rate insured at rural banks (BPR) up to Rp 2B/depositor/bank
+LPS_BANK_UMUM_FX,Deposit Cap,LPS Guarantee Cap — Bank Umum (Valas/FX),1.0,2.0,20.0,1.6,2026-12-01,LPS PENG-9/DSPB/2026 (1 Dec 2026 – 31 Jan 2027),FX deposit guarantee ceiling (non-IDR)
+SRBI_6M,Money Market,BI SRBI Auction WAY (6M),0.5,6.6783,10.0,6.0105,2026-11-20,Bank Indonesia SRBI Auction (20 Nov 2026),Wholesale BI securities; retail access only via money-market mutual funds (RDPU)
+SRBI_9M,Money Market,BI SRBI Auction WAY (9M),0.75,6.79,10.0,6.111,2026-11-20,Bank Indonesia SRBI Auction (20 Nov 2026),Wholesale BI securities; retail access only via money-market mutual funds (RDPU)
+SRBI_12M,Money Market,BI SRBI Auction WAY (12M),1.0,6.8446,10.0,6.1601,2026-11-20,Bank Indonesia SRBI Auction (20 Nov 2026),Wholesale BI securities; retail access only via money-market mutual funds (RDPU)
+SBN_2Y_PBS030,Tradable SBN,DJPPR 2Y SBSN Benchmark (PBS030),2.0,6.93,10.0,6.237,2026-11-27,DJPPR Primary-Dealer Benchmark Quotes (27 Nov 2026),Secondary market benchmark yield; subject to mark-to-market price fluctuation
+SBN_4Y_PBS040,Tradable SBN,DJPPR 4Y SBSN Benchmark (PBS040),4.0,7.57,10.0,6.813,2026-11-27,DJPPR Primary-Dealer Benchmark Quotes (27 Nov 2026),Secondary market benchmark yield; subject to mark-to-market price fluctuation
+SBN_5Y_FR0109,Tradable SBN,DJPPR 5Y SUN Benchmark (FR0109),5.0,7.54,10.0,6.786,2026-11-27,DJPPR Primary-Dealer Benchmark Quotes (27 Nov 2026),Secondary market benchmark yield; subject to mark-to-market price fluctuation
+SBN_10Y_FR0108,Tradable SBN,DJPPR 10Y SUN Benchmark (FR0108),10.0,7.7,10.0,6.93,2026-11-27,DJPPR Primary-Dealer Benchmark Quotes (27 Nov 2026),Secondary market benchmark yield; subject to mark-to-market price fluctuation

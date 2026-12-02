@@ -1,0 +1,338 @@
+---
+title: "Case study · After-Tax Yield Comparison Across Retail Fixed-Income Options"
+subtitle: "How statutory withholding tax, LPS guarantee limits, floating-floor mechanics, and mutual fund fee drag determine net IDR returns."
+date: 2027-02-11
+categories: [bonds, case-study]
+description: "Practitioner comparison of Indonesian retail SBN (2024–2026), LPS-capped bank deposits, and fixed-income/money-market funds after statutory tax and TER."
+image: figures/hero.png
+params:
+  cutoff: "2026-12-01"
+  window: "2023-01-01 → 2026-12-01"
+---
+
+<span class="piece-tag">Case study</span><span class="cutoff-badge">Terms as of {{< meta params.cutoff >}} · Window {{< meta params.window >}}</span>
+
+```{python}
+#| include: false
+import polars as pl
+import plotly.graph_objects as go
+from qlib.charts import GOLD, TEAL, GREY, GREY_DARK, RED, apply_theme
+
+CUTOFF = "2026-12-01"
+SOURCE = "DJPPR Kemenkeu, LPS (PENG-9/10-DSPB/2026), Bank Indonesia, PP 91/2021 & PP 131/2000"
+
+sbn = pl.read_parquet("data/frozen/retail_sbn_series.parquet")
+bench = pl.read_parquet("data/frozen/rate_benchmarks.parquet")
+tax = pl.read_parquet("data/frozen/tax_rules.parquet")
+grid = pl.read_parquet("data/frozen/comparison_grid.parquet")
+bi_hist = pl.read_parquet("data/frozen/bi_rate_history.parquet")
+
+latest_sbn = sbn.filter(pl.col("is_latest_2026"))
+bmap = {r["benchmark_id"]: r["gross_rate_pct"] for r in bench.iter_rows(named=True)}
+lps_bank = bmap["LPS_BANK_UMUM_IDR"]
+lps_bpr = bmap["LPS_BPR_IDR"]
+bi_now = bmap["BI_RATE"]
+sbn2y = bmap["SBN_2Y_PBS030"]
+sbn5y = bmap["SBN_5Y_FR0109"]
+srbi12 = bmap["SRBI_12M"]
+
+st17_2 = sbn.filter(pl.col("series") == "ST017T2").row(0, named=True)
+st16_2 = sbn.filter(pl.col("series") == "ST016T2").row(0, named=True)
+ori30_3 = sbn.filter(pl.col("series") == "ORI030T3").row(0, named=True)
+
+total_2024_2026_closed_sales = sbn.filter(pl.col("sales_rp_t").is_not_null())["sales_rp_t"].sum()
+```
+
+::: {.key-finding}
+**Summary**
+
+- **Tax-adjusted deposit hurdle (`1.125×`):** Due to `10%` final PPh on SBN (`PP No. 91/2021`) versus `20%` final PPh on bank deposits above `Rp 7.5M` (`PP No. 131/2000` jo. `PP No. 123/2015`), matching `ORI030T3` (`6.90%`) requires a `{python} f"{ori30_3['breakeven_deposit_initial_pct']:.2f}%"` gross bank deposit, while `ST017T2` at a `6.00%` BI-Rate (`7.20%`) requires `{python} f"{st17_2['breakeven_deposit_600_pct']:.2f}%"`.
+- **LPS guarantee spread (`+268` to `+317 bps`):** Effective `1 Dec 2026`, the `LPS` commercial-bank IDR cap is `{python} f"{lps_bank:.2f}%"` gross (`{python} f"{lps_bank * 0.80:.2f}%"` net)—leaving insured commercial deposits `268–317 bps` below late-2026 Retail SBN net yields (`6.08%–6.57%`).
+- **Floating-floor convexity & fund fee drag:** In `2026`, `ST016T2` (`6.05%` floor, `+130 bps`) repriced `+100 bps` higher to `7.05%` as BI-Rate rose from `4.75%` to `5.75%`, whereas `1.00%` TER bond funds (`RDPT`) surrendered `~42–79 bps` of steady-state carry relative to direct retail SBN despite `0%` investor redemption tax.
+:::
+
+## Context
+
+Indonesia's retail sovereign debt program (`SBN Ritel`) raised `{python} f"Rp {total_2024_2026_closed_sales:.1f}T"` across `20` closed offerings (`40` tranches) between January 2024 and October 2026, with the `21st` offering (`ST017T2` and `ST017T4`) closing on `2 December 2026`. Four product families serve distinct domestic treasury and wealth mandates:
+
+- **Tradable Fixed-Rate (`ORI` conventional, `SR` sharia):** 3-, 5-, or 6-year tenors, fixed monthly coupons, tradable in the secondary market after a one-coupon Minimum Holding Period (`MHP`).
+- **Non-Tradable Floating-with-Floor (`SBR` conventional, `ST` sharia):** 2- or 4-year tenors, monthly coupons reset quarterly at `BI-Rate + fixed spread` subject to the launch coupon acting as a hard floor, non-tradable, with penalty-free `Early Redemption` up to `50%` of principal after half the tenor.
+
+Against these sovereign instruments, retail savers and treasury desks evaluate commercial bank time deposits (`Deposito Bank Umum`), rural bank deposits (`BPR`), and OJK-registered mutual funds (`Reksa Dana Pendapatan Tetap / RDPT` holding SBN, and `Reksa Dana Pasar Uang / RDPU` holding SRBI and deposits).
+
+## Problem
+
+Comparing headline yields across these instruments systematically misstates net economic returns for three reasons:
+
+1. **Asymmetric statutory tax rates:** Resident individuals pay `10%` final PPh on SBN coupons, `20%` final PPh on bank deposits (`> Rp 7.5M`), and `0%` on mutual fund redemptions—while mutual funds themselves pay `10%` final tax inside the fund on bond coupons.
+2. **Discrete deposit-insurance cliffs:** Exceeding the `LPS` rate ceiling (`4.25%` Bank Umum IDR, `6.50%` BPR IDR as of `1 Dec 2026`) or `Rp 2 billion` per depositor per bank voids **all** LPS deposit coverage on that placement (`PLPS No. 1/2023`).
+3. **Asymmetric rate-cycle exposure & embedded fee drag:** Floating-with-floor `SBR`/`ST` instruments clip downside rate risk while retaining upside; `ORI`/`SR` and `RDPT` funds carry duration mark-to-market risk; `RDPT`/`RDPU` vehicles subtract ongoing Total Expense Ratios (`TER`) directly from NAV.
+
+## Data
+
+| Source | Coverage | Notes |
+|---|---|---|
+| DJPPR Retail SBN Pages & Press Releases | 21 offerings, 42 tranches (`ORI025–030`, `SR020–025`, `SBR013–015`, `ST012–017`) | Coupons, spreads, offering windows, tranche sales (`ST017` sales excluded; closes `2 Dec 2026`) |
+| LPS `PENG-9/DSPB/2026` & `PENG-10/DSPB/2026` | Effective `2026-12-01` – `2027-01-31` | `4.25%` Bank Umum IDR, `6.50%` BPR IDR, `2.00%` FX |
+| Bank Indonesia `BI-Rate` (`bi-rate.aspx`) | `2023-01-01` – `2026-11-18` (`48` observations) | Official policy rate path (`6.00%` latest) |
+| BI SRBI Auction & DJPPR Benchmark Quotes | `2026-11-20` (SRBI), `2026-11-27` (SUN/SBSN) | `12M SRBI = 6.8446%`, `2Y SBSN = 6.93%`, `5Y SUN = 7.54%` |
+| Indonesian Tax Statutes | Verified as of `2026-12-01` | `PP 91/2021`, `PP 131/2000` jo. `PP 123/2015`, `UU PPh Art. 4(3)(i)` / `UU HPP` |
+
+Frozen datasets in [`data/frozen/`](https://github.com/alfajr666/studies/tree/main/studies/2027-02-09-retail-sbn-calculator/data/frozen): `retail_sbn_series.csv`, `rate_benchmarks.csv`, `tax_rules.csv`, `comparison_grid.csv`, `bi_rate_history.csv`, and `manifest.json`.
+
+### Statutory Tax and Guarantee Schedule
+
+| Instrument Class | Investor Tax | Fund-Level Tax | Statutory Basis | Credit / Guarantee & Fee Rules |
+|---|---|---|---|---|
+| Retail SBN (`ORI`/`SR`/`SBR`/`ST`) | `10.0%` final | `0.0%` | `PP No. 91 Tahun 2021` | `100%` sovereign statutory guarantee (`UU SUN`/`SBSN`); `Rp 0` DJPPR fee |
+| Bank Deposit (`> Rp 7.5M`) | `20.0%` final | `0.0%` | `PP No. 131/2000` jo. `PP No. 123/2015` | `LPS` cap `Rp 2B`/bank & `≤ 4.25%` Bank Umum (`≤ 6.50%` BPR) |
+| Fixed-Income Fund (`RDPT`) | `0.0%` exit | `10.0%` final | `UU PPh Art. 4(3)(i)` / `UU HPP` & `PP 91/2021` | No LPS/sovereign NAV guarantee; typical `0.75%–1.50%` TER |
+| Money-Market Fund (`RDPU`) | `0.0%` exit | `10%–20%` blended | `UU PPh Art. 4(3)(i)` / `PP 91/2021` & `PP 131/2000` | No LPS guarantee; typical `0.50%–1.00%` TER; `T+1/T+2` liquidity |
+
+## Approach
+
+All comparisons compute steady-state annualized after-tax yield, monthly net IDR cashflow per `Rp 100M` principal, and the breakeven gross bank deposit rate required to match each sovereign instrument. Mutual fund steady-state carry isolates coupon tax and `TER` drag under constant market yields, separating ongoing carry from mark-to-market duration gains or losses.
+
+::: {.callout-note collapse="true"}
+## Method details and formulas
+
+1. **Retail SBN net yield:**
+   $$r_{\text{SBN}}^{\text{net}} = r_{\text{SBN}}^{\text{gross}}(\text{BI}) \times (1 - t_{\text{SBN}})$$
+   where $t_{\text{SBN}} = 0.10$, and for floating-with-floor series (`SBR`/`ST`),
+   $$r_{\text{SBN}}^{\text{gross}}(\text{BI}) = \max\left(r_{\text{floor}},\; \text{BI} + \frac{\text{spread}_{\text{bps}}}{100}\right).$$
+2. **Breakeven gross bank deposit rate:**
+   $$r_{\text{dep}}^{\text{BE}} = r_{\text{SBN}}^{\text{gross}} \times \frac{1 - t_{\text{SBN}}}{1 - t_{\text{dep}}} = 1.125 \times r_{\text{SBN}}^{\text{gross}}$$
+   for $t_{\text{SBN}} = 0.10$ and $t_{\text{dep}} = 0.20$.
+3. **Mutual fund steady-state net yield:**
+   $$r_{\text{fund}}^{\text{net}} = y_{\text{fund}}^{\text{gross}} \times (1 - t_{\text{fund}}) - \text{TER}$$
+   where $t_{\text{fund}} = 0.10$ for pure SBN fixed-income funds (`PP No. 91/2021`) and investor redemption tax $t_{\text{exit}} = 0$.
+:::
+
+## Analysis
+
+### 1. After-Tax Yield & Breakeven Hurdle Across Late-2026 Offerings
+
+Across the eight latest 2026 retail SBN tranches (`ORI030T3/T6`, `SR025T3/T5`, `SBR015T2/T4`, `ST017T2/T4`), gross coupons range from `6.75%` (`SBR015T2` floor) to `7.05%` (`ST017T4` floor), and pro-forma reset coupons at the `18 November 2026` `6.00%` BI-Rate reach `7.20%` (`ST017T2`) and `7.30%` (`ST017T4`). After `10%` final PPh, investors earn `6.08%–6.57%` net.
+
+```{python}
+#| label: fig-cs-breakeven
+#| fig-cap: "Every late-2026 Retail SBN tranche requires a 7.59%–8.21% gross bank deposit rate to break even after tax—334 to 396 bps above the 4.25% LPS Bank Umum ceiling."
+fig1 = go.Figure()
+fig1.add_trace(
+    go.Bar(
+        x=latest_sbn["series"].to_list(),
+        y=latest_sbn["proforma_coupon_600_pct"].to_list(),
+        name="SBN Gross Coupon @ 6.00% BI-Rate (%)",
+        marker_color=GOLD,
+        text=[f"{v:.2f}%" for v in latest_sbn["proforma_coupon_600_pct"].to_list()],
+        textposition="outside",
+    )
+)
+fig1.add_trace(
+    go.Bar(
+        x=latest_sbn["series"].to_list(),
+        y=latest_sbn["breakeven_deposit_600_pct"].to_list(),
+        name="Breakeven Gross Bank Deposit (%)",
+        marker_color=TEAL,
+        text=[f"{v:.2f}%" for v in latest_sbn["breakeven_deposit_600_pct"].to_list()],
+        textposition="outside",
+    )
+)
+fig1.add_hline(
+    y=lps_bank,
+    line_dash="dash",
+    line_color=RED,
+    annotation_text=f"LPS Bank Umum Cap: {lps_bank:.2f}%",
+    annotation_position="bottom right",
+)
+fig1.add_hline(
+    y=lps_bpr,
+    line_dash="dot",
+    line_color=GREY,
+    annotation_text=f"LPS BPR Cap: {lps_bpr:.2f}%",
+    annotation_position="top left",
+)
+fig1.update_layout(
+    barmode="group",
+    height=430,
+    yaxis=dict(title="Gross Annualized Rate (% p.a.)", range=[0, 9.2]),
+    margin=dict(l=60, r=25, t=60, b=85),
+)
+apply_theme(
+    fig1,
+    title="Late-2026 Retail SBN Coupons vs Breakeven Gross Deposit Rates",
+    source=SOURCE,
+    cutoff=CUTOFF,
+).show()
+```
+
+### 2. Two-Year Issuance Volume and Coupon Regime Shift (2024–2026)
+
+Retail investor demand responded elastically to coupon levels over 2024–2026. When coupons fell alongside BI-Rate cuts into late 2025 (`ORI028T3` at `5.35%`, `ST015T2` at `5.20%`) and early 2026 (`ORI029T3` at `5.45%`), issuance slowed to `Rp 14.4T–15.5T` per offering. Once coupons repriced back toward `6.80%–7.00%` in Q3 2026 (`ORI030` at `6.90%/7.00%`, `SR025` at `6.80%/6.90%`), total sales surged to `Rp 40.0T` (`ORI030`) and `Rp 29.8T` (`SR025`).
+
+```{python}
+#| label: fig-cs-issuance
+#| fig-cap: "2024–2026 Retail SBN issuance rebounded to Rp 40.0T (ORI030) and Rp 29.8T (SR025) when fixed coupons moved back into the 6.80%–7.00% range."
+agg_off = (
+    sbn.filter(pl.col("sales_rp_t").is_not_null())
+    .group_by(["offering_code", "family", "offering_start"])
+    .agg(
+        pl.col("sales_rp_t").sum().alias("total_sales_rp_t"),
+        pl.col("initial_coupon_pct").min().alias("short_coupon_pct"),
+    )
+    .sort("offering_start")
+)
+
+fig2 = go.Figure()
+fig2.add_trace(
+    go.Bar(
+        x=agg_off["offering_code"].to_list(),
+        y=agg_off["total_sales_rp_t"].to_list(),
+        name="Total Offering Sales (Rp T)",
+        marker_color=[GOLD if f in ("ORI", "SR") else TEAL for f in agg_off["family"].to_list()],
+        yaxis="y",
+        hovertemplate="%{x}<br>Sales: Rp %{y:.2f}T<extra></extra>",
+    )
+)
+fig2.add_trace(
+    go.Scatter(
+        x=agg_off["offering_code"].to_list(),
+        y=agg_off["short_coupon_pct"].to_list(),
+        name="Short-Tranche Initial Coupon (%)",
+        mode="lines+markers",
+        line=dict(color="#e6e6e6", width=2),
+        marker=dict(size=7, color="#e6e6e6"),
+        yaxis="y2",
+        hovertemplate="%{x}<br>Coupon: %{y:.2f}%<extra></extra>",
+    )
+)
+fig2.update_layout(
+    height=420,
+    yaxis=dict(title="Total Sales (Rp Trillion)", range=[0, 46]),
+    yaxis2=dict(title="Short-Tranche Coupon (%)", overlaying="y", side="right", range=[4.5, 7.5], showgrid=False),
+    margin=dict(l=60, r=60, t=60, b=95),
+)
+apply_theme(
+    fig2,
+    title="DJPPR Retail SBN Offering Sales (Rp T) vs Initial Coupon (2024–2026)",
+    source=SOURCE,
+    cutoff=CUTOFF,
+).show()
+```
+
+### 3. Floating-with-Floor Convexity Across BI-Rate Shocks
+
+Comparing `ST017T2` (`6.95%` floor, `BI + 120 bps`) and `SBR015T2` (`6.75%` floor, `BI + 100 bps`) against fixed `ORI030T3` (`6.90%`) and `RDPT` (`6.93%` 2Y SBN benchmark, `1.00%` TER) across `-150 bps` to `+150 bps` BI-Rate shocks demonstrates the embedded option value of the floor. Under rate cuts (`-150 bps` to `4.50%` BI-Rate), `ST017T2` stays pinned at `6.26%` net while bank deposits drift lower. Under rate hikes (`+150 bps` to `7.50%` BI-Rate), `ST017T2` climbs linearly to `7.83%` net (`8.70%` gross).
+
+```{python}
+#| label: fig-cs-shock
+#| fig-cap: "Floating-with-floor tranches (ST017T2, SBR015T2) lock a flat 6.08%–6.26% net floor below 5.75% BI-Rate while capturing full 0.90× pass-through above it."
+shocks = [-150, -100, -50, 0, 50, 100, 150]
+sel_inst = ["ST017T2", "SBR015T2", "ORI030T3", "Deposit (LPS Bank Umum Cap)", "RDPT Fixed-Income Fund (2Y SBN, 1.0% TER)"]
+style_map = {
+    "ST017T2": (GOLD, "solid", 3),
+    "SBR015T2": ("#e5c573", "dash", 2.5),
+    "ORI030T3": (TEAL, "solid", 2.5),
+    "Deposit (LPS Bank Umum Cap)": (GREY, "dot", 2.5),
+    "RDPT Fixed-Income Fund (2Y SBN, 1.0% TER)": (GREY_DARK, "dashdot", 2),
+}
+
+fig3 = go.Figure()
+for inst in sel_inst:
+    sub = grid.filter(pl.col("instrument") == inst).sort("bi_shock_bps")
+    col, dash, w = style_map[inst]
+    fig3.add_trace(
+        go.Scatter(
+            x=sub["bi_rate_scenario_pct"].to_list(),
+            y=sub["net_yield_pct"].to_list(),
+            mode="lines+markers",
+            name=inst,
+            line=dict(color=col, dash=dash, width=w),
+            marker=dict(size=6),
+        )
+    )
+fig3.add_vline(x=bi_now, line=dict(color=RED, dash="dot", width=1.5))
+fig3.add_annotation(x=bi_now, yref="paper", y=1.03, text=f"Cutoff BI-Rate ({bi_now:.2f}%)", showarrow=False, font=dict(size=10, color=RED))
+fig3.update_layout(
+    height=420,
+    xaxis=dict(title="BI-Rate Scenario (%)", tickformat=".2f"),
+    yaxis=dict(title="Net After-Tax Yield (% p.a.)", range=[2.5, 8.3]),
+    margin=dict(l=60, r=25, t=65, b=85),
+)
+apply_theme(
+    fig3,
+    title="Net After-Tax Yield Sensitivity to BI-Rate Shocks (-150 to +150 bps)",
+    source=SOURCE,
+    cutoff=CUTOFF,
+).show()
+```
+
+### 4. Mutual Fund Fee Drag (`TER`) vs Direct Retail SBN
+
+Although mutual fund investors owe `0%` tax on unit redemptions (`UU PPh Art. 4(3)(i)`), `PP No. 91/2021` already taxes bond coupons inside the fund at `10%`. Consequently, any fund holding `2Y` (`6.93%`) or `5Y` (`7.54%`) benchmark SBN trails direct retail SBN whenever `TER` exceeds the secondary-curve spread over retail SBN coupons. Even on `5Y` SBN (`7.54%` vs `ORI030T3` `6.90%`, a `+64 bps` gross yield pickup), a `1.00%` annual TER turns a `+64 bps` gross advantage into a `-42 bps` net deficit (`5.79%` vs `6.21%`)—before accounting for `~4Y` modified duration volatility.
+
+```{python}
+#| label: fig-cs-ter
+#| fig-cap: "At a 1.00% annual TER, both 2Y and 5Y SBN fixed-income funds underperform ORI030T3 (6.21% net) in steady-state carry despite 0% investor exit tax."
+ters = [0.0, 0.25, 0.50, 0.75, 1.00, 1.25, 1.50, 2.00]
+rdpt_2y = [sbn2y * 0.90 - t for t in ters]
+rdpt_5y = [sbn5y * 0.90 - t for t in ters]
+rdpu_srbi = [srbi12 * 0.90 - t for t in ters]
+
+fig4 = go.Figure()
+fig4.add_trace(go.Scatter(x=ters, y=rdpt_5y, mode="lines+markers", name=f"RDPT 5Y SBN ({sbn5y:.2f}% gross)", line=dict(color=TEAL, width=3)))
+fig4.add_trace(go.Scatter(x=ters, y=rdpt_2y, mode="lines+markers", name=f"RDPT 2Y SBN ({sbn2y:.2f}% gross)", line=dict(color=GREY, width=2.5, dash="dash")))
+fig4.add_trace(go.Scatter(x=ters, y=rdpu_srbi, mode="lines+markers", name=f"RDPU 12M SRBI ({srbi12:.2f}% gross)", line=dict(color=GREY_DARK, width=2, dash="dot")))
+fig4.add_hline(y=ori30_3["net_coupon_initial_pct"], line_dash="solid", line_color=GOLD, annotation_text=f"ORI030T3 Net ({ori30_3['net_coupon_initial_pct']:.2f}%)", annotation_position="top right")
+fig4.add_hline(y=lps_bank * 0.80, line_dash="dot", line_color=RED, annotation_text=f"LPS Bank Umum Net ({lps_bank * 0.80:.2f}%)", annotation_position="bottom left")
+fig4.update_layout(
+    height=400,
+    xaxis=dict(title="Annual Fund Total Expense Ratio (TER, % p.a.)"),
+    yaxis=dict(title="Steady-State Net Carry (% p.a.)", range=[3.0, 7.2]),
+    margin=dict(l=60, r=25, t=60, b=85),
+)
+apply_theme(
+    fig4,
+    title="Mutual Fund Steady-State Net Carry Across Total Expense Ratios (TER)",
+    source=SOURCE,
+    cutoff=CUTOFF,
+).show()
+```
+
+## Results and Liquidity Comparison
+
+| Instrument | Gross (`2026-12-01`) | Tax / Fee | Net Yield | Monthly / Rp 100M | Liquidity & Principal Risk |
+|---|---|---|---|---|---|
+| `ST017T4` (4Y Floating @ 6.0% BI) | `7.30%` (`7.05%` floor) | `10%` PPh | `6.57%` | `Rp 547,500` | Non-tradable; `50%` Early Redemption after `2Y` |
+| `ST017T2` (2Y Floating @ 6.0% BI) | `7.20%` (`6.95%` floor) | `10%` PPh | `6.48%` | `Rp 540,000` | Non-tradable; `50%` Early Redemption after `1Y` |
+| `ORI030T3` (3Y Fixed) | `6.90%` | `10%` PPh | `6.21%` | `Rp 517,500` | Secondary market after 1 coupon; MtM price risk |
+| `SR025T3` (3Y Sharia Fixed) | `6.80%` | `10%` PPh | `6.12%` | `Rp 510,000` | Secondary market after 1 coupon; MtM price risk |
+| `RDPT` (`5Y` SBN, `1.0%` TER) | `7.54%` | `10%` internal + `1.0%` TER | `5.79%` | `Rp 482,167` | `T+1/T+2` redemption; `~4Y` duration MtM risk |
+| `RDPU` (`12M` SRBI, `0.75%` TER) | `6.84%` | `10%` internal + `0.75%` TER | `5.41%` | `Rp 450,842` | `T+1/T+2` liquidity; low duration risk |
+| `BPR` Deposit (`LPS` Cap) | `6.50%` | `20%` PPh | `5.20%` | `Rp 433,333` | Term break penalty; LPS insured up to `Rp 2B`/BPR |
+| Commercial Bank (`LPS` Cap) | `4.25%` | `20%` PPh | `3.40%` | `Rp 283,333` | Term break penalty; LPS insured up to `Rp 2B`/bank |
+
+## Implications
+
+For wealth-structuring and treasury product teams, framing retail cash vs fixed-income options on gross rates systematically understates sovereign retail paper. Product disclosures should:
+
+1. Present **post-tax, post-TER net yields** and the explicit **`1.125×` breakeven deposit rate** alongside headline coupons.
+2. Flag the **all-or-nothing LPS guarantee cliff** (`4.25%` Bank Umum / `6.50%` BPR, `Rp 2B`/bank) whenever promotional deposit rates are compared against sovereign instruments.
+3. Separate **liquidity mechanics** (`ORI`/`SR` secondary-market duration risk vs `SBR`/`ST` `50%` early-redemption cap vs `RDPT`/`RDPU` `T+1/T+2` NAV volatility) so savers match tenor locks to actual cash horizons.
+
+## Limitations
+
+1. **Snapshot terms:** Retail SBN coupons and spreads change with every DJPPR offering, and `LPS` caps are reviewed monthly (`PENG-9/DSPB/2026` covers `1 Dec 2026 – 31 Jan 2027`).
+2. **Steady-state fund comparison:** The `RDPT`/`RDPU` carry calculation holds secondary SBN yields constant; falling market yields would add capital gains to a bond fund's realized return, while rising yields would create mark-to-market losses.
+3. **Individual distribution fees & tax edge cases:** Some distribution partners (`Mitra Distribusi`) deduct small sub-registry/transfer fees on SBN coupon settlements, and bank deposits totaling `≤ Rp 7.5M` are exempt from the `20%` withholding tax.
+4. **Pending ST017 final sales figure:** `ST017` closed on `2 Dec 2026` (one day after the `2026-12-01` cutoff), so its final issuance volume is excluded from the `2024–2026` sales chart.
+
+## What would change my view
+
+- **Tax-rate harmonization:** If the Indonesian government reduced the bank deposit final PPh from `20%` to `10%` (matching `PP No. 91/2021`), the `1.125×` deposit hurdle would collapse to `1.00×`.
+- **Steeper yield curve or lower TER:** If `5Y` SBN secondary yields rose `> 120 bps` above retail SBN coupons alongside ultra-low-fee (`≤ 0.30%` TER) bond index funds, `RDPT` net carry would beat primary retail SBN.
+- **Sharp LPS ceiling hikes:** If `LPS` raised the commercial-bank guarantee cap above `6.00%` without a matching rise in SBN coupons, insured deposits would close most of the net yield gap.
+
+[▶ Simulator](simulator.qmd) · [Story](story.qmd) · [← Study home](index.qmd)
+
+{{< include /_partials/disclaimer.md >}}

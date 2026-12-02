@@ -1,0 +1,320 @@
+---
+title: "Simulator · 2026 JCI Drawdown Replay"
+subtitle: "Pick any KSEI sector or market-cap bucket and slide the entry date across 2026 to compare normalized paths, max drawdowns, and recovery speeds against IHSG (^JKSE)."
+date: 2026-12-27
+categories: [stocks, simulator]
+toc: false
+params:
+  cutoff: "2026-11-30"
+---
+
+<span class="piece-tag">Simulator</span><span class="cutoff-badge">Data as of {{< meta params.cutoff >}}</span>
+
+Choose a **KSEI sector** or **size bucket**, pick a **weighting scheme** (`Cap-weighted` or `Equal-weighted`), and drag the **entry trading day** slider across the 2026 calendar (`2026-01-02 → 2026-11-27`). Everything runs locally in your browser on the study's frozen CSVs (`ihsg_daily.csv`, `sector_paths.csv`, `size_bucket_paths.csv`, `drawdown_summary.csv`).
+
+```{ojs}
+//| echo: false
+ihsgRaw = FileAttachment("data/frozen/ihsg_daily.csv").csv({typed: true})
+sectorRaw = FileAttachment("data/frozen/sector_paths.csv").csv({typed: true})
+sizeRaw = FileAttachment("data/frozen/size_bucket_paths.csv").csv({typed: true})
+ddSummary = FileAttachment("data/frozen/drawdown_summary.csv").csv({typed: true})
+
+gold = "#d4a843"; teal = "#4fb3bf"; red = "#d9534f"; grey = "#8a8a93"; grid = "#24242a"
+
+function toDateStr(d) {
+  if (d instanceof Date) return d.toISOString().slice(0, 10);
+  return String(d).slice(0, 10);
+}
+
+ihsg = ihsgRaw.map((d, idx) => ({...d, idx, date_str: toDateStr(d.date)}))
+sectorRows = sectorRaw.map(d => ({...d, date_str: toDateStr(d.date), group: d.sector, group_type: "Sector"}))
+sizeRows = sizeRaw.map(d => ({...d, date_str: toDateStr(d.date), group: d.size_bucket, group_type: "Size Bucket"}))
+allGroupRows = [...sizeRows, ...sectorRows]
+
+groupChoices = [
+  "Top 45 (Mega-Large)",
+  "Mid Cap (#46–120)",
+  "Small Cap (#121–200)",
+  "Banks",
+  "Basic Materials",
+  "Non-Bank Financials",
+  "Energy & Coal",
+  "Infrastructure & Telecom",
+  "Properties & Real Estate",
+  "Consumer Staples & Agri",
+  "Consumer Cyclicals",
+  "Technology",
+  "Healthcare",
+  "Industrials & Transport"
+]
+
+// Default slider to the 2026-01-20 IHSG peak index
+peakIdx = Math.max(0, ihsg.findIndex(d => d.date_str === "2026-01-20"))
+```
+
+::: {.sim-panel}
+```{ojs}
+//| echo: false
+viewof selectedGroup = Inputs.select(groupChoices, {
+  value: "Banks",
+  label: "Sector or size bucket"
+})
+
+viewof entryIdx = Inputs.range([0, ihsg.length - 2], {
+  value: peakIdx,
+  step: 1,
+  label: "Entry trading day (0 = Jan 2 · 12 = Jan 20 peak · 97 = Jun 8 low · 177 = Oct 16 crash)"
+})
+
+viewof weighting = Inputs.radio(["Cap-weighted", "Equal-weighted"], {
+  value: "Cap-weighted",
+  label: "Constituent weighting"
+})
+
+viewof showIhsg = Inputs.toggle({
+  value: true,
+  label: "Overlay IHSG (^JKSE) benchmark"
+})
+```
+:::
+
+```{ojs}
+//| echo: false
+entryDateStr = ihsg[entryIdx].date_str
+valField = weighting === "Cap-weighted" ? "cap_index" : "eq_index"
+
+function computeEntryWindow(seriesRows, valueKey, startIdx, ihsgSeries) {
+  const startDate = ihsgSeries[startIdx].date_str;
+  const sub = seriesRows.filter(d => d.date_str >= startDate);
+  if (sub.length === 0) return null;
+  const baseVal = sub[0][valueKey];
+  let curPeak = -Infinity;
+  let curPeakIdx = 0;
+  let maxDd = 0;
+  let ddPeakIdx = 0;
+  let ddPeakVal = baseVal;
+  let ddTroughIdx = 0;
+  let ddTroughVal = baseVal;
+
+  const path = sub.map((d, i) => {
+    const norm = 100 * (d[valueKey] / baseVal);
+    if (norm > curPeak) {
+      curPeak = norm;
+      curPeakIdx = i;
+    }
+    const dd = (norm / curPeak - 1) * 100;
+    if (dd < maxDd) {
+      maxDd = dd;
+      ddPeakIdx = curPeakIdx;
+      ddPeakVal = curPeak;
+      ddTroughIdx = i;
+      ddTroughVal = norm;
+    }
+    return {
+      date: new Date(d.date_str + "T00:00:00Z"),
+      date_str: d.date_str,
+      norm,
+      dd_from_peak: dd
+    };
+  });
+
+  const lastNorm = path[path.length - 1].norm;
+  const totalRetPct = lastNorm - 100;
+  let daysTo50Rec = null;
+  let rec50Date = null;
+  let recPctByCutoff = null;
+
+  if (maxDd < -0.01 && ddPeakVal > ddTroughVal) {
+    const target50 = ddTroughVal + 0.5 * (ddPeakVal - ddTroughVal);
+    for (let i = ddTroughIdx + 1; i < path.length; i++) {
+      if (path[i].norm >= target50) {
+        daysTo50Rec = i - ddTroughIdx;
+        rec50Date = path[i].date_str;
+        break;
+      }
+    }
+    recPctByCutoff = 100 * (lastNorm - ddTroughVal) / (ddPeakVal - ddTroughVal);
+  }
+
+  return {
+    startDate,
+    nConstituents: sub[0].n_constituents ?? null,
+    path,
+    totalRetPct,
+    maxDdPct: maxDd,
+    daysToTrough: ddTroughIdx - ddPeakIdx,
+    troughDate: path[ddTroughIdx].date_str,
+    daysTo50Rec,
+    rec50Date,
+    recPctByCutoff
+  };
+}
+
+selSeries = allGroupRows.filter(d => d.group === selectedGroup)
+selStats = computeEntryWindow(selSeries, valField, entryIdx, ihsg)
+ihsgStats = computeEntryWindow(ihsg, "close", entryIdx, ihsg)
+fullMeta = ddSummary.find(d => d.group === selectedGroup)
+
+// Cross-group comparison from the same entry date
+crossStats = [
+  ...groupChoices.map(g => {
+    const s = computeEntryWindow(allGroupRows.filter(d => d.group === g), valField, entryIdx, ihsg);
+    return {
+      group: g,
+      selected: g === selectedGroup,
+      max_dd_pct: s ? s.maxDdPct : 0,
+      ret_pct: s ? s.totalRetPct : 0,
+      trough_date: s ? s.troughDate : "",
+      days_to_trough: s ? s.daysToTrough : 0,
+      days_to_50_rec: s ? s.daysTo50Rec : null
+    };
+  }),
+  {
+    group: "IHSG (^JKSE)",
+    selected: false,
+    max_dd_pct: ihsgStats.maxDdPct,
+    ret_pct: ihsgStats.totalRetPct,
+    trough_date: ihsgStats.troughDate,
+    days_to_trough: ihsgStats.daysToTrough,
+    days_to_50_rec: ihsgStats.daysTo50Rec
+  }
+].sort((a, b) => a.max_dd_pct - b.max_dd_pct)
+
+combinedPath = selStats.path.map((d, i) => ({
+  date: d.date,
+  date_str: d.date_str,
+  group_norm: d.norm,
+  ihsg_norm: ihsgStats.path[i] ? ihsgStats.path[i].norm : null,
+  group_dd: d.dd_from_peak
+}))
+```
+
+::: {.sim-readout}
+```{ojs}
+//| echo: false
+fmtPct = v => v == null ? "—" : `${v >= 0 ? "+" : ""}${v.toFixed(1)}%`
+fmtDD = v => v == null ? "—" : `${v.toFixed(1)}%`
+recLabel = selStats.daysTo50Rec != null
+  ? `**${selStats.daysTo50Rec} trading days** (hit ${selStats.rec50Date})`
+  : selStats.recPctByCutoff != null
+    ? `Not yet (**${selStats.recPctByCutoff.toFixed(1)}%** recovered by Nov 30)`
+    : "No drawdown"
+
+md`**Entry:** **${entryDateStr}** · **${selectedGroup}** (${selStats.nConstituents} stocks, ${weighting})  
+Return to Nov 30: **${fmtPct(selStats.totalRetPct)}** vs IHSG **${fmtPct(ihsgStats.totalRetPct)}** · Max drawdown from entry peak: **${fmtDD(selStats.maxDdPct)}** (IHSG **${fmtDD(ihsgStats.maxDdPct)}**) · Trough: **${selStats.troughDate}** (${selStats.daysToTrough} trading days from peak) · 50% recovery: ${recLabel}`
+```
+:::
+
+### 1. Normalized replay path from entry date (`Entry = 100`)
+
+```{ojs}
+//| echo: false
+Plot.plot({
+  title: `${selectedGroup} (${weighting}) vs IHSG (^JKSE) from ${entryDateStr}`,
+  subtitle: `Gold = ${selectedGroup}; ${showIhsg ? "Teal dashed = IHSG (^JKSE); " : ""}Grey dotted = 100 entry baseline`,
+  style: {background: "transparent", color: "#e6e6e6", fontFamily: "IBM Plex Mono"},
+  width: 780,
+  height: 360,
+  grid: true,
+  x: {label: "Trading date →", type: "utc"},
+  y: {label: "↑ Indexed level (Entry = 100)"},
+  marks: [
+    Plot.ruleY([100], {stroke: grey, strokeDasharray: "3,3"}),
+    showIhsg ? Plot.line(combinedPath, {x: "date", y: "ihsg_norm", stroke: teal, strokeWidth: 2, strokeDasharray: "5,4"}) : null,
+    Plot.line(combinedPath, {x: "date", y: "group_norm", stroke: gold, strokeWidth: 2.8}),
+    Plot.tip(combinedPath, Plot.pointerX({
+      x: "date",
+      y: "group_norm",
+      title: d => `${d.date_str}\n${selectedGroup}: ${d.group_norm.toFixed(1)} (${d.group_norm - 100 >= 0 ? "+" : ""}${(d.group_norm - 100).toFixed(1)}%)\nIHSG: ${d.ihsg_norm?.toFixed(1)} (${d.ihsg_norm - 100 >= 0 ? "+" : ""}${(d.ihsg_norm - 100).toFixed(1)}%)\nDrawdown from post-entry peak: ${d.group_dd.toFixed(1)}%`
+    }))
+  ].filter(Boolean)
+})
+```
+
+### 2. Cross-sector & size-bucket max drawdown from `${entryDateStr}`
+
+```{ojs}
+//| echo: false
+Plot.plot({
+  title: `Peak-to-trough max drawdown from ${entryDateStr} (${weighting})`,
+  subtitle: "Gold = selected group · Teal = IHSG (^JKSE) · Grey = other KSEI sectors & size buckets",
+  style: {background: "transparent", color: "#e6e6e6", fontFamily: "IBM Plex Mono"},
+  width: 780,
+  height: 400,
+  marginLeft: 195,
+  grid: true,
+  x: {label: "Max drawdown from post-entry peak (%)", domain: [-75, 5]},
+  y: {label: null, domain: crossStats.map(d => d.group)},
+  marks: [
+    Plot.ruleX([0], {stroke: grey}),
+    Plot.barX(crossStats, {
+      x: "max_dd_pct",
+      y: "group",
+      fill: d => d.selected ? gold : (d.group === "IHSG (^JKSE)" ? teal : "#585862"),
+      tip: true,
+      title: d => `${d.group}\nMax DD from entry: ${d.max_dd_pct.toFixed(1)}%\nReturn to Nov 30: ${d.ret_pct >= 0 ? "+" : ""}${d.ret_pct.toFixed(1)}%\nTrough date: ${d.trough_date} (${d.days_to_trough} trading days)`
+    }),
+    Plot.text(crossStats, {
+      x: "max_dd_pct",
+      y: "group",
+      text: d => `${d.max_dd_pct.toFixed(1)}%`,
+      dx: -6,
+      textAnchor: "end",
+      fill: "#e6e6e6",
+      fontSize: 11
+    })
+  ]
+})
+```
+
+### 3. Full-2026 drawdown table (`2026-01-02 → 2026-11-30`)
+
+```{ojs}
+//| echo: false
+Inputs.table(ddSummary, {
+  columns: [
+    "group_type",
+    "group",
+    "n_constituents",
+    "dec2025_mcap_t",
+    "peak_date",
+    "trough_date",
+    "max_drawdown_pct",
+    "days_to_trough",
+    "recovery_pct_by_cutoff",
+    "ytd_return_pct"
+  ],
+  header: {
+    group_type: "Type",
+    group: "Group",
+    n_constituents: "N",
+    dec2025_mcap_t: "Dec25 Mcap (Rp T)",
+    peak_date: "Peak",
+    trough_date: "Trough",
+    max_drawdown_pct: "Max DD (%)",
+    days_to_trough: "Days to Trough",
+    recovery_pct_by_cutoff: "Rec % (Nov 30)",
+    ytd_return_pct: "YTD Ret (%)"
+  },
+  format: {
+    dec2025_mcap_t: d => d?.toFixed(1),
+    max_drawdown_pct: d => d?.toFixed(1) + "%",
+    recovery_pct_by_cutoff: d => d?.toFixed(1) + "%",
+    ytd_return_pct: d => (d >= 0 ? "+" : "") + d?.toFixed(1) + "%"
+  }
+})
+```
+
+## How the model works
+
+1. **Constituent universe:** Top 199 of the 200 largest IDX equities ranked by Dec 2025 KSEI implied market cap (`sec_num × price`, covering `Rp 14,795.7 T` or `93.2%` of total IDX equity market cap; `TRIO` returned HTTP 404 from Yahoo Finance).
+2. **Cap-weighted vs equal-weighted indices:** Cap-weighted sector and size-bucket indices initialize each stock at its Dec 2025 KSEI market cap and compound forward using split- and dividend-adjusted daily returns (`adjclose`). Equal-weighted indices compound the simple daily cross-sectional mean return across constituents. Both are normalized to `100` on the reader's chosen entry date.
+3. **Recovery rule:** Days to 50% recovery measures trading days from the post-entry trough until the index closes at or above `trough + 0.50 × (peak − trough)`. When not yet reached by `2026-11-30`, the simulator reports the percentage of the loss recovered by cutoff.
+
+## Limits of this simulator
+
+- Replays historical daily closing levels; ignores intraday gaps, bid-ask spreads, and 15% ARB limit-down execution queues.
+- Uses static Dec 2025 size buckets and KSEI `StatisEfek` sector labels rather than dynamically rebalancing constituents mid-year.
+- Excludes dividends unless captured in Yahoo Finance `adjclose` for constituent indices; `^JKSE` is a price index.
+
+[← Back to the study](index.qmd) · [Story](story.qmd) · [Case study](case-study.qmd)

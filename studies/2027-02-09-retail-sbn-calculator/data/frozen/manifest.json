@@ -1,0 +1,529 @@
+{
+  "study_slug": "2027-02-09-retail-sbn-calculator",
+  "data_cutoff": "2026-12-01",
+  "window_start": "2023-01-01",
+  "window_end": "2026-12-01",
+  "timezone": "Asia/Jakarta",
+  "synthetic": false,
+  "sources": [
+    {
+      "name": "LPS Guarantee Rate Homepage (1 Dec 2026 - 31 Jan 2027)",
+      "url": "https://lps.go.id/",
+      "retrieved_at": "2026-12-02T20:05:57.195222Z",
+      "terms_note": "Indonesia Deposit Insurance Corporation (LPS) public guarantee rates."
+    },
+    {
+      "name": "LPS PENG-9/DSPB/2026 Commercial Bank IDR/FX Guarantee Rate",
+      "url": "https://lps.go.id/peng-9-dspb-2026-penetapan-tingkat-bunga-penjaminan-untuk-simpanan-di-bank-umum-1-desember-2026-31-januari-2027/",
+      "retrieved_at": "2026-12-02T20:05:57.195603Z",
+      "terms_note": "Official LPS announcement."
+    },
+    {
+      "name": "LPS PENG-9/DSPB/2026 Commercial Bank IDR/FX Guarantee Rate (PDF)",
+      "url": "https://lps.go.id/konten/unggahan/2026/11/PENG-9DSPB2026-Penetapan-Tingkat-Bunga-Penjaminan-di-Bank-Umum-Nov-26-2.pdf",
+      "retrieved_at": "2026-12-02T20:05:57.198392Z",
+      "terms_note": "Official LPS PDF announcement."
+    },
+    {
+      "name": "LPS PENG-10/DSPB/2026 BPR IDR Guarantee Rate",
+      "url": "https://lps.go.id/peng-10-dspb-2026-penetapan-tingkat-bunga-penjaminan-untuk-simpanan-di-bpr-1-desember-2026-31-januari-2027/",
+      "retrieved_at": "2026-12-02T20:06:42.831835Z",
+      "terms_note": "Official LPS announcement."
+    },
+    {
+      "name": "LPS PENG-10/DSPB/2026 BPR IDR Guarantee Rate (PDF)",
+      "url": "https://lps.go.id/konten/unggahan/2026/12/PENG-10DSPB2026-Penetapan-Tingkat-Bunga-Penjaminan-di-BPR-Nov-26-1.pdf",
+      "retrieved_at": "2026-12-02T20:07:28.658371Z",
+      "terms_note": "Official LPS PDF announcement."
+    },
+    {
+      "name": "Bank Indonesia BI-Rate Policy Rate History (2016-2026)",
+      "url": "https://www.bi.go.id/en/statistik/indikator/bi-rate.aspx",
+      "retrieved_at": "2026-12-02T20:07:28.659410Z",
+      "terms_note": "Public monetary policy rate published by Bank Indonesia."
+    },
+    {
+      "name": "Bank Indonesia Latest SRBI Auction Result (20 Nov 2026)",
+      "url": "https://www.bi.go.id/id/publikasi/lelang/operasi-moneter/Pages/Hasil-Lelang-SRBI-20-November-2026.aspx",
+      "retrieved_at": "2026-12-02T20:07:30.640813Z",
+      "terms_note": "Public SRBI auction results published by Bank Indonesia."
+    },
+    {
+      "name": "DJPPR API Page: sbnritel",
+      "url": "https://api-djppr.kemenkeu.go.id/web/api/v1/page?url=sbnritel",
+      "retrieved_at": "2026-12-02T20:07:51.531376Z",
+      "terms_note": "Public sovereign retail bond information published by DJPPR, Ministry of Finance."
+    },
+    {
+      "name": "DJPPR API Page: obligasinegararitel",
+      "url": "https://api-djppr.kemenkeu.go.id/web/api/v1/page?url=obligasinegararitel",
+      "retrieved_at": "2026-12-02T20:08:13.490872Z",
+      "terms_note": "Public sovereign retail bond information published by DJPPR, Ministry of Finance."
+    },
+    {
+      "name": "DJPPR API Page: sukukritel",
+      "url": "https://api-djppr.kemenkeu.go.id/web/api/v1/page?url=sukukritel",
+      "retrieved_at": "2026-12-02T20:08:34.202995Z",
+      "terms_note": "Public sovereign retail bond information published by DJPPR, Ministry of Finance."
+    },
+    {
+      "name": "DJPPR API Page: savingsbondritel",
+      "url": "https://api-djppr.kemenkeu.go.id/web/api/v1/page?url=savingsbondritel",
+      "retrieved_at": "2026-12-02T20:08:56.055744Z",
+      "terms_note": "Public sovereign retail bond information published by DJPPR, Ministry of Finance."
+    },
+    {
+      "name": "DJPPR API Page: sukuktabungan",
+      "url": "https://api-djppr.kemenkeu.go.id/web/api/v1/page?url=sukuktabungan",
+      "retrieved_at": "2026-12-02T20:09:16.901477Z",
+      "terms_note": "Public sovereign retail bond information published by DJPPR, Ministry of Finance."
+    },
+    {
+      "name": "DJPPR API Page: siaranpers",
+      "url": "https://api-djppr.kemenkeu.go.id/web/api/v1/page?url=siaranpers",
+      "retrieved_at": "2026-12-02T20:09:37.678297Z",
+      "terms_note": "Public sovereign retail bond information published by DJPPR, Ministry of Finance."
+    },
+    {
+      "name": "DJPPR API Page: daftarkuotasihargasbnseribenchmarkmingguan",
+      "url": "https://api-djppr.kemenkeu.go.id/web/api/v1/page?url=daftarkuotasihargasbnseribenchmarkmingguan",
+      "retrieved_at": "2026-12-02T20:09:37.678588Z",
+      "terms_note": "Public sovereign retail bond information published by DJPPR, Ministry of Finance."
+    },
+    {
+      "name": "DJPPR Press Release: ori025t3danori025t6pilihanberhargauntukpenuhijanjimasadepan",
+      "url": "https://api-djppr.kemenkeu.go.id/web/api/v1/page?url=ori025t3danori025t6pilihanberhargauntukpenuhijanjimasadepan",
+      "retrieved_at": "2026-12-02T20:09:58.608030Z",
+      "terms_note": "Official DJPPR press release."
+    },
+    {
+      "name": "DJPPR Press Release: membukatahun2024hasilpenjualanori025t3danori025t6mencapairp23,92triliun",
+      "url": "https://api-djppr.kemenkeu.go.id/web/api/v1/page?url=membukatahun2024hasilpenjualanori025t3danori025t6mencapairp23,92triliun",
+      "retrieved_at": "2026-12-02T20:10:19.964625Z",
+      "terms_note": "Official DJPPR press release."
+    },
+    {
+      "name": "DJPPR Press Release: pembukaanmasapenawaransukukritelserisr020",
+      "url": "https://api-djppr.kemenkeu.go.id/web/api/v1/page?url=pembukaanmasapenawaransukukritelserisr020",
+      "retrieved_at": "2026-12-02T20:10:42.464572Z",
+      "terms_note": "Official DJPPR press release."
+    },
+    {
+      "name": "DJPPR Press Release: kphasilpenjualansr020",
+      "url": "https://api-djppr.kemenkeu.go.id/web/api/v1/page?url=kphasilpenjualansr020",
+      "retrieved_at": "2026-12-02T20:11:03.068131Z",
+      "terms_note": "Official DJPPR press release."
+    },
+    {
+      "name": "DJPPR Press Release: pembukaanmasapenawaransukuktabunganserist012t2danserist012t4",
+      "url": "https://api-djppr.kemenkeu.go.id/web/api/v1/page?url=pembukaanmasapenawaransukuktabunganserist012t2danserist012t4",
+      "retrieved_at": "2026-12-02T20:11:24.096032Z",
+      "terms_note": "Official DJPPR press release."
+    },
+    {
+      "name": "DJPPR Press Release: kphasilpenjualanst012",
+      "url": "https://api-djppr.kemenkeu.go.id/web/api/v1/page?url=kphasilpenjualanst012",
+      "retrieved_at": "2026-12-02T20:11:44.697035Z",
+      "terms_note": "Official DJPPR press release."
+    },
+    {
+      "name": "DJPPR Press Release: racketfunsbr013dibalikpapan",
+      "url": "https://api-djppr.kemenkeu.go.id/web/api/v1/page?url=racketfunsbr013dibalikpapan",
+      "retrieved_at": "2026-12-02T20:12:05.536058Z",
+      "terms_note": "Official DJPPR press release."
+    },
+    {
+      "name": "DJPPR Press Release: sbr013t2dansbr013t4mampumenjangkau60.508investor",
+      "url": "https://api-djppr.kemenkeu.go.id/web/api/v1/page?url=sbr013t2dansbr013t4mampumenjangkau60.508investor",
+      "retrieved_at": "2026-12-02T20:12:26.385219Z",
+      "terms_note": "Official DJPPR press release."
+    },
+    {
+      "name": "DJPPR Press Release: pembukaanmasapenawaransukukritelserisr021t3danserisr021t5",
+      "url": "https://api-djppr.kemenkeu.go.id/web/api/v1/page?url=pembukaanmasapenawaransukukritelserisr021t3danserisr021t5",
+      "retrieved_at": "2026-12-02T20:12:47.441595Z",
+      "terms_note": "Official DJPPR press release."
+    },
+    {
+      "name": "DJPPR Press Release: sr021masihmenjadiidolainvestasi,meraihtotalrp24triliun",
+      "url": "https://api-djppr.kemenkeu.go.id/web/api/v1/page?url=sr021masihmenjadiidolainvestasi,meraihtotalrp24triliun",
+      "retrieved_at": "2026-12-02T20:13:08.087951Z",
+      "terms_note": "Official DJPPR press release."
+    },
+    {
+      "name": "DJPPR Press Release: sdgtalksdanlikeit-ori026t3danori026t6,pilihanberhargauntuksejahterabersama",
+      "url": "https://api-djppr.kemenkeu.go.id/web/api/v1/page?url=sdgtalksdanlikeit-ori026t3danori026t6,pilihanberhargauntuksejahterabersama",
+      "retrieved_at": "2026-12-02T20:13:29.043204Z",
+      "terms_note": "Official DJPPR press release."
+    },
+    {
+      "name": "DJPPR Press Release: hasilpenjualanori026t3danori026t6mencapairp19,36triliun",
+      "url": "https://api-djppr.kemenkeu.go.id/web/api/v1/page?url=hasilpenjualanori026t3danori026t6mencapairp19,36triliun",
+      "retrieved_at": "2026-12-02T20:13:50.018216Z",
+      "terms_note": "Official DJPPR press release."
+    },
+    {
+      "name": "DJPPR Press Release: pembukaanmasapenawaransukuktabunganserist013t2danserist013t4",
+      "url": "https://api-djppr.kemenkeu.go.id/web/api/v1/page?url=pembukaanmasapenawaransukuktabunganserist013t2danserist013t4",
+      "retrieved_at": "2026-12-02T20:14:10.909197Z",
+      "terms_note": "Official DJPPR press release."
+    },
+    {
+      "name": "DJPPR Press Release: st013menjadisbnritelpenutupditahun2024,meraihtotalrp20,4triliun",
+      "url": "https://api-djppr.kemenkeu.go.id/web/api/v1/page?url=st013menjadisbnritelpenutupditahun2024,meraihtotalrp20,4triliun",
+      "retrieved_at": "2026-12-02T20:14:31.886298Z",
+      "terms_note": "Official DJPPR press release."
+    },
+    {
+      "name": "DJPPR Press Release: hasilpenjualanori027t3danori027t6mencapairp37,35triliun",
+      "url": "https://api-djppr.kemenkeu.go.id/web/api/v1/page?url=hasilpenjualanori027t3danori027t6mencapairp37,35triliun",
+      "retrieved_at": "2026-12-02T20:14:52.702487Z",
+      "terms_note": "Official DJPPR press release."
+    },
+    {
+      "name": "DJPPR Press Release: pembukaanmasapenawaransukuktabunganserist014",
+      "url": "https://api-djppr.kemenkeu.go.id/web/api/v1/page?url=pembukaanmasapenawaransukuktabunganserist014",
+      "retrieved_at": "2026-12-02T20:15:13.590209Z",
+      "terms_note": "Official DJPPR press release."
+    },
+    {
+      "name": "DJPPR Press Release: st014menjangkaulebihdari84ribuinvestor",
+      "url": "https://api-djppr.kemenkeu.go.id/web/api/v1/page?url=st014menjangkaulebihdari84ribuinvestor",
+      "retrieved_at": "2026-12-02T20:15:35.335258Z",
+      "terms_note": "Official DJPPR press release."
+    },
+    {
+      "name": "DJPPR Press Release: pembukaanmasapenawaransukukritelserisr022t3dansr022t5",
+      "url": "https://api-djppr.kemenkeu.go.id/web/api/v1/page?url=pembukaanmasapenawaransukukritelserisr022t3dansr022t5",
+      "retrieved_at": "2026-12-02T20:15:56.976620Z",
+      "terms_note": "Official DJPPR press release."
+    },
+    {
+      "name": "DJPPR Press Release: hasilpenjualansukukritelserisr022mencapairp27,84triliun",
+      "url": "https://api-djppr.kemenkeu.go.id/web/api/v1/page?url=hasilpenjualansukukritelserisr022mencapairp27,84triliun",
+      "retrieved_at": "2026-12-02T20:16:17.425301Z",
+      "terms_note": "Official DJPPR press release."
+    },
+    {
+      "name": "DJPPR Press Release: dukunganmasyarakatterhadapsbnritelcapairp14,92triliunmelaluisbr014",
+      "url": "https://api-djppr.kemenkeu.go.id/web/api/v1/page?url=dukunganmasyarakatterhadapsbnritelcapairp14,92triliunmelaluisbr014",
+      "retrieved_at": "2026-12-02T20:16:38.050715Z",
+      "terms_note": "Official DJPPR press release."
+    },
+    {
+      "name": "DJPPR Press Release: hasilpenjualansukukritelserisr023mencapairp18,72triliun",
+      "url": "https://api-djppr.kemenkeu.go.id/web/api/v1/page?url=hasilpenjualansukukritelserisr023mencapairp18,72triliun",
+      "retrieved_at": "2026-12-02T20:16:59.785943Z",
+      "terms_note": "Official DJPPR press release."
+    },
+    {
+      "name": "DJPPR Press Release: hasilpenjualanori028t3danori028t6sebesarrp15,5triliun",
+      "url": "https://api-djppr.kemenkeu.go.id/web/api/v1/page?url=hasilpenjualanori028t3danori028t6sebesarrp15,5triliun",
+      "retrieved_at": "2026-12-02T20:17:20.523578Z",
+      "terms_note": "Official DJPPR press release."
+    },
+    {
+      "name": "DJPPR Press Release: st015akhiripenawaransbnritel2025denganpenjualanmencapairp15triliun",
+      "url": "https://api-djppr.kemenkeu.go.id/web/api/v1/page?url=st015akhiripenawaransbnritel2025denganpenjualanmencapairp15triliun",
+      "retrieved_at": "2026-12-02T20:17:40.956159Z",
+      "terms_note": "Official DJPPR press release."
+    },
+    {
+      "name": "DJPPR Press Release: hasilpenjualanori029t3danori029t6sebesarrp14,44triliun",
+      "url": "https://api-djppr.kemenkeu.go.id/web/api/v1/page?url=hasilpenjualanori029t3danori029t6sebesarrp14,44triliun",
+      "retrieved_at": "2026-12-02T20:18:02.004965Z",
+      "terms_note": "Official DJPPR press release."
+    },
+    {
+      "name": "DJPPR Press Release: pembukaanmasapenawaransukukritelserisr024t3dansr024t5",
+      "url": "https://api-djppr.kemenkeu.go.id/web/api/v1/page?url=pembukaanmasapenawaransukukritelserisr024t3dansr024t5",
+      "retrieved_at": "2026-12-02T20:18:23.103560Z",
+      "terms_note": "Official DJPPR press release."
+    },
+    {
+      "name": "DJPPR Press Release: hasilpenjualansukukritelserisr024mencapairp17,49triliun",
+      "url": "https://api-djppr.kemenkeu.go.id/web/api/v1/page?url=hasilpenjualansukukritelserisr024mencapairp17,49triliun",
+      "retrieved_at": "2026-12-02T20:18:43.736633Z",
+      "terms_note": "Official DJPPR press release."
+    },
+    {
+      "name": "DJPPR Press Release: sukuktabunganserist016t2danserist016t4",
+      "url": "https://api-djppr.kemenkeu.go.id/web/api/v1/page?url=sukuktabunganserist016t2danserist016t4",
+      "retrieved_at": "2026-12-02T20:19:04.388061Z",
+      "terms_note": "Official DJPPR press release."
+    },
+    {
+      "name": "DJPPR Press Release: hasilpenjualanst016mencapairp22triliun",
+      "url": "https://api-djppr.kemenkeu.go.id/web/api/v1/page?url=hasilpenjualanst016mencapairp22triliun",
+      "retrieved_at": "2026-12-02T20:19:25.228253Z",
+      "terms_note": "Official DJPPR press release."
+    },
+    {
+      "name": "DJPPR Press Release: hasilpenjualanori030t3danori030t6mencapairp40triliun",
+      "url": "https://api-djppr.kemenkeu.go.id/web/api/v1/page?url=hasilpenjualanori030t3danori030t6mencapairp40triliun",
+      "retrieved_at": "2026-12-02T20:19:46.243740Z",
+      "terms_note": "Official DJPPR press release."
+    },
+    {
+      "name": "DJPPR Press Release: pembukaanmasapenawaransukukritelserisr025t3dansr025t5",
+      "url": "https://api-djppr.kemenkeu.go.id/web/api/v1/page?url=pembukaanmasapenawaransukukritelserisr025t3dansr025t5",
+      "retrieved_at": "2026-12-02T20:20:06.867457Z",
+      "terms_note": "Official DJPPR press release."
+    },
+    {
+      "name": "DJPPR Press Release: hasilpenjualansukukritelserisr025mencapairp29,77triliun",
+      "url": "https://api-djppr.kemenkeu.go.id/web/api/v1/page?url=hasilpenjualansukukritelserisr025mencapairp29,77triliun",
+      "retrieved_at": "2026-12-02T20:20:27.490618Z",
+      "terms_note": "Official DJPPR press release."
+    },
+    {
+      "name": "DJPPR Press Release: hasilpenjualansbr015mencapairp17triliun",
+      "url": "https://api-djppr.kemenkeu.go.id/web/api/v1/page?url=hasilpenjualansbr015mencapairp17triliun",
+      "retrieved_at": "2026-12-02T20:20:48.404328Z",
+      "terms_note": "Official DJPPR press release."
+    },
+    {
+      "name": "DJPPR Press Release: sukuktabunganserist017t2danserist017t4",
+      "url": "https://api-djppr.kemenkeu.go.id/web/api/v1/page?url=sukuktabunganserist017t2danserist017t4",
+      "retrieved_at": "2026-12-02T20:21:09.326213Z",
+      "terms_note": "Official DJPPR press release."
+    },
+    {
+      "name": "DJPPR Press Release: penyesuaiantingkatimbalanstdanswrnovember2024februari2025",
+      "url": "https://api-djppr.kemenkeu.go.id/web/api/v1/page?url=penyesuaiantingkatimbalanstdanswrnovember2024februari2025",
+      "retrieved_at": "2026-12-02T20:21:31.296178Z",
+      "terms_note": "Official DJPPR press release."
+    },
+    {
+      "name": "DJPPR Press Release: penyesuaiantingkatimbalanstdanswrperiode11agustuss.d.10november2026",
+      "url": "https://api-djppr.kemenkeu.go.id/web/api/v1/page?url=penyesuaiantingkatimbalanstdanswrperiode11agustuss.d.10november2026",
+      "retrieved_at": "2026-12-02T20:21:52.077703Z",
+      "terms_note": "Official DJPPR press release."
+    },
+    {
+      "name": "DJPPR Memorandum Informasi ORI027T3",
+      "url": "https://api-djppr.kemenkeu.go.id/web/api/v1/media/D1EB01AB-CD49-4438-AAFF-77AFEC630764",
+      "retrieved_at": "2026-12-02T20:22:13.976214Z",
+      "terms_note": "Official DJPPR Memorandum Informasi / coupon simulation PDF."
+    },
+    {
+      "name": "DJPPR Memorandum Informasi ORI027T6",
+      "url": "https://api-djppr.kemenkeu.go.id/web/api/v1/media/B3670FF4-5EF8-431C-968E-7A358864B371",
+      "retrieved_at": "2026-12-02T20:22:35.039883Z",
+      "terms_note": "Official DJPPR Memorandum Informasi / coupon simulation PDF."
+    },
+    {
+      "name": "DJPPR Simulasi Kupon SBR015T2",
+      "url": "https://api-djppr.kemenkeu.go.id/web/api/v1/media/533748F4-3628-40BD-9E45-4BC52261E8C4",
+      "retrieved_at": "2026-12-02T20:22:56.218701Z",
+      "terms_note": "Official DJPPR Memorandum Informasi / coupon simulation PDF."
+    },
+    {
+      "name": "DJPPR Simulasi Kupon SBR015T4",
+      "url": "https://api-djppr.kemenkeu.go.id/web/api/v1/media/E3705F46-C8F6-4766-BCA0-9B9896940C59",
+      "retrieved_at": "2026-12-02T20:23:16.969879Z",
+      "terms_note": "Official DJPPR Memorandum Informasi / coupon simulation PDF."
+    },
+    {
+      "name": "DJPPR SUN Benchmark Daily Quotes 2026 (Daftar Kuotasi Harga SUN Seri Benchmark 2026)",
+      "url": "https://api-djppr.kemenkeu.go.id/web/api/v1/media/67EFDEC1-4693-4CAB-BF8F-088B61CD17B3",
+      "retrieved_at": "2026-12-02T20:23:16.972016Z",
+      "terms_note": "Public primary-dealer benchmark quotes published by DJPPR, Ministry of Finance."
+    },
+    {
+      "name": "DJPPR SBSN Benchmark Daily Quotes 2026 (Daftar Kuotasi Harga SBSN Seri Benchmark 2026)",
+      "url": "https://api-djppr.kemenkeu.go.id/web/api/v1/media/8A6D20EB-ACC8-47C8-B1AE-1B3C2C6EE7E8",
+      "retrieved_at": "2026-12-02T20:23:16.972402Z",
+      "terms_note": "Public primary-dealer benchmark quotes published by DJPPR, Ministry of Finance."
+    },
+    {
+      "name": "PHEI IGSYC & Benchmark SBN Snapshot (cross-check)",
+      "url": "https://www.phei.co.id/Data/HPW-dan-Imbal-Hasil",
+      "retrieved_at": "2026-12-02T20:23:16.972612Z",
+      "terms_note": "Public daily curve snapshot published by PT Penilai Harga Efek Indonesia (PHEI)."
+    }
+  ],
+  "files": [
+    {
+      "path": "retail_sbn_series.parquet",
+      "sha256": "d91e71a42f1933df85cc967b9e181e48aa4428946756b7bc77570c88e3e44a89",
+      "rows": 42,
+      "columns": [
+        "series",
+        "offering_code",
+        "family",
+        "instrument_type",
+        "coupon_type",
+        "tradable",
+        "early_redemption",
+        "tenor_years",
+        "offering_start",
+        "offering_end",
+        "bi_rate_at_launch_pct",
+        "initial_coupon_pct",
+        "spread_bps",
+        "active_coupon_cutoff_pct",
+        "proforma_coupon_600_pct",
+        "net_coupon_initial_pct",
+        "net_coupon_600_pct",
+        "breakeven_deposit_initial_pct",
+        "breakeven_deposit_600_pct",
+        "sales_rp_t",
+        "is_latest_2026"
+      ]
+    },
+    {
+      "path": "retail_sbn_series.csv",
+      "sha256": "a44097c7fdd1ab6c654ef8360414e21bc58112af0d0d5e94124f30c3ab1e83be",
+      "rows": 42,
+      "columns": [
+        "series",
+        "offering_code",
+        "family",
+        "instrument_type",
+        "coupon_type",
+        "tradable",
+        "early_redemption",
+        "tenor_years",
+        "offering_start",
+        "offering_end",
+        "bi_rate_at_launch_pct",
+        "initial_coupon_pct",
+        "spread_bps",
+        "active_coupon_cutoff_pct",
+        "proforma_coupon_600_pct",
+        "net_coupon_initial_pct",
+        "net_coupon_600_pct",
+        "breakeven_deposit_initial_pct",
+        "breakeven_deposit_600_pct",
+        "sales_rp_t",
+        "is_latest_2026"
+      ]
+    },
+    {
+      "path": "rate_benchmarks.parquet",
+      "sha256": "87a45bcd80e0eb684a8f2f34f611a44b5992fe43d0046f419097a448a5b752cc",
+      "rows": 11,
+      "columns": [
+        "benchmark_id",
+        "category",
+        "instrument",
+        "tenor_years",
+        "gross_rate_pct",
+        "tax_rate_pct",
+        "net_rate_pct",
+        "as_of_date",
+        "source",
+        "notes"
+      ]
+    },
+    {
+      "path": "rate_benchmarks.csv",
+      "sha256": "a8e90a875eb50e81a8747880fe09ac31c5a80692a77d83478f2a0bf38c486fd4",
+      "rows": 11,
+      "columns": [
+        "benchmark_id",
+        "category",
+        "instrument",
+        "tenor_years",
+        "gross_rate_pct",
+        "tax_rate_pct",
+        "net_rate_pct",
+        "as_of_date",
+        "source",
+        "notes"
+      ]
+    },
+    {
+      "path": "tax_rules.parquet",
+      "sha256": "97d1483e1a63d53961f5a0c29bda7fee0915a29673c0f5f0bc15f430c1119117",
+      "rows": 4,
+      "columns": [
+        "instrument_class",
+        "investor_tax_pct",
+        "fund_level_tax_pct",
+        "effective_coupon_tax_pct",
+        "tax_nature",
+        "statutory_basis",
+        "threshold_or_condition",
+        "guarantee_or_fee_note"
+      ]
+    },
+    {
+      "path": "tax_rules.csv",
+      "sha256": "f870136ac2b9e31fe23518640c0ebe9bfba68fb96e0f5bf7fe2605e8fa01ae91",
+      "rows": 4,
+      "columns": [
+        "instrument_class",
+        "investor_tax_pct",
+        "fund_level_tax_pct",
+        "effective_coupon_tax_pct",
+        "tax_nature",
+        "statutory_basis",
+        "threshold_or_condition",
+        "guarantee_or_fee_note"
+      ]
+    },
+    {
+      "path": "comparison_grid.parquet",
+      "sha256": "9821d3d8884d60b2081d371d3d4596d5cfee08a5ee6b4a178a7c66f3ebff202e",
+      "rows": 98,
+      "columns": [
+        "bi_shock_bps",
+        "bi_rate_scenario_pct",
+        "instrument",
+        "category",
+        "coupon_type",
+        "tenor_years",
+        "gross_yield_pct",
+        "tax_rate_pct",
+        "expense_ratio_pct",
+        "net_yield_pct",
+        "monthly_net_per_100m_idr",
+        "pickup_vs_lps_bank_bps",
+        "breakeven_gross_deposit_pct",
+        "lps_guaranteed"
+      ]
+    },
+    {
+      "path": "comparison_grid.csv",
+      "sha256": "46f8a573feeedc61493540c6b7f4cf56deb3017e84060fae3194b2d1d9c1135b",
+      "rows": 98,
+      "columns": [
+        "bi_shock_bps",
+        "bi_rate_scenario_pct",
+        "instrument",
+        "category",
+        "coupon_type",
+        "tenor_years",
+        "gross_yield_pct",
+        "tax_rate_pct",
+        "expense_ratio_pct",
+        "net_yield_pct",
+        "monthly_net_per_100m_idr",
+        "pickup_vs_lps_bank_bps",
+        "breakeven_gross_deposit_pct",
+        "lps_guaranteed"
+      ]
+    },
+    {
+      "path": "bi_rate_history.parquet",
+      "sha256": "376f01b64a8df8a0308a13f6cacdecc8a4c3a84c66877768f9fc009336a00ca9",
+      "rows": 48,
+      "columns": [
+        "date",
+        "bi_rate_pct"
+      ]
+    },
+    {
+      "path": "bi_rate_history.csv",
+      "sha256": "e9be9526666ec58a662fba1f91e4b2d32bafbef7f8a18ed425820108c8016ddb",
+      "rows": 48,
+      "columns": [
+        "date",
+        "bi_rate_pct"
+      ]
+    }
+  ],
+  "notes": "Retail SBN after-tax calculator dataset frozen as of 2026-12-01. Covers 42 retail SBN tranches across 21 DJPPR offerings (2024–2026: ORI025–030, SR020–025, SBR013–015, ST012–017), BI-Rate history (2023–2026, latest 6.00% on 2026-11-18), LPS deposit guarantee caps (PENG-9/10-DSPB/2026 effective 2026-12-01: 4.25% Bank Umum IDR, 6.50% BPR IDR, 2.00% FX), 20 Nov 2026 BI SRBI auction yields, 27 Nov 2026 DJPPR SUN/SBSN benchmark yields, and verified statutory tax rules (PP No. 91/2021, PP No. 131/2000 jo. PP No. 123/2015, UU HPP)."
+}

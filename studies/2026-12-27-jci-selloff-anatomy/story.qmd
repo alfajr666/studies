@@ -1,0 +1,209 @@
+---
+title: "Forty-One Weeks That Broke the JCI — Told Through the Stocks That Fell First"
+subtitle: "Beneath a -46.3% headline slide from January's peak to November's trough, market breadth rolled over early, mega-cap conglomerates led the drop, and retail buyers absorbed Rp 72.2 T of foreign bank selling."
+date: 2026-12-27
+categories: [stocks, story]
+description: "How the 2026 JCI sell-off unfolded across 41 weeks: breadth signals, mega-cap vs small-cap splits, 85-stock ARB days, and Rp 72.2 T in bank outflows."
+image: figures/hero.png
+params:
+  cutoff: "2026-11-30"
+---
+
+<span class="piece-tag">Story</span><span class="cutoff-badge">Data as of {{< meta params.cutoff >}}</span>
+
+```{python}
+#| include: false
+import plotly.graph_objects as go
+import polars as pl
+from qlib.charts import GOLD, GREY, RED, TEAL, annotate_event, apply_theme, shade_period
+
+CUTOFF = "2026-11-30"
+SOURCE = "Yahoo Finance (^JKSE & 199/200 .JK equities), PT KSEI (2025-12 → 2026-11)"
+
+ihsg = pl.read_parquet("data/frozen/ihsg_daily.parquet").sort("date")
+breadth = pl.read_parquet("data/frozen/breadth_daily.parquet").sort("date")
+dd_sum = pl.read_parquet("data/frozen/drawdown_summary.parquet")
+flows = pl.read_parquet("data/frozen/sector_foreign_flows.parquet")
+size_paths = pl.read_parquet("data/frozen/size_bucket_paths.parquet").sort("date")
+
+ihsg_row = dd_sum.filter(pl.col("group") == "IHSG (^JKSE)").row(0, named=True)
+peak_val = float(ihsg_row["peak_val"])
+trough_val = float(ihsg_row["trough_val"])
+max_dd = float(ihsg_row["max_drawdown_pct"])
+weeks_tt = float(ihsg_row["weeks_to_trough"])
+cutoff_close = float(ihsg["close"][-1])
+rebound_pct = float(ihsg_row["rebound_from_trough_pct"])
+
+top45_dd = float(dd_sum.filter(pl.col("group") == "Top 45 (Mega-Large)")["max_drawdown_pct"][0])
+mid_dd = float(dd_sum.filter(pl.col("group") == "Mid Cap (#46–120)")["max_drawdown_pct"][0])
+small_dd = float(dd_sum.filter(pl.col("group") == "Small Cap (#121–200)")["max_drawdown_pct"][0])
+banks_dd = float(dd_sum.filter(pl.col("group") == "Banks")["max_drawdown_pct"][0])
+
+max_arb_row = breadth.sort("arb_hits", descending=True).row(0, named=True)
+max_arb_date = str(max_arb_row["date"])
+max_arb_hits = int(max_arb_row["arb_hits"])
+max_arb_ret = float(max_arb_row["ihsg_ret_pct"])
+total_arb_hits = int(breadth["arb_hits"].sum())
+
+min_b_row = breadth.sort("pct_above_ma50").row(0, named=True)
+min_b_pct = float(min_b_row["pct_above_ma50"])
+min_b_date = str(min_b_row["date"])
+
+bank_ff = flows.filter((pl.col("sector") == "Banks") & (pl.col("date") == flows["date"].max())).row(0, named=True)
+bank_f_out = float(bank_ff["cum_foreign_flow_idr_t"])
+bank_l_in = float(bank_ff["cum_local_flow_idr_t"])
+```
+
+## Opening
+
+On **`{python} str(ihsg_row["peak_date"])`**, the Jakarta Composite Index (`^JKSE`) closed at **`{python} f"{peak_val:,.2f}"`**, capping an early-January run that pushed the market past nine thousand. Forty-one weeks later — on **`{python} str(ihsg_row["trough_date"])`** — the index touched **`{python} f"{trough_val:,.2f}"`**, a peak-to-trough drop of **`{python} f"{max_dd:.1f}%"`**. Along the way, Indonesian equities endured two violent air pockets: a `-7.3%` plunge on January 28 (`27` stocks locked at their 15% daily floor) and a `-11.6%` crash on **`{python} max_arb_date`** when **`{python} f"{max_arb_hits}"`** of the exchange's 199 largest stocks hit *Auto Rejection Bawah* (ARB) in a single session.
+
+By the November 30 cutoff, the index had bounced **`{python} f"+{rebound_pct:.1f}%"`** off the bottom to **`{python} f"{cutoff_close:,.2f}"`** — still nearly four thousand points below January's high.
+
+## What everyone assumed
+
+When an emerging-market index loses almost half its value over nine and a half months, the standard narrative writes itself: foreign funds dump the liquid blue-chip banks first, while illiquid small caps — trapped behind narrow order books and 15% daily down-limits — absorb the worst of the price damage. At the same time, index watchers tend to treat the headline index as the primary gauge of market health, assuming breadth and liquidity only crack once the index breaks.
+
+Matching the daily trading records of the **199 largest IDX equities** (`Rp 14,795.7 T` in end-2025 capitalization, or `93.2%` of the entire exchange) against **12 monthly PT KSEI ownership archives** reveals a far sharper — and more surprising — anatomy.
+
+## What the data shows
+
+First, market internals weakened before the sharpest sell-off legs arrived. Across our Top-200 universe, the cumulative Advance/Decline line peaked on **January 6** (`+129` net advancing stocks), two full weeks before the index reached `9,134.70` on January 20. Even more telling, when the index drifted flat near `8,950–8,980` between January 22 and January 27, the share of stocks trading above their 50-day moving average slid from **`63.6%`** to **`53.5%`** and cumulative A/D turned negative (`-27`) the day *before* the `-7.3%` January 28 shock. The exact mirror image appeared at the bottom: breadth hit its 2026 floor of **`{python} f"{min_b_pct:.1f}%"`** on **`{python} min_b_date`** — eleven trading sessions before the headline index printed its final low on November 3.
+
+```{python}
+#| label: fig-story-breadth
+#| fig-cap: "IHSG (^JKSE) and internal market breadth (% of Top-199 stocks above their 50-day moving average) across 2026. Breadth peaked on Sep 3 (77.4%) ahead of the autumn leg down and bottomed on Oct 19 (3.5%) before the Nov 3 index trough."
+fig = go.Figure()
+fig.add_trace(
+    go.Scatter(
+        x=breadth["date"].to_list(),
+        y=breadth["ihsg_close"].to_list(),
+        name="IHSG (^JKSE, left)",
+        line=dict(color=GOLD, width=2.6),
+    )
+)
+fig.add_trace(
+    go.Scatter(
+        x=breadth["date"].to_list(),
+        y=breadth["pct_above_ma50"].to_list(),
+        name="% above 50d MA (right)",
+        line=dict(color=TEAL, width=2.0),
+        yaxis="y2",
+    )
+)
+shade_period(fig, "2026-01-20", "2026-11-03", label="41-week drawdown (-46.3%)")
+annotate_event(fig, "2026-01-28", "Jan 28 (-7.3%)", color=RED)
+annotate_event(fig, "2026-06-08", "Jun 8 low", color=GREY)
+annotate_event(fig, "2026-10-16", "Oct 16 (-11.6%)", color=RED)
+fig.update_layout(
+    yaxis=dict(title="IHSG (^JKSE)"),
+    yaxis2=dict(
+        title="% of universe > 50d MA",
+        overlaying="y",
+        side="right",
+        range=[0, 100],
+        showgrid=False,
+    ),
+    height=440,
+)
+apply_theme(
+    fig,
+    title="IHSG price vs. 50-day moving average breadth (2026)",
+    source=SOURCE,
+    cutoff=CUTOFF,
+)
+fig.show()
+```
+
+Second, the size hierarchy **inverted**. Rather than small caps leading the collapse, Indonesia's **`Top 45 (Mega-Large)`** cohort (`Rp 11,284.1 T` in December 2025 market cap) fell **`{python} f"{top45_dd:.1f}%"`** peak-to-trough, compared with **`{python} f"{mid_dd:.1f}%"`** for **`Mid Cap (#46–120)`** and **`{python} f"{small_dd:.1f}%"`** for **`Small Cap (#121–200)`**. Small caps actually found their floor nearly five months earlier (June 8) and recovered 50% of their loss by August 27, whereas mega-caps kept grinding lower into November.
+
+```{python}
+#| label: fig-story-size
+#| fig-cap: "Cap-weighted performance (2026-01-02 = 100) by December 2025 size bucket. Mega-large caps (-54.2% max drawdown) bore the deepest unwind, while mid caps (-35.7%) and small caps (-28.0%) fell less."
+fig = go.Figure()
+size_specs = [
+    ("Top 45 (Mega-Large)", RED, "Top 45 Mega-Large (n=45)"),
+    ("Mid Cap (#46–120)", GOLD, "Mid Cap #46–120 (n=75)"),
+    ("Small Cap (#121–200)", TEAL, "Small Cap #121–200 (n=79)"),
+]
+for bkt, col, lbl in size_specs:
+    sub = size_paths.filter(pl.col("size_bucket") == bkt)
+    fig.add_trace(
+        go.Scatter(
+            x=sub["date"].to_list(),
+            y=sub["cap_index"].to_list(),
+            name=lbl,
+            line=dict(color=col, width=2.4),
+        )
+    )
+fig.add_hline(y=100, line=dict(color=GREY, dash="dot", width=1))
+shade_period(fig, "2026-01-20", "2026-11-03", label="IHSG sell-off window")
+fig.update_layout(
+    yaxis_title="Cap-weighted index (2026-01-02 = 100)",
+    height=430,
+)
+apply_theme(
+    fig,
+    title="2026 drawdown by market-cap tier: mega-caps fell furthest",
+    source=SOURCE,
+    cutoff=CUTOFF,
+)
+fig.show()
+```
+
+## The turn: why banks held up while conglomerates unwound
+
+The sector and ownership data explain that apparent paradox. Yes, foreign selling concentrated heavily in **Banks**: across the eleven months from January through November 2026, KSEI's monthly registry shows **`{python} f"Rp {abs(bank_f_out):.1f} T"`** of net foreign outflows from the banking sector (`61.3%` of all Top-200 foreign outflows), led by `BBCA` (`-Rp 34.3 T`), `BMRI` (`-Rp 18.7 T`), and `BBRI` (`-Rp 17.1 T`). Foreign investors' share of bank scripless float fell from `56.7%` to `52.8%`.
+
+Yet **`Banks`** suffered only a **`{python} f"{banks_dd:.1f}%"`** peak-to-trough drawdown — far milder than the `-46.3%` index — and had already clawed back **`35.7%`** of their loss by November 30 (`+18.6%` off their October 19 low). Why? Domestic buyers stepped in almost **one-for-one**, absorbing **`{python} f"+Rp {bank_l_in:.1f} T"`** of bank stock, with **`Rp 52.0 T`** coming from Indonesian retail accounts (`ID`) alone alongside domestic corporates, mutual funds, and insurers.
+
+By contrast, the deepest 2026 craters formed in high-multiple conglomerate, materials, and energy names (`Non-Bank Financials -66.6%`, `Basic Materials -65.2%`, `Energy & Coal -60.7%`, `Infrastructure & Telecom -56.7%`) where domestic absorption did not rescue stretched valuations. Meanwhile, the exchange's **15% asymmetric ARB floor** acted as a volatility concentrator: across 2026, Top-200 stocks recorded **`{python} f"{total_arb_hits}"`** ARB limit-down hits, and sessions with `5+` ARB hits were followed by materially larger next-day index swings (`1.76%` average `|IHSG return|` vs `1.19%` on quiet days).
+
+```{python}
+#| label: fig-story-flows
+#| fig-cap: "Cumulative split-adjusted KSEI implied foreign vs. domestic flows across Top-199 IDX equities (Jan–Nov 2026, Rp trillion). Banks absorbed the bulk of foreign selling (-Rp 72.1 T) while domestic holders stepped in (+Rp 75.2 T)."
+end_flows = (
+    flows.filter(pl.col("date") == flows["date"].max())
+    .sort("cum_foreign_flow_idr_t")
+)
+fig = go.Figure()
+fig.add_bar(
+    y=end_flows["sector"].to_list(),
+    x=end_flows["cum_foreign_flow_idr_t"].to_list(),
+    orientation="h",
+    name="Cumulative implied foreign flow (Rp T)",
+    marker_color=RED,
+)
+fig.add_bar(
+    y=end_flows["sector"].to_list(),
+    x=end_flows["cum_local_flow_idr_t"].to_list(),
+    orientation="h",
+    name="Cumulative implied local flow (Rp T)",
+    marker_color=TEAL,
+)
+fig.add_vline(x=0, line=dict(color=GREY, width=1))
+fig.update_layout(
+    barmode="group",
+    xaxis_title="Cumulative split-adjusted KSEI flow, Jan–Nov 2026 (Rp trillion)",
+    height=460,
+    margin=dict(l=185, r=20, t=60, b=85),
+)
+apply_theme(
+    fig,
+    title="Who sold and who absorbed: KSEI implied flows by sector",
+    source="PT KSEI BalanceposEfek & StatisEfek (2025-12 → 2026-11)",
+    cutoff=CUTOFF,
+)
+fig.show()
+```
+
+## Why it matters
+
+Watching only the IHSG headline number misses where stress is building and how it clears. In 2026, narrow breadth warned of fragility before the January break and signaled exhaustion before the November bottom; Amihud illiquidity jumped `2.8×` across the Top-200 during the sell-off (and stayed `3.8×` elevated even during November's rebound as turnover dried up); and foreign selling in the big banks was cushioned by domestic balance sheets while concentrated mega-cap momentum unwound much faster.
+
+::: {.study-links}
+[**▶ Try the simulator**](simulator.qmd)
+[**Read the case study**](case-study.qmd)
+:::
+
+{{< include /_partials/disclaimer.md >}}

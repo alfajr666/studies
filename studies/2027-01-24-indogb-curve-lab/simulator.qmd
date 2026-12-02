@@ -1,0 +1,367 @@
+---
+title: "Simulator · INDOGB Curve Builder & Bond Portfolio P&L Lab"
+subtitle: "Pick any historical INDOGB curve snapshot (2022–2026), shock level, slope, or curvature in bps, and measure duration + convexity P&L."
+date: 2027-01-24
+categories: [bonds, simulator]
+toc: false
+params:
+  cutoff: "2026-11-30"
+---
+
+<span class="piece-tag">Simulator</span><span class="cutoff-badge">Data as of {{< meta params.cutoff >}}</span>
+
+Pick any trading date from the frozen DJPPR benchmark panel (`2022-01-07` → `2026-11-27`), apply custom Nelson-Siegel factor shocks ($\Delta\beta_0$ level, $\Delta\beta_1$ slope, $\Delta\beta_2$ curvature in bps), and test how a sovereign IDR bond portfolio responds via analytical modified duration and convexity. Everything runs locally in your browser on `data/frozen/curve_daily.csv` and `data/frozen/ns_factors_daily.csv`.
+
+```{ojs}
+//| echo: false
+curveDaily = FileAttachment("data/frozen/curve_daily.csv").csv({typed: true})
+nsFactors = FileAttachment("data/frozen/ns_factors_daily.csv").csv({typed: true})
+
+gold = "#d4a843"; teal = "#4fb3bf"; grey = "#8a8a93"; red = "#d9534f"; grid = "#24242a"
+
+milestones = new Map([
+  ["2026-11-27", "Nov 2026 Cutoff"],
+  ["2026-11-23", "2026 Peak 10Y"],
+  ["2026-11-02", "Oct-Nov Sell-off"],
+  ["2026-06-19", "Jun 2026 Inversion"],
+  ["2026-06-11", "Jun 2026 Spread Peak"],
+  ["2025-12-31", "End-2025 (Pre-Shock)"],
+  ["2024-06-28", "Mid-2024 SRBI Peak"],
+  ["2022-01-13", "2022 Multi-Tenor Start"]
+])
+
+nsDatesDesc = [...nsFactors]
+  .map(d => {
+    const s = d.date instanceof Date ? d.date.toISOString().slice(0, 10) : String(d.date).slice(0, 10);
+    return {dateStr: s, row: d};
+  })
+  .reverse()
+
+presetDates = [
+  "2026-11-27",
+  "2026-11-02",
+  "2026-06-19",
+  "2026-06-11",
+  "2025-12-31",
+  "2024-06-28",
+  "2022-01-13"
+].filter(dt => nsDatesDesc.some(x => x.dateStr === dt))
+
+dateOptions = [
+  ...presetDates,
+  ...nsDatesDesc.map(x => x.dateStr).filter(dt => !presetDates.includes(dt))
+]
+```
+
+::: {.sim-panel}
+```{ojs}
+//| echo: false
+viewof selectedDate = Inputs.select(dateOptions, {
+  value: "2026-11-27",
+  format: d => milestones.has(d) ? `${d} · ${milestones.get(d)}` : d,
+  label: "Baseline curve snapshot date"
+})
+
+viewof shockLevelBps = Inputs.range([-200, 200], {
+  value: 50,
+  step: 5,
+  label: "Level shock Δβ₀ (bps · parallel shift)"
+})
+
+viewof shockSlopeBps = Inputs.range([-200, 200], {
+  value: -25,
+  step: 5,
+  label: "Slope shock Δβ₁ (bps · − bear-flattens, + steepens)"
+})
+
+viewof shockCurvBps = Inputs.range([-200, 200], {
+  value: 0,
+  step: 5,
+  label: "Curvature shock Δβ₂ (bps · belly hump vs wings)"
+})
+
+viewof portfolioMix = Inputs.select(
+  [
+    "10Y Benchmark (100% 10Y)",
+    "2s10s Barbell (50% 2Y / 50% 10Y)",
+    "2s20s Barbell (40% 2Y / 60% 20Y)",
+    "Belly Ladder (30% 4Y / 40% 5Y / 30% 10Y)",
+    "Equal-Weight Curve (2Y–25Y)",
+    "Long-End ALM (50% 15Y / 50% 25Y)"
+  ],
+  {value: "Belly Ladder (30% 4Y / 40% 5Y / 30% 10Y)", label: "Portfolio maturity mix"}
+)
+
+viewof notionalRpB = Inputs.range([10, 1000], {
+  value: 100,
+  step: 10,
+  label: "Portfolio notional (Rp Billion)"
+})
+```
+:::
+
+```{ojs}
+//| echo: false
+function nsYield(tau, b0, b1, b2, lam) {
+  const x = tau / lam;
+  const f1 = (1 - Math.exp(-x)) / x;
+  const f2 = f1 - Math.exp(-x);
+  return b0 + b1 * f1 + b2 * f2;
+}
+
+// Semi-annual par bond analytical modified duration & convexity (yield in %)
+function parBondMetrics(tenorY, yieldPct) {
+  const m = 2;
+  const n = Math.round(tenorY * m);
+  const y = Math.max(0.001, yieldPct / 100);
+  const r = y / m;
+  const c = r; // par bond: semi-annual coupon rate = r
+  let pv = 0;
+  let durSum = 0;
+  let convSum = 0;
+  for (let k = 1; k <= n; k++) {
+    const cf = k === n ? (1 + c) : c;
+    const disc = Math.pow(1 + r, -k);
+    const pvCf = cf * disc;
+    pv += pvCf;
+    durSum += (k / m) * pvCf;
+    convSum += (k * (k + 1) / (m * m)) * pvCf;
+  }
+  const macDur = durSum / pv;
+  const modDur = macDur / (1 + r);
+  const conv = convSum / (pv * Math.pow(1 + r, 2));
+  return {modDur, conv};
+}
+
+function runCurveLab(nsRows, dailyRows, dtStr, dB0bps, dB1bps, dB2bps, mixName, notB) {
+  const dateKey = d => (d.date instanceof Date ? d.date.toISOString().slice(0, 10) : String(d.date).slice(0, 10));
+  const nsRow = nsRows.find(d => dateKey(d) === dtStr) || nsRows[nsRows.length - 1];
+  const cdRow = dailyRows.find(d => dateKey(d) === dtStr) || {};
+
+  const b0Base = nsRow.b0;
+  const b1Base = nsRow.b1;
+  const b2Base = nsRow.b2;
+  const lam = nsRow.lam || 2.0;
+
+  const b0Shock = b0Base + dB0bps / 100;
+  const b1Shock = b1Base + dB1bps / 100;
+  const b2Shock = b2Base + dB2bps / 100;
+
+  // Grid for smooth baseline vs shocked NS curves (1Y..25Y)
+  const curveGrid = [];
+  for (let t = 1.0; t <= 25.0; t += 0.5) {
+    curveGrid.push({
+      tenor: t,
+      base: nsYield(t, b0Base, b1Base, b2Base, lam),
+      shocked: nsYield(t, b0Shock, b1Shock, b2Shock, lam)
+    });
+  }
+
+  const benchSpecs = [
+    {tenor: 2, col: "y_2y", label: "2Y"},
+    {tenor: 4, col: "y_4y", label: "4Y"},
+    {tenor: 5, col: "y_5y", label: "5Y"},
+    {tenor: 10, col: "y_10y", label: "10Y"},
+    {tenor: 15, col: "y_15y", label: "15Y"},
+    {tenor: 20, col: "y_20y", label: "20Y"},
+    {tenor: 25, col: "y_25y", label: "25Y"}
+  ];
+
+  const actualPts = benchSpecs
+    .map(s => ({tenor: s.tenor, label: s.label, actual: cdRow[s.col]}))
+    .filter(d => d.actual != null && !Number.isNaN(d.actual));
+
+  const weightsMap = {
+    "10Y Benchmark (100% 10Y)": {10: 1.0},
+    "2s10s Barbell (50% 2Y / 50% 10Y)": {2: 0.5, 10: 0.5},
+    "2s20s Barbell (40% 2Y / 60% 20Y)": {2: 0.4, 20: 0.6},
+    "Belly Ladder (30% 4Y / 40% 5Y / 30% 10Y)": {4: 0.3, 5: 0.4, 10: 0.3},
+    "Equal-Weight Curve (2Y–25Y)": {2: 1/7, 4: 1/7, 5: 1/7, 10: 1/7, 15: 1/7, 20: 1/7, 25: 1/7},
+    "Long-End ALM (50% 15Y / 50% 25Y)": {15: 0.5, 25: 0.5}
+  };
+  const wObj = weightsMap[mixName] || {10: 1.0};
+
+  let portYieldBase = 0;
+  let portYieldShock = 0;
+  let portModDur = 0;
+  let portConv = 0;
+  let totalDurPnlB = 0;
+  let totalConvPnlB = 0;
+  let totalDv01M = 0;
+
+  const tenorRows = benchSpecs.map(s => {
+    const w = wObj[s.tenor] || 0;
+    const baseY = nsYield(s.tenor, b0Base, b1Base, b2Base, lam);
+    const shockY = nsYield(s.tenor, b0Shock, b1Shock, b2Shock, lam);
+    const dyDec = (shockY - baseY) / 100;
+    const dyBps = (shockY - baseY) * 100;
+    const {modDur, conv} = parBondMetrics(s.tenor, baseY);
+
+    const allocB = notB * w;
+    const dv01M = allocB * 1000 * modDur * 0.0001; // Rp Million per 1 bp
+    const durPnlB = -allocB * modDur * dyDec;
+    const convPnlB = 0.5 * allocB * conv * dyDec * dyDec;
+    const totPnlB = durPnlB + convPnlB;
+
+    portYieldBase += w * baseY;
+    portYieldShock += w * shockY;
+    portModDur += w * modDur;
+    portConv += w * conv;
+    totalDv01M += dv01M;
+    totalDurPnlB += durPnlB;
+    totalConvPnlB += convPnlB;
+
+    return {
+      tenor: s.tenor,
+      label: s.label,
+      weightPct: w * 100,
+      baseY,
+      shockY,
+      dyBps,
+      modDur,
+      conv,
+      dv01M,
+      durPnlB,
+      convPnlB,
+      totPnlB
+    };
+  });
+
+  const totalPnlB = totalDurPnlB + totalConvPnlB;
+  const totalPnlPct = (totalPnlB / notB) * 100;
+  const base2y = nsYield(2, b0Base, b1Base, b2Base, lam);
+  const base10y = nsYield(10, b0Base, b1Base, b2Base, lam);
+  const shock2y = nsYield(2, b0Shock, b1Shock, b2Shock, lam);
+  const shock10y = nsYield(10, b0Shock, b1Shock, b2Shock, lam);
+
+  // Parallel shift sensitivity curve (-200 to +200 bps) for current portfolio
+  const sensGrid = [];
+  for (let bps = -200; bps <= 200; bps += 10) {
+    const dy = bps / 10000;
+    const linPct = -portModDur * dy * 100;
+    const fullPct = (-portModDur * dy + 0.5 * portConv * dy * dy) * 100;
+    sensGrid.push({bps, linPct, fullPct});
+  }
+
+  return {
+    nsRow,
+    cdRow,
+    curveGrid,
+    actualPts,
+    tenorRows,
+    sensGrid,
+    base2y,
+    base10y,
+    shock2y,
+    shock10y,
+    base2s10s: (base10y - base2y) * 100,
+    shock2s10s: (shock10y - shock2y) * 100,
+    portYieldBase,
+    portYieldShock,
+    portModDur,
+    portConv,
+    totalDv01M,
+    totalDurPnlB,
+    totalConvPnlB,
+    totalPnlB,
+    totalPnlPct
+  };
+}
+
+sim = runCurveLab(nsFactors, curveDaily, selectedDate, shockLevelBps, shockSlopeBps, shockCurvBps, portfolioMix, notionalRpB)
+```
+
+::: {.sim-readout}
+```{ojs}
+//| echo: false
+md`**Snapshot ${selectedDate}** (BI Rate: **${sim.nsRow.bi_rate_pct != null ? sim.nsRow.bi_rate_pct.toFixed(2) + "%" : "—"}** · USD/IDR: **${sim.nsRow.usdidr != null ? "Rp " + Math.round(sim.nsRow.usdidr).toLocaleString("en-US") : "—"}** · NS RMSE: **${sim.nsRow.rmse_bps.toFixed(1)} bps**)
+
+NS Curve: 2Y **${sim.base2y.toFixed(2)}% → ${sim.shock2y.toFixed(2)}%** · 10Y **${sim.base10y.toFixed(2)}% → ${sim.shock10y.toFixed(2)}%** · 2s10s **${sim.base2s10s >= 0 ? "+" : ""}${sim.base2s10s.toFixed(0)} → ${sim.shock2s10s >= 0 ? "+" : ""}${sim.shock2s10s.toFixed(0)} bps**
+
+Portfolio (**Rp ${notionalRpB} B**): Yield **${sim.portYieldBase.toFixed(2)}% → ${sim.portYieldShock.toFixed(2)}%** · Mod Duration **${sim.portModDur.toFixed(2)} yrs** · Convexity **${sim.portConv.toFixed(1)}** · DV01 **Rp ${sim.totalDv01M.toFixed(1)} M/bp** · Analytical P&L **${sim.totalPnlB >= 0 ? "+" : ""}Rp ${sim.totalPnlB.toFixed(2)} B** (**${sim.totalPnlPct >= 0 ? "+" : ""}${sim.totalPnlPct.toFixed(2)}%** = Duration ${sim.totalDurPnlB >= 0 ? "+" : ""}${sim.totalDurPnlB.toFixed(2)} B + Convexity +${sim.totalConvPnlB.toFixed(2)} B)`
+```
+:::
+
+```{ojs}
+//| echo: false
+Plot.plot({
+  title: `Baseline vs shocked INDOGB Nelson-Siegel curve (${selectedDate})`,
+  subtitle: "Teal = baseline NS curve (dots = DJPPR benchmark quotes) · Gold = shocked NS curve",
+  style: {background: "transparent", color: "#e6e6e6", fontFamily: "IBM Plex Mono"},
+  width: 780,
+  height: 330,
+  grid: true,
+  x: {label: "Maturity (years) →", domain: [0.5, 25.5]},
+  y: {label: "Yield (%)"},
+  marks: [
+    Plot.lineY(sim.curveGrid, {x: "tenor", y: "base", stroke: teal, strokeWidth: 2.5}),
+    Plot.lineY(sim.curveGrid, {x: "tenor", y: "shocked", stroke: gold, strokeWidth: 2.8, strokeDasharray: "6,3"}),
+    Plot.dot(sim.actualPts, {x: "tenor", y: "actual", fill: teal, r: 4.5, tip: true})
+  ]
+})
+```
+
+```{ojs}
+//| echo: false
+Plot.plot({
+  title: `Parallel shock P&L profile: Duration linear vs Duration + Convexity (${portfolioMix})`,
+  subtitle: "Gold = full Duration + Convexity return (%) · Grey dashed = 1st-order Duration tangent · Red dot = current portfolio shock",
+  style: {background: "transparent", color: "#e6e6e6", fontFamily: "IBM Plex Mono"},
+  width: 780,
+  height: 290,
+  grid: true,
+  x: {label: "Uniform parallel yield shift (bps) →"},
+  y: {label: "Portfolio price return (%)"},
+  marks: [
+    Plot.ruleY([0], {stroke: grid}),
+    Plot.ruleX([0], {stroke: grid}),
+    Plot.lineY(sim.sensGrid, {x: "bps", y: "linPct", stroke: grey, strokeWidth: 1.8, strokeDasharray: "4,4"}),
+    Plot.lineY(sim.sensGrid, {x: "bps", y: "fullPct", stroke: gold, strokeWidth: 2.5, tip: true}),
+    Plot.dot(
+      [{bps: (sim.portYieldShock - sim.portYieldBase) * 100, pct: sim.totalPnlPct}],
+      {x: "bps", y: "pct", fill: red, r: 5.5}
+    )
+  ]
+})
+```
+
+### Tenor-by-Tenor Portfolio Risk & P&L Attribution
+
+```{ojs}
+//| echo: false
+Inputs.table(
+  sim.tenorRows
+    .filter(d => d.weightPct > 0)
+    .map(d => ({
+      Tenor: d.label,
+      "Weight": d.weightPct.toFixed(1) + "%",
+      "Base NS": d.baseY.toFixed(2) + "%",
+      "Shocked NS": d.shockY.toFixed(2) + "%",
+      "Δy (bps)": (d.dyBps >= 0 ? "+" : "") + d.dyBps.toFixed(1),
+      "Mod Dur": d.modDur.toFixed(2),
+      "Convexity": d.conv.toFixed(1),
+      "DV01 (Rp M)": d.dv01M.toFixed(1),
+      "Dur P&L (Rp B)": (d.durPnlB >= 0 ? "+" : "") + d.durPnlB.toFixed(2),
+      "Conv P&L (Rp B)": "+" + d.convPnlB.toFixed(3),
+      "Total P&L (Rp B)": (d.totPnlB >= 0 ? "+" : "") + d.totPnlB.toFixed(2)
+    })),
+  {layout: "auto"}
+)
+```
+
+## How the model works
+
+- **Nelson-Siegel curve parameterization:** On every trading day in `ns_factors_daily.csv`, the INDOGB curve across `2Y–25Y` is decomposed using fixed-$\lambda$ Diebold-Li ($\lambda = 2.0$ years):
+  $$y(\tau) = \beta_0 + \beta_1 \left(\frac{1 - e^{-\tau/\lambda}}{\tau/\lambda}\right) + \beta_2 \left(\frac{1 - e^{-\tau/\lambda}}{\tau/\lambda} - e^{-\tau/\lambda}\right)$$
+  Here $\beta_0$ is the asymptotic long-end level, $\beta_1$ controls the short-minus-long slope ($y(0) - y(\infty) = \beta_1$, so negative $\Delta\beta_1$ raises the short end and flattens/inverts the curve), and $\beta_2$ controls medium-term belly curvature (peaking at $\tau \approx 1.793 \cdot \lambda \approx 3.59\text{Y}$).
+- **Analytical Duration + Convexity P&L:** Each maturity bucket is modeled as an on-the-run semi-annual par sovereign bond ($m = 2$, coupon = baseline yield) with exact Macaulay/Modified Duration $D_{\text{mod}}$ and Convexity $C$. For a yield change $\Delta y_i = (y_i^{\text{shock}} - y_i^{\text{base}})/100$ at bucket $i$:
+  $$\frac{\Delta P_i}{P_i} \approx -D_{\text{mod}, i}\,\Delta y_i + \frac{1}{2}\,C_i\,(\Delta y_i)^2$$
+  The linear term captures first-order duration P&L (scaled to Rp Billions), while the quadratic term captures positive convexity — why rallying yields generate slightly larger gains than equivalent yield sell-offs lose.
+
+## Limits of this simulator
+
+- **Par-bond duration proxy vs off-the-run benchmark coupons:** Actual DJPPR benchmark series (`FR` and `PBS` bonds) carry fixed historical coupons and residual maturities slightly below nominal labels (e.g., `PBS030` as the 2026 `2Y` benchmark had 1.62Y remaining TTM at cutoff), whereas the P&L engine computes exact par-bond duration at nominal `2Y–25Y` maturities.
+- **No carry, roll-down, or tax:** The readout isolates instantaneous mark-to-market yield-curve repricing; it omits accrued coupon carry, roll-down along the curve, and withholding tax on sovereign interest.
+- **Fixed decay parameter ($\lambda = 2.0$):** Shocking $\beta_0, \beta_1, \beta_2$ holds $\lambda = 2.0$ constant so factor shocks stay orthogonal and intuitive, rather than shifting the curvature hump location dynamically.
+
+[← Back to the study](index.qmd) · [Story](story.qmd) · [Case study](case-study.qmd)

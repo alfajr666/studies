@@ -1,0 +1,12 @@
+metric,value,p_value,sample_n
+Ljung-Box Q(5) on IHSG squared returns,8.16,0.147617,219
+Ljung-Box Q(10) on IHSG squared returns,8.68,0.562707,219
+AR(1) slope on IHSG squared returns,0.0937,0.168252,218
+"GARCH(1,1) alpha (ARCH shock)",0.097,,219
+"GARCH(1,1) beta (GARCH persistence)",0.558,,219
+"GARCH(1,1) alpha + beta",0.655,,219
+Mean next-day |IHSG ret| (%) after >=5 ARB days,1.763,0.06438,10
+Mean next-day |IHSG ret| (%) after 2-4 ARB days,2.027,,27
+Mean next-day |IHSG ret| (%) after 0-1 ARB days,1.19,,181
+"Spearman rho(ARB hits_t, |IHSG ret|_{t+1})",0.1484,0.028437,218
+Mann-Whitney U (>=5 ARB vs <=1 ARB next-day |ret|),1164.0,0.06438,191

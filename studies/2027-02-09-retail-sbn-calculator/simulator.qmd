@@ -1,0 +1,468 @@
+---
+title: "Simulator · Retail SBN After-Tax Calculator"
+subtitle: "Compare net IDR cashflows, breakeven bank deposit rates, LPS guarantee caps, and floating-with-floor BI-Rate shocks in real time."
+date: 2027-02-09
+categories: [bonds, simulator]
+toc: false
+params:
+  cutoff: "2026-12-01"
+---
+
+<span class="piece-tag">Simulator</span><span class="cutoff-badge">Terms as of {{< meta params.cutoff >}}</span>
+
+Select a verified 2024–2026 Retail SBN series (`ORI`, `SR`, `SBR`, `ST`) or enter custom terms, then adjust your bank deposit rate, mutual fund yield/TER, BI-Rate shock, and tax rates. Everything runs locally in your browser on the study's frozen CSVs (`retail_sbn_series.csv`, `rate_benchmarks.csv`, `tax_rules.csv`).
+
+```{ojs}
+//| echo: false
+sbnRows = FileAttachment("data/frozen/retail_sbn_series.csv").csv({typed: true})
+benchRows = FileAttachment("data/frozen/rate_benchmarks.csv").csv({typed: true})
+taxRows = FileAttachment("data/frozen/tax_rules.csv").csv({typed: true})
+
+gold = "#d4a843"; teal = "#4fb3bf"; grey = "#8a8a93"; greyDark = "#4a4a52"; red = "#d9534f"; green = "#7fb069"; grid = "#24242a"
+
+orderedSbn = [...sbnRows].sort((a, b) => {
+  if (a.is_latest_2026 !== b.is_latest_2026) return (a.is_latest_2026 === true || a.is_latest_2026 === "true") ? -1 : 1;
+  return new Date(b.offering_start) - new Date(a.offering_start);
+})
+
+bMap = Object.fromEntries(benchRows.map(d => [d.benchmark_id, d]))
+biRateBase = bMap["BI_RATE"] ? Number(bMap["BI_RATE"].gross_rate_pct) : 6.00
+lpsBankCap = bMap["LPS_BANK_UMUM_IDR"] ? Number(bMap["LPS_BANK_UMUM_IDR"].gross_rate_pct) : 4.25
+lpsBprCap = bMap["LPS_BPR_IDR"] ? Number(bMap["LPS_BPR_IDR"].gross_rate_pct) : 6.50
+sbn2yBench = bMap["SBN_2Y_PBS030"] ? Number(bMap["SBN_2Y_PBS030"].gross_rate_pct) : 6.93
+sbn5yBench = bMap["SBN_5Y_FR0109"] ? Number(bMap["SBN_5Y_FR0109"].gross_rate_pct) : 7.54
+srbi12Bench = bMap["SRBI_12M"] ? Number(bMap["SRBI_12M"].gross_rate_pct) : 6.8446
+```
+
+::: {.sim-panel}
+```{ojs}
+//| echo: false
+viewof principalM = Inputs.range([1, 5000], {
+  value: 100,
+  step: 1,
+  label: "Investment principal (Rp millions · Rp 1M → Rp 5B)"
+})
+
+viewof selectedSeries = Inputs.select(
+  orderedSbn.map(d => d.series),
+  {
+    value: "ST017T2",
+    label: "Retail SBN series preset (DJPPR 2024–2026)",
+    format: s => {
+      const r = orderedSbn.find(x => x.series === s);
+      if (!r) return s;
+      const tag = r.coupon_type === "Fixed"
+        ? `${Number(r.initial_coupon_pct).toFixed(2)}% Fixed`
+        : `${Number(r.initial_coupon_pct).toFixed(2)}% Floor (+${r.spread_bps} bps)`;
+      return `${r.series} · ${r.tenor_years}Y · ${tag}`;
+    }
+  }
+)
+
+viewof useCustomSbn = Inputs.toggle({
+  label: "Override SBN coupon, tenor, and coupon type manually",
+  value: false
+})
+
+viewof customCouponPct = Inputs.range([4.0, 9.0], {
+  value: 6.95,
+  step: 0.05,
+  label: "Custom SBN gross coupon / floor (% p.a.)"
+})
+
+viewof customTenorY = Inputs.range([1, 6], {
+  value: 3,
+  step: 1,
+  label: "Custom holding / maturity tenor (years)"
+})
+
+viewof customCouponType = Inputs.radio(["Fixed", "Floating with floor"], {
+  value: "Fixed",
+  label: "Custom SBN coupon structure"
+})
+
+viewof customSpreadBps = Inputs.range([0, 250], {
+  value: 120,
+  step: 5,
+  label: "Custom floating spread over BI-Rate (bps, if floating)"
+})
+```
+:::
+
+::: {.sim-panel}
+```{ojs}
+//| echo: false
+viewof bankTier = Inputs.radio(
+  ["Bank Umum (LPS cap 4.25%)", "BPR (LPS cap 6.50%)"],
+  {
+    value: "Bank Umum (LPS cap 4.25%)",
+    label: "Bank deposit institution tier (LPS guarantee rules as of 1 Dec 2026)"
+  }
+)
+
+viewof depositGrossPct = Inputs.range([2.0, 7.5], {
+  value: 4.25,
+  step: 0.05,
+  label: "Bank time deposit gross rate (% p.a.)"
+})
+
+viewof fundPreset = Inputs.select(
+  [
+    "RDPT Fixed-Income Fund (5Y SBN Benchmark 7.54%)",
+    "RDPT Fixed-Income Fund (2Y SBN Benchmark 6.93%)",
+    "RDPU Money-Market Fund (12M SRBI Benchmark 6.84%)",
+    "Custom fund gross yield"
+  ],
+  {
+    value: "RDPT Fixed-Income Fund (2Y SBN Benchmark 6.93%)",
+    label: "Mutual fund benchmark yield preset"
+  }
+)
+
+viewof fundCustomGrossPct = Inputs.range([4.0, 9.0], {
+  value: 7.25,
+  step: 0.05,
+  label: "Custom fund gross portfolio yield (% p.a., used when Custom preset selected)"
+})
+
+viewof fundTerPct = Inputs.range([0.0, 2.5], {
+  value: 1.0,
+  step: 0.05,
+  label: "Mutual fund Total Expense Ratio (TER, % p.a.)"
+})
+
+viewof biShockBps = Inputs.range([-150, 150], {
+  value: 0,
+  step: 25,
+  label: "BI-Rate shock vs 6.00% Nov 2026 baseline (bps · tests SBR/ST floor vs upside)"
+})
+```
+:::
+
+::: {.sim-panel}
+```{ojs}
+//| echo: false
+viewof taxSbnPct = Inputs.range([0, 25], {
+  value: 10,
+  step: 0.5,
+  label: "Retail SBN final PPh (% · PP No. 91/2021 statutory = 10%)"
+})
+
+viewof taxDepPct = Inputs.range([0, 25], {
+  value: 20,
+  step: 0.5,
+  label: "Bank deposit final PPh (% · PP No. 131/2000 > Rp 7.5M statutory = 20%)"
+})
+
+viewof taxFundInternalPct = Inputs.range([0, 25], {
+  value: 10,
+  step: 0.5,
+  label: "Fund-level bond/instrument tax (% · PP No. 91/2021 = 10%, deposits = 20%)"
+})
+
+viewof taxFundInvestorPct = Inputs.range([0, 25], {
+  value: 0,
+  step: 0.5,
+  label: "Fund investor redemption tax (% · UU PPh Art. 4(3)(i) / UU HPP = 0%)"
+})
+```
+:::
+
+```{ojs}
+//| echo: false
+function formatIdr(idr) {
+  const abs = Math.abs(idr);
+  if (abs >= 1e9) return `Rp ${(idr / 1e9).toFixed(2)}B`;
+  if (abs >= 1e6) return `Rp ${(idr / 1e6).toFixed(2)}M`;
+  return `Rp ${Math.round(idr).toLocaleString("en-US")}`;
+}
+
+function computeModel() {
+  const row = orderedSbn.find(d => d.series === selectedSeries) || orderedSbn[0];
+  const principalIdr = principalM * 1e6;
+  const biShocked = biRateBase + biShockBps / 100;
+
+  const isCustom = Boolean(useCustomSbn);
+  const couponType = isCustom ? customCouponType : row.coupon_type;
+  const isFloating = couponType === "Floating with floor";
+  const tenorY = isCustom ? customTenorY : Number(row.tenor_years);
+  const floorPct = isCustom ? customCouponPct : Number(row.initial_coupon_pct);
+  const spreadBps = isCustom ? (isFloating ? customSpreadBps : 0) : (row.spread_bps ? Number(row.spread_bps) : 0);
+  const tradable = isCustom ? !isFloating : (row.tradable === true || row.tradable === "true");
+  const earlyRedemption = isCustom ? isFloating : (row.early_redemption === true || row.early_redemption === "true");
+
+  // Retail SBN gross coupon under BI-Rate shock
+  const sbnGrossPct = isFloating
+    ? Math.max(floorPct, biShocked + spreadBps / 100)
+    : floorPct;
+
+  const sbnNetPct = sbnGrossPct * (1 - taxSbnPct / 100);
+  const sbnMonthlyNet = principalIdr * (sbnNetPct / 100) / 12;
+  const sbnTotalProfit = principalIdr * (sbnNetPct / 100) * tenorY;
+
+  // Bank deposit
+  const isBpr = bankTier.startsWith("BPR");
+  const lpsRateCap = isBpr ? lpsBprCap : lpsBankCap;
+  const lpsPrincipalCapM = 2000; // Rp 2B per depositor per bank
+  const rateBreach = depositGrossPct > lpsRateCap + 1e-9;
+  const principalBreach = principalM > lpsPrincipalCapM;
+  const lpsInsured = !rateBreach && !principalBreach;
+
+  const depNetPct = depositGrossPct * (1 - taxDepPct / 100);
+  const depMonthlyNet = principalIdr * (depNetPct / 100) / 12;
+  const depTotalProfit = principalIdr * (depNetPct / 100) * tenorY;
+
+  const lpsBankNetPct = lpsBankCap * (1 - taxDepPct / 100);
+  const lpsBprNetPct = lpsBprCap * (1 - taxDepPct / 100);
+
+  // Breakeven gross deposit rate to match Retail SBN net yield
+  const depTaxDenom = Math.max(0.01, 1 - taxDepPct / 100);
+  const breakevenDepGrossPct = sbnNetPct / depTaxDenom;
+
+  // Mutual fund (RDPT / RDPU)
+  let fundGrossPct = fundCustomGrossPct;
+  let fundLabel = "Mutual Fund (Custom)";
+  if (fundPreset.includes("5Y SBN")) {
+    fundGrossPct = sbn5yBench;
+    fundLabel = "RDPT (5Y SBN)";
+  } else if (fundPreset.includes("2Y SBN")) {
+    fundGrossPct = sbn2yBench;
+    fundLabel = "RDPT (2Y SBN)";
+  } else if (fundPreset.includes("12M SRBI")) {
+    fundGrossPct = srbi12Bench;
+    fundLabel = "RDPU (12M SRBI)";
+  }
+  const fundAfterInternalPct = fundGrossPct * (1 - taxFundInternalPct / 100) - fundTerPct;
+  const fundNetPct = Math.max(0, fundAfterInternalPct * (1 - taxFundInvestorPct / 100));
+  const fundMonthlyNet = principalIdr * (fundNetPct / 100) / 12;
+  const fundTotalProfit = principalIdr * (fundNetPct / 100) * tenorY;
+
+  const sbnPickupVsUserDepBps = (sbnNetPct - depNetPct) * 100;
+  const sbnPickupVsLpsBankBps = (sbnNetPct - lpsBankNetPct) * 100;
+  const sbnPickupVsFundBps = (sbnNetPct - fundNetPct) * 100;
+
+  // Bar comparison rows
+  const barData = [
+    {
+      label: isCustom ? `Custom SBN (${tenorY}Y)` : `${row.series} (${tenorY}Y)`,
+      group: "Retail SBN",
+      gross: sbnGrossPct,
+      net: sbnNetPct,
+      profit: sbnTotalProfit,
+      color: gold
+    },
+    {
+      label: fundLabel,
+      group: "Mutual Fund",
+      gross: fundGrossPct,
+      net: fundNetPct,
+      profit: fundTotalProfit,
+      color: teal
+    },
+    {
+      label: `Your Deposit (${depositGrossPct.toFixed(2)}%)`,
+      group: lpsInsured ? "Deposit (LPS OK)" : "Deposit (Uninsured)",
+      gross: depositGrossPct,
+      net: depNetPct,
+      profit: depTotalProfit,
+      color: lpsInsured ? grey : red
+    },
+    {
+      label: `LPS Bank Umum Cap (${lpsBankCap.toFixed(2)}%)`,
+      group: "LPS Cap",
+      gross: lpsBankCap,
+      net: lpsBankNetPct,
+      profit: principalIdr * (lpsBankNetPct / 100) * tenorY,
+      color: greyDark
+    },
+    {
+      label: `LPS BPR Cap (${lpsBprCap.toFixed(2)}%)`,
+      group: "LPS Cap",
+      gross: lpsBprCap,
+      net: lpsBprNetPct,
+      profit: principalIdr * (lpsBprNetPct / 100) * tenorY,
+      color: grey
+    }
+  ];
+
+  // Cumulative net IDR profit path over months 0 .. 12*tenorY
+  const totalMonths = tenorY * 12;
+  const growthPath = [];
+  for (let m = 0; m <= totalMonths; m++) {
+    growthPath.push({month: m, instrument: isCustom ? "Retail SBN" : row.series, net_profit_m: (sbnMonthlyNet * m) / 1e6});
+    growthPath.push({month: m, instrument: fundLabel, net_profit_m: (fundMonthlyNet * m) / 1e6});
+    growthPath.push({month: m, instrument: "Bank Deposit (Your Rate)", net_profit_m: (depMonthlyNet * m) / 1e6});
+    growthPath.push({month: m, instrument: "LPS Bank Umum Cap (4.25%)", net_profit_m: (principalIdr * (lpsBankNetPct / 100) / 12 * m) / 1e6});
+  }
+
+  // BI-Rate shock sensitivity curve (-150 bps to +150 bps)
+  const shockCurve = [];
+  for (let bps = -150; bps <= 150; bps += 25) {
+    const biS = biRateBase + bps / 100;
+    const gSbn = isFloating ? Math.max(floorPct, biS + spreadBps / 100) : floorPct;
+    const nSbn = gSbn * (1 - taxSbnPct / 100);
+    // Deposit assumed 0.5x pass-through around user's chosen rate for sensitivity view
+    const gDep = Math.max(1.0, depositGrossPct + 0.5 * bps / 100);
+    const nDep = gDep * (1 - taxDepPct / 100);
+    shockCurve.push({shock_bps: bps, bi_rate: biS, instrument: isCustom ? "Retail SBN" : row.series, net_yield: nSbn});
+    shockCurve.push({shock_bps: bps, bi_rate: biS, instrument: "Bank Deposit (0.5x beta)", net_yield: nDep});
+  }
+
+  return {
+    row, isCustom, couponType, isFloating, tenorY, floorPct, spreadBps, tradable, earlyRedemption,
+    principalIdr, biShocked,
+    sbnGrossPct, sbnNetPct, sbnMonthlyNet, sbnTotalProfit,
+    depositGrossPct, depNetPct, depMonthlyNet, depTotalProfit,
+    lpsRateCap, lpsPrincipalCapM, rateBreach, principalBreach, lpsInsured, isBpr,
+    lpsBankNetPct, breakevenDepGrossPct,
+    fundLabel, fundGrossPct, fundNetPct, fundMonthlyNet, fundTotalProfit,
+    sbnPickupVsUserDepBps, sbnPickupVsLpsBankBps, sbnPickupVsFundBps,
+    barData, growthPath, shockCurve
+  };
+}
+
+sim = computeModel()
+```
+
+::: {.sim-readout}
+```{ojs}
+//| echo: false
+lpsBadgeText = sim.lpsInsured
+  ? `LPS INSURED (${sim.isBpr ? "BPR" : "Bank Umum"} cap ${sim.lpsRateCap.toFixed(2)}% & ≤ Rp 2B/bank)`
+  : `EXCEEDS LPS CAP — UNINSURED (${sim.rateBreach ? `rate ${sim.depositGrossPct.toFixed(2)}% > ${sim.lpsRateCap.toFixed(2)}% cap voids entire deposit coverage` : ""}${sim.rateBreach && sim.principalBreach ? "; " : ""}${sim.principalBreach ? `principal Rp ${principalM}M > Rp 2,000M/bank` : ""})`
+
+md`**${sim.isCustom ? "Custom SBN" : sim.row.series}** (${sim.couponType}${sim.isFloating ? `, floor ${sim.floorPct.toFixed(2)}% / BI + ${sim.spreadBps} bps` : ""}) at **BI-Rate ${sim.biShocked.toFixed(2)}%** (${biShockBps >= 0 ? "+" : ""}${biShockBps} bps shock):
+
+- **Retail SBN Net After-Tax Yield:** **${sim.sbnNetPct.toFixed(2)}% p.a.** (from ${sim.sbnGrossPct.toFixed(2)}% gross after ${taxSbnPct}% tax) · **${formatIdr(sim.sbnMonthlyNet)}/mo** · **${formatIdr(sim.sbnTotalProfit)}** net profit over ${sim.tenorY}Y
+- **Your Bank Deposit Net Yield:** **${sim.depNetPct.toFixed(2)}% p.a.** (from ${sim.depositGrossPct.toFixed(2)}% gross after ${taxDepPct}% tax) · **${formatIdr(sim.depMonthlyNet)}/mo** · **${formatIdr(sim.depTotalProfit)}** net profit over ${sim.tenorY}Y
+- **${sim.fundLabel} Net Yield:** **${sim.fundNetPct.toFixed(2)}% p.a.** (from ${sim.fundGrossPct.toFixed(2)}% gross after ${taxFundInternalPct}% internal tax, ${fundTerPct.toFixed(2)}% TER, ${taxFundInvestorPct}% exit tax) · **${formatIdr(sim.fundMonthlyNet)}/mo** · **${formatIdr(sim.fundTotalProfit)}** over ${sim.tenorY}Y
+- **Breakeven Gross Bank Deposit Rate:** **${sim.breakevenDepGrossPct.toFixed(2)}% p.a.** required to match Retail SBN after tax (SBN pickup: **${sim.sbnPickupVsUserDepBps >= 0 ? "+" : ""}${sim.sbnPickupVsUserDepBps.toFixed(0)} bps** vs your deposit · **${sim.sbnPickupVsLpsBankBps >= 0 ? "+" : ""}${sim.sbnPickupVsLpsBankBps.toFixed(0)} bps** vs 4.25% LPS Bank Umum cap · **${sim.sbnPickupVsFundBps >= 0 ? "+" : ""}${sim.sbnPickupVsFundBps.toFixed(0)} bps** vs ${sim.fundLabel})
+- **LPS Status:** **${lpsBadgeText}**`
+```
+:::
+
+```{ojs}
+//| echo: false
+html`<div style="margin: 0.75rem 0 1.25rem 0; padding: 0.65rem 0.9rem; border-left: 3px solid ${sim.lpsInsured ? green : red}; background: #141418; font-family: 'IBM Plex Mono', monospace; font-size: 0.85rem; color: #e6e6e6;">
+  <strong>Liquidity & Risk Profile:</strong> ${
+    sim.tradable
+      ? "Secondary-market tradable after Minimum Holding Period (1 coupon payment). Subject to mark-to-market price gains/losses if sold prior to maturity."
+      : "Non-tradable on secondary market. Eligible for Early Redemption (max 50% of principal after half the tenor at zero government fee)."
+  } Fixed-income funds offer T+1/T+2 liquidity without lock-up, but carry mark-to-market NAV duration risk and zero sovereign or LPS principal guarantee.
+</div>`
+```
+
+### 1. Net After-Tax Annualized Yield Comparison
+
+```{ojs}
+//| echo: false
+Plot.plot({
+  title: `Net After-Tax Yield (% p.a.) · Principal ${formatIdr(sim.principalIdr)} · Terms as of 2026-12-01`,
+  marginLeft: 235,
+  marginRight: 90,
+  height: 290,
+  style: {background: "transparent", color: "#e6e6e6", fontFamily: "IBM Plex Mono", fontSize: "12px"},
+  x: {label: "Net annualized yield (% p.a.)", grid: true, domain: [0, Math.max(8.5, sim.sbnNetPct + 1.5, sim.depNetPct + 1.5)]},
+  y: {label: null, domain: sim.barData.map(d => d.label)},
+  marks: [
+    Plot.ruleX([0], {stroke: grid}),
+    Plot.barX(sim.barData, {
+      x: "net",
+      y: "label",
+      fill: "color",
+      tip: true,
+      title: d => `${d.label}\nGross: ${d.gross.toFixed(2)}%\nNet: ${d.net.toFixed(2)}%\n${sim.tenorY}Y Net Profit: ${formatIdr(d.profit)}`
+    }),
+    Plot.ruleX([sim.sbnNetPct], {stroke: gold, strokeDasharray: "4,4", strokeWidth: 1.5}),
+    Plot.text(sim.barData, {
+      x: "net",
+      y: "label",
+      text: d => `${d.net.toFixed(2)}%`,
+      dx: 6,
+      textAnchor: "start",
+      fill: "#e6e6e6"
+    })
+  ]
+})
+```
+
+### 2. Cumulative Net IDR Cashflow Over Tenor & BI-Rate Shock Asymmetry
+
+```{ojs}
+//| echo: false
+Plot.plot({
+  title: `Cumulative Net Interest/Coupon Earned (Rp Millions) over ${sim.tenorY} Years`,
+  marginLeft: 65,
+  height: 300,
+  style: {background: "transparent", color: "#e6e6e6", fontFamily: "IBM Plex Mono", fontSize: "12px"},
+  x: {label: "Holding month", grid: true},
+  y: {label: "Cumulative net profit (Rp M)", grid: true},
+  color: {
+    legend: true,
+    domain: [sim.isCustom ? "Retail SBN" : sim.row.series, sim.fundLabel, "Bank Deposit (Your Rate)", "LPS Bank Umum Cap (4.25%)"],
+    range: [gold, teal, sim.lpsInsured ? grey : red, greyDark]
+  },
+  marks: [
+    Plot.ruleY([0], {stroke: grid}),
+    Plot.lineY(sim.growthPath, {
+      x: "month",
+      y: "net_profit_m",
+      stroke: "instrument",
+      strokeWidth: 2.5,
+      tip: true
+    })
+  ]
+})
+```
+
+```{ojs}
+//| echo: false
+Plot.plot({
+  title: `BI-Rate Shock Sensitivity (-150 to +150 bps around ${biRateBase.toFixed(2)}%) · ${sim.isFloating ? "Floating-with-Floor Convexity" : "Fixed Coupon vs Deposit"}`,
+  marginLeft: 60,
+  height: 280,
+  style: {background: "transparent", color: "#e6e6e6", fontFamily: "IBM Plex Mono", fontSize: "12px"},
+  x: {label: "BI-Rate shock (bps)", grid: true},
+  y: {label: "Net after-tax yield (% p.a.)", grid: true},
+  color: {
+    legend: true,
+    domain: [sim.isCustom ? "Retail SBN" : sim.row.series, "Bank Deposit (0.5x beta)"],
+    range: [gold, grey]
+  },
+  marks: [
+    Plot.ruleX([0], {stroke: grid, strokeDasharray: "3,3"}),
+    Plot.ruleX([biShockBps], {stroke: teal, strokeWidth: 1.5}),
+    Plot.lineY(sim.shockCurve, {
+      x: "shock_bps",
+      y: "net_yield",
+      stroke: "instrument",
+      strokeWidth: 2.5
+    }),
+    Plot.dot(sim.shockCurve, {
+      x: "shock_bps",
+      y: "net_yield",
+      fill: "instrument",
+      r: 3.5,
+      tip: true
+    })
+  ]
+})
+```
+
+## How the model works
+
+1. **Retail SBN after-tax yield:** Under `PP No. 91 Tahun 2021`, resident individuals pay `10%` final withholding tax (`PPh Pasal 4 ayat 2`) on sovereign bond coupons (`ORI`, `SR`, `SBR`, `ST`), with zero DJPPR management fee:
+   $$r_{\text{SBN}}^{\text{net}} = r_{\text{SBN}}^{\text{gross}}(\Delta\text{BI}) \times (1 - t_{\text{SBN}})$$
+   For floating-with-floor instruments (`SBR`/`ST`), quarterly coupon resets follow $r_{\text{SBN}}^{\text{gross}}(\Delta\text{BI}) = \max(r_{\text{floor}}, \text{BI}_0 + \Delta\text{BI} + \text{spread})$.
+2. **Bank deposit & breakeven hurdle:** Under `PP No. 131 Tahun 2000` jo. `PP No. 123 Tahun 2015`, time deposits exceeding `Rp 7.5M` face `20%` final withholding tax. Matching a Retail SBN net yield requires a gross deposit rate of:
+   $$r_{\text{dep}}^{\text{BE}} = r_{\text{SBN}}^{\text{gross}} \times \frac{1 - t_{\text{SBN}}}{1 - t_{\text{dep}}} = 1.125 \times r_{\text{SBN}}^{\text{gross}}$$
+3. **Mutual funds (`RDPT` / `RDPU`):** Unit-holder redemptions are non-tax objects (`0%` investor tax under `UU PPh Art. 4(3)(i)` / `UU HPP`), but underlying bond coupons bear `10%` final tax inside the fund (`PP No. 91/2021`) and NAV accrues net of the annual Total Expense Ratio (`TER`):
+   $$r_{\text{fund}}^{\text{net}} = \left[y_{\text{fund}}^{\text{gross}} \times (1 - t_{\text{fund}}) - \text{TER}\right] \times (1 - t_{\text{exit}})$$
+
+## Limits of this simulator
+
+- **Constant-yield steady state:** Cumulative profit charts assume par-held coupons paid monthly without coupon reinvestment compounding, and do not model secondary-market mark-to-market price swings on `ORI`/`SR` or `RDPT` funds.
+- **BI-Rate shock assumption:** Bank deposit sensitivity in the shock curve assumes a `0.50×` pass-through beta for illustration; actual bank deposit pricing depends on banking-system liquidity.
+- **Individual fees & taxes:** Some distribution partners (`Mitra Distribusi`) charge small custodian/transfer fees on coupon settlement, and tax exemptions apply only below `Rp 7.5M` total bank deposits.
+
+[← Back to the study](index.qmd) · [Story](story.qmd) · [Case study](case-study.qmd)

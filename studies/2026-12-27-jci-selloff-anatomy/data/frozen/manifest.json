@@ -1,0 +1,357 @@
+{
+  "study_slug": "2026-12-27-jci-selloff-anatomy",
+  "data_cutoff": "2026-11-30",
+  "window_start": "2026-01-01",
+  "window_end": "2026-11-30",
+  "timezone": "Asia/Jakarta",
+  "synthetic": false,
+  "sources": [
+    {
+      "name": "KSEI Monthly Securities Ownership (BalanceposEfek, 12 monthly ZIPs: 20251230–20261130)",
+      "url": "https://www.ksei.co.id/id/publikasi/data-dan-statistik/kepemilikan-efek",
+      "retrieved_at": "2026-12-02T19:48:53.495539Z",
+      "terms_note": "Public KSEI statistical download (storage/Download/BalanceposEfekYYYYMMDD.zip). Attribution to PT KSEI."
+    },
+    {
+      "name": "KSEI Monthly Static Securities Data (StatisEfek, 12 monthly ZIPs: 20251230–20261130)",
+      "url": "https://www.ksei.co.id/id/publikasi/data-dan-statistik/statik-efek",
+      "retrieved_at": "2026-12-02T19:48:53.495539Z",
+      "terms_note": "Public KSEI statistical download (storage/Download/StatisEfekYYYYMMDD.txt.zip). Attribution to PT KSEI."
+    },
+    {
+      "name": "Yahoo Finance IHSG (^JKSE) daily benchmark",
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/%5EJKSE?period1=1756684800&period2=1796083200&interval=1d",
+      "retrieved_at": "2026-12-02T19:49:06.312365Z",
+      "terms_note": "Public market data for non-commercial research; verify against IDX official index summary."
+    },
+    {
+      "name": "Frankfurter ECB-referenced USD/IDR daily series (S13 fallback)",
+      "url": "https://api.frankfurter.app/2025-09-01..2026-11-30?from=USD&to=IDR",
+      "retrieved_at": "2026-12-02T19:49:07.131690Z",
+      "terms_note": "Public open FX reference API (ECB rates) used as S13 fallback."
+    },
+    {
+      "name": "Yahoo Finance Daily OHLCV (199/200 Top-200 IDX equities, {CODE}.JK, 2025-09-01–2026-11-30)",
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/{CODE}.JK?period1=1756684800&period2=1796083200&interval=1d",
+      "retrieved_at": "2026-12-02T19:50:16.698738Z",
+      "terms_note": "Public Yahoo Finance chart endpoint (query1.finance.yahoo.com/v8/finance/chart) for non-commercial research. Includes split/dividend adjusted close and raw OHLCV."
+    }
+  ],
+  "files": [
+    {
+      "path": "ihsg_daily.parquet",
+      "sha256": "3204b9d9e50795ae25581181df3e9957b882fad8a36254092727ab51c63b730d",
+      "rows": 219,
+      "columns": [
+        "date",
+        "open",
+        "high",
+        "low",
+        "close",
+        "volume",
+        "ret_pct",
+        "running_peak",
+        "drawdown_pct",
+        "ma50",
+        "above_ma50",
+        "vol_20d_ann_pct",
+        "usdidr",
+        "regime",
+        "regime_label"
+      ]
+    },
+    {
+      "path": "ihsg_daily.csv",
+      "sha256": "c3c6ba9e347f1ce9c663f2e03f7c1de50528925b832cc0834d7e075904b07680",
+      "rows": 219,
+      "columns": [
+        "date",
+        "open",
+        "high",
+        "low",
+        "close",
+        "volume",
+        "ret_pct",
+        "running_peak",
+        "drawdown_pct",
+        "ma50",
+        "above_ma50",
+        "vol_20d_ann_pct",
+        "usdidr",
+        "regime",
+        "regime_label"
+      ]
+    },
+    {
+      "path": "sector_paths.parquet",
+      "sha256": "8478c1ceb56041594651b973c8458a0e97b6d255ba035bc040e4e703f8257736",
+      "rows": 2409,
+      "columns": [
+        "date",
+        "sector",
+        "n_constituents",
+        "cap_index",
+        "eq_index",
+        "cap_ret_pct",
+        "eq_ret_pct",
+        "cap_dd_pct",
+        "eq_dd_pct",
+        "mcap_idr_t"
+      ]
+    },
+    {
+      "path": "sector_paths.csv",
+      "sha256": "702a0a315beb79ef6153e10e2c8ab4caa83e1a22844ba261aea91fa3f693c792",
+      "rows": 2409,
+      "columns": [
+        "date",
+        "sector",
+        "n_constituents",
+        "cap_index",
+        "eq_index",
+        "cap_ret_pct",
+        "eq_ret_pct",
+        "cap_dd_pct",
+        "eq_dd_pct",
+        "mcap_idr_t"
+      ]
+    },
+    {
+      "path": "size_bucket_paths.parquet",
+      "sha256": "82707887d3f64f32190b575df5a2e6c2cfa88d14755f712855dfba35e4d02bbe",
+      "rows": 657,
+      "columns": [
+        "date",
+        "size_bucket",
+        "n_constituents",
+        "cap_index",
+        "eq_index",
+        "cap_ret_pct",
+        "eq_ret_pct",
+        "cap_dd_pct",
+        "eq_dd_pct",
+        "mcap_idr_t"
+      ]
+    },
+    {
+      "path": "size_bucket_paths.csv",
+      "sha256": "bf74483f22286d54e44d252105f0839f6084c6cba37e1b1a55b0cc873d24b313",
+      "rows": 657,
+      "columns": [
+        "date",
+        "size_bucket",
+        "n_constituents",
+        "cap_index",
+        "eq_index",
+        "cap_ret_pct",
+        "eq_ret_pct",
+        "cap_dd_pct",
+        "eq_dd_pct",
+        "mcap_idr_t"
+      ]
+    },
+    {
+      "path": "drawdown_summary.parquet",
+      "sha256": "a03eb9e020320bfe3d68429a9dec9f098805d358e05714bbced0f80e8b094768",
+      "rows": 15,
+      "columns": [
+        "group_type",
+        "group",
+        "n_constituents",
+        "dec2025_mcap_t",
+        "peak_date",
+        "peak_val",
+        "trough_date",
+        "trough_val",
+        "max_drawdown_pct",
+        "days_to_trough",
+        "weeks_to_trough",
+        "recovery_50_date",
+        "days_to_50_recovery",
+        "recovery_pct_by_cutoff",
+        "ytd_return_pct",
+        "rebound_from_trough_pct",
+        "eq_max_drawdown_pct",
+        "eq_ytd_return_pct"
+      ]
+    },
+    {
+      "path": "drawdown_summary.csv",
+      "sha256": "cee238e9e77620f596d8ee390dfd2fa0474d42fd40ba9e0d1999779879db55af",
+      "rows": 15,
+      "columns": [
+        "group_type",
+        "group",
+        "n_constituents",
+        "dec2025_mcap_t",
+        "peak_date",
+        "peak_val",
+        "trough_date",
+        "trough_val",
+        "max_drawdown_pct",
+        "days_to_trough",
+        "weeks_to_trough",
+        "recovery_50_date",
+        "days_to_50_recovery",
+        "recovery_pct_by_cutoff",
+        "ytd_return_pct",
+        "rebound_from_trough_pct",
+        "eq_max_drawdown_pct",
+        "eq_ytd_return_pct"
+      ]
+    },
+    {
+      "path": "breadth_daily.parquet",
+      "sha256": "62d3f0e9e9e027891a9205971c9c7004ccd1b6faf9a3893ddffd727e780f2cfc",
+      "rows": 219,
+      "columns": [
+        "date",
+        "ihsg_close",
+        "ihsg_ret_pct",
+        "ihsg_dd_pct",
+        "regime",
+        "n_stocks",
+        "n_above_ma50",
+        "n_ma50_valid",
+        "advancers",
+        "decliners",
+        "unchanged",
+        "arb_hits",
+        "ara_hits",
+        "pct_above_ma50",
+        "ad_net",
+        "arb_pct_of_universe",
+        "cum_ad_line",
+        "abs_ihsg_ret_pct",
+        "next_day_abs_ihsg_ret_pct"
+      ]
+    },
+    {
+      "path": "breadth_daily.csv",
+      "sha256": "37433b457d1649fd0def8c38283af4a6efc2284dbe0fd2bb2b4ab099c436f4a3",
+      "rows": 219,
+      "columns": [
+        "date",
+        "ihsg_close",
+        "ihsg_ret_pct",
+        "ihsg_dd_pct",
+        "regime",
+        "n_stocks",
+        "n_above_ma50",
+        "n_ma50_valid",
+        "advancers",
+        "decliners",
+        "unchanged",
+        "arb_hits",
+        "ara_hits",
+        "pct_above_ma50",
+        "ad_net",
+        "arb_pct_of_universe",
+        "cum_ad_line",
+        "abs_ihsg_ret_pct",
+        "next_day_abs_ihsg_ret_pct"
+      ]
+    },
+    {
+      "path": "liquidity_regimes.parquet",
+      "sha256": "74ce58da759964615a4c226997c5343f48323598d543b3ce0f1405ac041f7353",
+      "rows": 16,
+      "columns": [
+        "size_bucket",
+        "regime",
+        "regime_label",
+        "n_days",
+        "n_stocks",
+        "stock_day_obs",
+        "median_amihud",
+        "p75_amihud",
+        "median_daily_val_b",
+        "total_avg_daily_val_t",
+        "zero_vol_share_pct",
+        "total_arb_hits",
+        "avg_arb_hits_per_day"
+      ]
+    },
+    {
+      "path": "liquidity_regimes.csv",
+      "sha256": "d9a0554a7fd1961b0aec7770b0ac636b9afcaf659c93c9482e08ac34381e263c",
+      "rows": 16,
+      "columns": [
+        "size_bucket",
+        "regime",
+        "regime_label",
+        "n_days",
+        "n_stocks",
+        "stock_day_obs",
+        "median_amihud",
+        "p75_amihud",
+        "median_daily_val_b",
+        "total_avg_daily_val_t",
+        "zero_vol_share_pct",
+        "total_arb_hits",
+        "avg_arb_hits_per_day"
+      ]
+    },
+    {
+      "path": "sector_foreign_flows.parquet",
+      "sha256": "370b97706f90c49030c2d0b189132eb74a1a5b2f8e19ecf78bfdcd8d406116dc",
+      "rows": 132,
+      "columns": [
+        "date",
+        "sector",
+        "n_stocks",
+        "mcap_idr_t",
+        "foreign_value_idr_t",
+        "local_value_idr_t",
+        "foreign_share_of_scripless_pct",
+        "foreign_share_of_issued_pct",
+        "implied_foreign_flow_idr_t",
+        "implied_local_flow_idr_t",
+        "cum_foreign_flow_idr_t",
+        "cum_local_flow_idr_t"
+      ]
+    },
+    {
+      "path": "sector_foreign_flows.csv",
+      "sha256": "d36b51450bbd012999f5a9478e2d6fada9f336a706a05bf6a8d79518193e955d",
+      "rows": 132,
+      "columns": [
+        "date",
+        "sector",
+        "n_stocks",
+        "mcap_idr_t",
+        "foreign_value_idr_t",
+        "local_value_idr_t",
+        "foreign_share_of_scripless_pct",
+        "foreign_share_of_issued_pct",
+        "implied_foreign_flow_idr_t",
+        "implied_local_flow_idr_t",
+        "cum_foreign_flow_idr_t",
+        "cum_local_flow_idr_t"
+      ]
+    },
+    {
+      "path": "volatility_arb_stats.parquet",
+      "sha256": "c75e8f66a334b13247b36ff42c9be5453b6260a9942f200b7939991f8f90b5ad",
+      "rows": 11,
+      "columns": [
+        "metric",
+        "value",
+        "p_value",
+        "sample_n"
+      ]
+    },
+    {
+      "path": "volatility_arb_stats.csv",
+      "sha256": "506acba129100585e7f545560b04d5bf12b31281c42960cbbdf8f30bab1258ef",
+      "rows": 11,
+      "columns": [
+        "metric",
+        "value",
+        "p_value",
+        "sample_n"
+      ]
+    }
+  ],
+  "notes": "Top 199/200 IDX equities by Dec 2025 KSEI market cap (missing: TRIO), covering Rp 14,795.7 T. IHSG 2026 drawdown: -46.31% from 2026-01-20 (9,134.70) to 2026-11-03 (4,904.29); cutoff 5,394.30 on 2026-11-30. Daily IDX broker foreign flow (S1) is Cloudflare-blocked; foreign flows use KSEI monthly BalanceposEfek proxy."
+}

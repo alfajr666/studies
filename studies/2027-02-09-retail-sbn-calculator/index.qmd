@@ -1,0 +1,36 @@
+---
+title: "Retail SBN After-Tax Calculator"
+subtitle: "After statutory tax and fees, how do retail SBN (ORI, SR, SBR, ST) returns compare with LPS-insured bank deposits and fixed-income funds?"
+date: 2027-02-09
+categories: [bonds]
+description: "Interactive after-tax calculator and 2024–2026 empirical comparison of Indonesian retail SBN against LPS-insured deposits and mutual funds."
+image: figures/hero.png
+toc: false
+params:
+  cutoff: "2026-12-01"
+  window: "2023-01-01 → 2026-12-01"
+---
+
+<span class="cutoff-badge">Terms as of {{< meta params.cutoff >}} · Window {{< meta params.window >}}</span>
+
+::: {.key-finding}
+**In one line:** At the `1 Dec 2026` LPS commercial-bank guarantee cap (`4.25%` gross, `3.40%` net after `20%` PPh), late-2026 Retail SBN series (`6.75%–7.05%` initial, `6.08%–6.48%` net after `10%` PPh) deliver `+268` to `+308 bps` of net yield pickup—requiring a `7.59%–8.10%` gross bank deposit to break even.
+:::
+
+::: {.study-links}
+[**▶ Simulator**Compare SBN, deposits, LPS caps, and BI-Rate shocks.](simulator.qmd)
+[**Story**Should your savings go into ORI or a deposit?](story.qmd)
+[**Case study**Statutory tax, floating floors, and fee drag across 2024–2026.](case-study.qmd)
+[**Data & code**Frozen CSV/Parquet files, manifest, and scripts.](https://github.com/alfajr666/studies/tree/main/studies/2027-02-09-retail-sbn-calculator)
+:::
+
+## Reproduce
+
+```bash
+git clone https://github.com/alfajr666/studies && cd studies
+uv sync
+just check 2027-02-09-retail-sbn-calculator        # verify frozen data hashes
+just render                # rebuild every page from frozen data
+```
+
+{{< include /_partials/disclaimer.md >}}

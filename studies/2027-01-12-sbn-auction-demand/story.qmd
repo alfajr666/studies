@@ -1,0 +1,211 @@
+---
+title: "The Auctions Where the Government Didn't Get What It Asked For"
+subtitle: "Every second Tuesday, Indonesia's Ministry of Finance puts sovereign bonds up for bid. In 2026, buyers thinned out, demanded higher yields above the secondary curve, and hid in short-term bills."
+date: 2027-01-12
+categories: [bonds, story]
+description: "Across 188 DJPPR SUN & SBSN auctions (2023–Nov 2026), 2026 bid-to-cover fell from 3.12x to 2.03x as June and October tenders missed target and bill demand doubled to 50.5%."
+image: figures/hero.png
+params:
+  cutoff: "2026-11-30"
+---
+
+<span class="piece-tag">Story</span><span class="cutoff-badge">Data as of {{< meta params.cutoff >}}</span>
+
+```{python}
+#| include: false
+import polars as pl
+import plotly.graph_objects as go
+from plotly.subplots import make_subplots
+from qlib.charts import apply_theme, annotate_event, shade_period, GOLD, TEAL, GREY, RED
+
+CUTOFF = "2026-11-30"
+SRC_DJPPR = "DJPPR Ministry of Finance (Hasil Lelang, Rencana Lelang, Daily Benchmarks)"
+
+auc = pl.read_parquet("data/frozen/auctions_summary.parquet")
+mon = pl.read_parquet("data/frozen/auctions_monthly.parquet")
+ser = pl.read_parquet("data/frozen/auction_series.parquet")
+
+sun = auc.filter(pl.col("instrument") == "SUN").sort("auction_date")
+sbsn = auc.filter(pl.col("instrument") == "SBSN").sort("auction_date")
+
+oct27 = auc.filter((pl.col("auction_date") == pl.date(2026, 10, 27)) & (pl.col("instrument") == "SUN")).row(0, named=True)
+jun09 = auc.filter((pl.col("auction_date") == pl.date(2026, 6, 9)) & (pl.col("instrument") == "SUN")).row(0, named=True)
+jun23 = auc.filter((pl.col("auction_date") == pl.date(2026, 6, 23)) & (pl.col("instrument") == "SUN")).row(0, named=True)
+may12 = auc.filter((pl.col("auction_date") == pl.date(2026, 5, 12)) & (pl.col("instrument") == "SUN")).row(0, named=True)
+jun_m = mon.filter((pl.col("year_month") == "2026-06") & (pl.col("instrument") == "ALL")).row(0, named=True)
+nov_m = mon.filter((pl.col("year_month") == "2026-11") & (pl.col("instrument") == "ALL")).row(0, named=True)
+
+y25 = auc.filter(pl.col("year") == 2025)
+y26 = auc.filter(pl.col("year") == 2026)
+```
+
+## Opening
+
+On Tuesday morning, 27 October 2026, Indonesia's Directorate General of Financing and Risk Management (DJPPR) opened a routine conventional government bond (**SUN**) auction looking for an indicative target of **`{python} f"Rp {oct27['indicative_target_idr_t']:.1f} T"`**.
+
+Normally, Jakarta's bond tenders are oversubscribed two or three times over. Two hours later, when the auction window closed at 11:00 WIB, total incoming bids came to just **`{python} f"Rp {oct27['incoming_bids_idr_t']:.2f} T"`** — barely clearing the asking amount. Rather than paying whatever yield the market demanded, the Ministry of Finance awarded only **`{python} f"Rp {oct27['awarded_idr_t']:.2f} T"`** (**`{python} f"{oct27['awarded_to_target'] * 100:.1f}%"`** of target), leaving **`{python} f"Rp {oct27['shortfall_idr_t']:.2f} T"`** on the table at a bid-to-cover ratio of **`{python} f"{oct27['bid_to_cover']:.2f}x"`**.
+
+October wasn't an isolated hiccup. Four months earlier, in **June 2026** — as the rupiah slid toward Rp 18,000 per dollar and Bank Indonesia hiked its policy rate to **5.75%** — **four out of five** sovereign auctions missed their indicative targets. Across the entire month of June, the government asked for **`{python} f"Rp {jun_m['total_target_idr_t']:.1f} T"`** across SUN and Islamic **SBSN** tenders and took home only **`{python} f"Rp {jun_m['total_awarded_idr_t']:.2f} T"`** (**`{python} f"{jun_m['agg_awarded_to_target'] * 100:.1f}%"`** of target).
+
+Headline budget summaries at the end of a year rarely show those misses, because strong calm months make up the difference. Inside the bi-weekly auction tape, however, primary-market stress leaves unmistakable fingerprints.
+
+## What everyone assumed
+
+For most retail investors and equity commentators, Indonesia's sovereign bond auctions look like plumbing that always clears. When the Ministry of Finance announces a calendar target for the year, the assumption is that domestic banks, pension funds, insurers, and Bank Indonesia simply absorb whatever comes to market every Tuesday, alternating between conventional SUN and sharia-compliant SBSN.
+
+And looking only at **2025**, that assumption felt true. Across `47` primary auctions in 2025, investors submitted **`{python} f"Rp {y25['incoming_bids_idr_t'].sum():,.1f} T"`** in bids against **`{python} f"Rp {y25['indicative_target_idr_t'].sum():,.1f} T"`** of targets. The median bid-to-cover sat at **`{python} f"{y25['bid_to_cover'].median():.2f}x"`**, only **3 of 47 auctions (`6.4%`)** awarded below target, and clearing yields landed virtually flat against secondary primary-dealer quotes (**`{python} f"{y25['weighted_tail_bps'].median():+.2f}"` bps** median tail).
+
+Then 2026 arrived — with a **23% larger** cumulative asking slate (**`{python} f"Rp {y26['indicative_target_idr_t'].sum():,.1f} T"`** through November alone) colliding with FX volatility and Bank Indonesia's tightening cycle.
+
+## What the data shows
+
+```{python}
+#| label: fig-story-1
+#| fig-cap: "Primary auction bid-to-cover compressed sharply in 2026 (median 2.03x vs 3.12x in 2025), led lower by conventional SUN tenders during the March–June tightening shock."
+fig1 = go.Figure()
+fig1.add_hline(y=2.0, line=dict(color=GREY, width=1, dash="dot"))
+fig1.add_trace(
+    go.Scatter(
+        x=sbsn["auction_date"].to_list(),
+        y=sbsn["bid_to_cover"].to_list(),
+        name="SBSN (Sukuk)",
+        mode="lines+markers",
+        line=dict(color=TEAL, width=1.8),
+        marker=dict(size=5),
+        hovertemplate="%{x|%d %b %Y} SBSN: %{y:.2f}x<extra></extra>",
+    )
+)
+fig1.add_trace(
+    go.Scatter(
+        x=sun["auction_date"].to_list(),
+        y=sun["bid_to_cover"].to_list(),
+        name="SUN (Conventional)",
+        mode="lines+markers",
+        line=dict(color=GOLD, width=2.4),
+        marker=dict(size=5.5),
+        hovertemplate="%{x|%d %b %Y} SUN: %{y:.2f}x<extra></extra>",
+    )
+)
+below_pts = auc.filter(pl.col("below_target"))
+fig1.add_trace(
+    go.Scatter(
+        x=below_pts["auction_date"].to_list(),
+        y=below_pts["bid_to_cover"].to_list(),
+        name="Below indicative target",
+        mode="markers",
+        marker=dict(color=RED, size=8, line=dict(color="#ffffff", width=1)),
+        hovertemplate="%{x|%d %b %Y} %{text}: %{y:.2f}x<extra></extra>",
+        text=below_pts["instrument"].to_list(),
+    )
+)
+shade_period(fig1, "2026-03-01", "2026-06-30", label="2026 Q1–Q2 shock")
+annotate_event(fig1, "2026-05-20", "BI +50 bps", color=RED)
+fig1.update_yaxes(title_text="Bid-to-cover (x)", range=[0, 7.6])
+fig1.update_layout(height=420, margin=dict(l=55, r=20, t=65, b=85))
+apply_theme(
+    fig1,
+    title="SUN & SBSN bid-to-cover ratios (Jan 2023 – Nov 2026)",
+    source=SRC_DJPPR,
+    cutoff=CUTOFF,
+).show()
+```
+
+Three signals stand out across the **`{python} f"{auc.height}"` primary auctions** (`{python} f"{sun.height}"` SUN and `{python} f"{sbsn.height}"` SBSN) from January 2023 through November 2026:
+
+1. **Demand buffers thinned by a third in 2026:** Overall median bid-to-cover dropped from **`{python} f"{y25['bid_to_cover'].median():.2f}x"`** in 2025 to **`{python} f"{y26['bid_to_cover'].median():.2f}x"`** in 2026. Conventional SUN took the brunt of it: SUN median coverage fell to **`{python} f"{y26.filter(pl.col('instrument') == 'SUN')['bid_to_cover'].median():.2f}x"`**, compared with **`{python} f"{y26.filter(pl.col('instrument') == 'SBSN')['bid_to_cover'].median():.2f}x"`** for sukuk.
+2. **Missed targets returned—and meant something different than in 2023:** At first glance, 2023 actually had *more* below-target auctions (`22` of `48`, or `45.8%`) than 2026 (`7` of `45`, or `15.6%`). Look closer, though, and the two episodes are opposites. In late 2023 (`2023-10-24` and `2023-11-07` SBSN), investors flooded the auctions (`4.06x` and `7.08x` BTC) and DJPPR intentionally awarded only `23%–25%` of target at yields **4 to 13 bps below** the secondary curve—classic issuer price discipline after front-loading the budget. In **May–June and October 2026**, by contrast, misses came alongside thin `1.5x–1.8x` coverage and *positive* tails: buyers simply wanted higher yields than the secondary quote.
+
+```{python}
+#| label: fig-story-2
+#| fig-cap: "After consistently filling or exceeding monthly targets throughout 2025, primary awards fell short of monthly targets in May, June (80% fill), and October 2026."
+mon_25_26 = mon.filter((pl.col("instrument") == "ALL") & (pl.col("year") >= 2025)).sort("year_month")
+bar_colors = [RED if (v is not None and v < 0.96) else GOLD for v in mon_25_26["agg_awarded_to_target"].to_list()]
+fig2 = go.Figure()
+fig2.add_trace(
+    go.Bar(
+        x=mon_25_26["year_month"].to_list(),
+        y=mon_25_26["total_target_idr_t"].to_list(),
+        name="Indicative target (Rp T)",
+        marker_color="#34343e",
+        hovertemplate="%{x} Target: Rp %{y:.1f} T<extra></extra>",
+    )
+)
+fig2.add_trace(
+    go.Bar(
+        x=mon_25_26["year_month"].to_list(),
+        y=mon_25_26["total_awarded_idr_t"].to_list(),
+        name="Awarded nominal (Rp T)",
+        marker_color=bar_colors,
+        hovertemplate="%{x} Awarded: Rp %{y:.1f} T<extra></extra>",
+    )
+)
+fig2.update_layout(barmode="group", height=390, margin=dict(l=55, r=20, t=65, b=85))
+fig2.update_yaxes(title_text="IDR Trillions (nominal)")
+apply_theme(
+    fig2,
+    title="Monthly indicative target vs awarded amount (Jan 2025 – Nov 2026)",
+    source=SRC_DJPPR,
+    cutoff=CUTOFF,
+).show()
+```
+
+## The turn
+
+Here is the real tell in 2026—and it isn't visible in headline issuance totals at all. **Investors stopped bidding for duration and crowded into short-term discount bills.**
+
+Whenever macro uncertainty rises, dealers and banks protect their balance sheets in two ways: they bid at a concession above the secondary curve (creating a positive **auction tail**), and they shift bids from 10-to-30-year fixed-rate bonds (`FR`/`PBS`) into 1-to-12-month discount bills (`SPN`/`SPN-S`) whose prices barely move if Bank Indonesia hikes again.
+
+In 2025, short bills ($\le 1.5\text{Y}$) accounted for just **`{python} f"{y25['bills_bid_share_pct'].mean():.1f}%"`** of incoming bids per auction. In 2026, that average nearly doubled to **`{python} f"{y26['bills_bid_share_pct'].mean():.1f}%"`** — and by **October and November 2026**, short-dated bills soaked up **`48.3%`** and **`{python} f"{nov_m['mean_bills_share_pct']:.1f}%"`** of all incoming bids. At the same time, weighted-average auction tails jumped from **`{python} f"{y25['weighted_tail_bps'].median():+.2f}"` bps** in 2025 to **`{python} f"{y26['weighted_tail_bps'].median():+.2f}"` bps** in 2026, hitting **`+4.83 bps`** in May 2026 and **`+4.42 bps`** in November 2026 even as total awards recovered.
+
+```{python}
+#| label: fig-story-3
+#| fig-cap: "Short-bill (<=1.5Y) bid share surged from an 18.3% average in 2025 to 50.5% by November 2026 while weighted auction tails stayed persistently positive."
+mon_all = mon.filter(pl.col("instrument") == "ALL").sort("year_month")
+fig3 = make_subplots(specs=[[{"secondary_y": True}]])
+fig3.add_trace(
+    go.Bar(
+        x=mon_all["year_month"].to_list(),
+        y=mon_all["mean_bills_share_pct"].to_list(),
+        name="Short-bill (<=1.5Y) share of incoming bids (%)",
+        marker_color="rgba(79, 179, 191, 0.45)",
+        hovertemplate="%{x}: %{y:.1f}% bills<extra></extra>",
+    ),
+    secondary_y=False,
+)
+fig3.add_trace(
+    go.Scatter(
+        x=mon_all["year_month"].to_list(),
+        y=mon_all["mean_tail_bps"].to_list(),
+        name="Mean weighted auction tail (bps)",
+        line=dict(color=GOLD, width=2.5),
+        mode="lines+markers",
+        marker=dict(size=5),
+        hovertemplate="%{x}: %{y:+.2f} bps<extra></extra>",
+    ),
+    secondary_y=True,
+)
+fig3.add_hline(y=0, line=dict(color=GREY, width=1), secondary_y=True)
+fig3.update_yaxes(title_text="Bills share of incoming bids (%)", range=[0, 62], secondary_y=False)
+fig3.update_yaxes(title_text="Mean auction tail (bps)", secondary_y=True)
+fig3.update_layout(height=400, margin=dict(l=55, r=55, t=65, b=85))
+apply_theme(
+    fig3,
+    title="Flight to short bills vs sovereign auction tails (2023 – Nov 2026)",
+    source=SRC_DJPPR,
+    cutoff=CUTOFF,
+).show()
+```
+
+## Why it matters
+
+Primary sovereign auctions are where fiscal supply meets real-time domestic liquidity. Two lessons stand out for bondholders, corporate treasurers, and risk teams:
+
+- **Watch auction tails and tenor mix, not just whether the headline target cleared:** By November 2026, DJPPR comfortably cleared **`{python} f"Rp {nov_m['total_awarded_idr_t']:.1f} T"`** against an **`{python} f"Rp {nov_m['total_target_idr_t']:.1f} T"`** target (`120.8%`), making funding look calm on the surface. Underneath, half of all bids sat in `<=1.5Y` bills and coupon bonds still required a **`+4.42 bps`** average tail over secondary quotes.
+- **Not every below-target auction signals panic:** When DJPPR cuts an award despite `4x–7x` coverage and negative tails (as in October–November 2023), the Ministry is flexing price discipline. Real funding stress shows up when **low BTC (`<1.8x`), target shortfall, and positive tails** flash together—as they did in **May–June and late October 2026**.
+
+::: {.study-links}
+[**▶ Try the simulator**Adjust BTC, target-fill, and tail stress triggers on the frozen data.](simulator.qmd)
+[**Read the case study**Statistical tests, worst-10 auction table, and treasury desk playbook.](case-study.qmd)
+:::
+
+{{< include /_partials/disclaimer.md >}}

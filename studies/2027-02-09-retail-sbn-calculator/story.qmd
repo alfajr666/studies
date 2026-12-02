@@ -1,0 +1,206 @@
+---
+title: "Should Your Savings Go Into ORI or a Deposit?"
+subtitle: "On 1 December 2026, Indonesia's deposit guarantee cap stood at 4.25% while retail sovereign bonds paid up to 7.05%—and the tax gap widened the spread even further."
+date: 2027-02-09
+categories: [bonds, story]
+description: "Why statutory withholding taxes, LPS rate caps, and floating-with-floor coupons turn a modest headline yield edge into a 268–308 bps after-tax gap."
+image: figures/hero.png
+params:
+  cutoff: "2026-12-01"
+---
+
+<span class="piece-tag">Story</span><span class="cutoff-badge">Terms as of {{< meta params.cutoff >}}</span>
+
+```{python}
+#| include: false
+import polars as pl
+import plotly.graph_objects as go
+from qlib.charts import GOLD, TEAL, GREY, GREY_DARK, RED, apply_theme
+
+CUTOFF = "2026-12-01"
+SOURCE = "DJPPR Kemenkeu, LPS (PENG-9/10-DSPB/2026), Bank Indonesia, PP 91/2021"
+
+sbn = pl.read_parquet("data/frozen/retail_sbn_series.parquet")
+bench = pl.read_parquet("data/frozen/rate_benchmarks.parquet")
+grid = pl.read_parquet("data/frozen/comparison_grid.parquet")
+bi_hist = pl.read_parquet("data/frozen/bi_rate_history.parquet")
+
+bmap = {r["benchmark_id"]: r["gross_rate_pct"] for r in bench.iter_rows(named=True)}
+lps_bank_gross = bmap["LPS_BANK_UMUM_IDR"]
+lps_bank_net = lps_bank_gross * 0.80
+lps_bpr_gross = bmap["LPS_BPR_IDR"]
+lps_bpr_net = lps_bpr_gross * 0.80
+bi_now = bmap["BI_RATE"]
+
+ori30_3 = sbn.filter(pl.col("series") == "ORI030T3").row(0, named=True)
+st17_2 = sbn.filter(pl.col("series") == "ST017T2").row(0, named=True)
+st16_2 = sbn.filter(pl.col("series") == "ST016T2").row(0, named=True)
+```
+
+## Opening
+
+On `1 December 2026`, two numbers sat side by side on Indonesian savers' screens. At commercial banks, the Indonesia Deposit Insurance Corporation (`LPS`) updated its Rupiah guarantee ceiling to `{python} f"{lps_bank_gross:.2f}%"` per year (`PENG-9/DSPB/2026`). In the same week, the Ministry of Finance's retail sovereign Sukuk Tabungan series `ST017T2` was in the final days of its primary offering with a `{python} f"{st17_2['initial_coupon_pct']:.2f}%"` minimum coupon—and because Bank Indonesia had just raised the BI-Rate to `{python} f"{bi_now:.2f}%"` on `18 November 2026`, its first quarterly reset formula already pointed to `{python} f"{st17_2['proforma_coupon_600_pct']:.2f}%"` (`BI-Rate + 120 bps`).
+
+At first glance, `{python} f"{lps_bank_gross:.2f}%"` versus `{python} f"{ori30_3['initial_coupon_pct']:.2f}%"` (on `ORI030T3`) or `{python} f"{st17_2['initial_coupon_pct']:.2f}%"` (on `ST017T2`) looks like a straightforward two-and-a-half-percentage-point difference. In reality, Indonesian tax law widens that gap before a single rupiah hits your account.
+
+## What everyone assumed
+
+Most retail savers compare bank time deposits, retail government bonds (`SBN Ritel`), and bond mutual funds using the headline gross percentage printed on a bank banner or mobile app. Under that mental shortcut, a `{python} f"{lps_bank_gross:.2f}%"` bank deposit trails `ORI030T3` (`{python} f"{ori30_3['initial_coupon_pct']:.2f}%"`) by `{python} f"{(ori30_3['initial_coupon_pct'] - lps_bank_gross) * 100:.0f} bps"`, and a promotional `6.00%` digital-bank deposit looks only `{python} f"{(ori30_3['initial_coupon_pct'] - 6.00) * 100:.0f} bps"` behind.
+
+That shortcut misses two structural rules:
+
+1. **The `2×` tax wedge:** Bank deposit interest above `Rp 7.5 million` faces a `20%` final withholding tax (`PP No. 131/2000` jo. `PP No. 123/2015`). Sovereign retail bond coupons face half that rate—`10%` final tax (`PP No. 91/2021`).
+2. **The all-or-nothing LPS cliff:** Under `PLPS No. 1/2023` and `PENG-9/DSPB/2026`, accepting a deposit rate even `1 bp` above `{python} f"{lps_bank_gross:.2f}%"` at a commercial bank—or holding more than `Rp 2 billion` at a single bank—voids the **entire** LPS deposit guarantee, not just the excess slice.
+
+## What the data shows
+
+Once you apply statutory withholding taxes and fund expense ratios to the `2026-12-01` market terms, the ranking shifts sharply. On `{python} f"{lps_bank_gross:.2f}%"`, an LPS-insured commercial bank deposit nets `{python} f"{lps_bank_net:.2f}%"` (`Rp 283,333` per month on `Rp 100 million`). `ORI030T3` at `{python} f"{ori30_3['initial_coupon_pct']:.2f}%"` nets `{python} f"{ori30_3['net_coupon_initial_pct']:.2f}%"` (`Rp 517,500` per month on `Rp 100 million`), while `ST017T2` nets `{python} f"{st17_2['net_coupon_initial_pct']:.2f}%"` at its floor and `{python} f"{st17_2['net_coupon_600_pct']:.2f}%"` at a `{python} f"{bi_now:.2f}%"` BI-Rate.
+
+```{python}
+#| label: fig-story-net-yields
+#| fig-cap: "After 10% vs 20% withholding tax and 1.0% mutual-fund fees, late-2026 Retail SBN out-earn LPS-capped commercial bank deposits by 268 to 317 bps."
+base0 = grid.filter(pl.col("bi_shock_bps") == 0)
+rows = {r["instrument"]: r for r in base0.iter_rows(named=True)}
+
+items = [
+    ("Bank Umum Deposit (4.25% LPS Cap)", rows["Deposit (LPS Bank Umum Cap)"], GREY_DARK),
+    ("Promo Deposit (6.00%, No LPS)", rows["Promo Bank Deposit (6.00%, Uninsured)"], RED),
+    ("BPR Deposit (6.50% LPS Cap)", rows["Deposit (LPS BPR Cap)"], GREY),
+    ("RDPU 12M SRBI (6.84%, 0.75% TER)", rows["RDPU Money-Market Fund (12M SRBI, 0.75% TER)"], TEAL),
+    ("RDPT 5Y SBN (7.54%, 1.0% TER)", rows["RDPT Fixed-Income Fund (5Y SBN, 1.0% TER)"], TEAL),
+    ("SR025T3 (3Y Sharia Fixed)", rows["SR025T3"], GOLD),
+    ("ORI030T3 (3Y Fixed)", rows["ORI030T3"], GOLD),
+    ("ST017T2 (2Y Floating @ 6.00% BI)", rows["ST017T2"], GOLD),
+    ("ST017T4 (4Y Floating @ 6.00% BI)", rows["ST017T4"], GOLD),
+]
+
+labels = [x[0] for x in items]
+gross_vals = [x[1]["gross_yield_pct"] for x in items]
+net_vals = [x[1]["net_yield_pct"] for x in items]
+colors = [x[2] for x in items]
+
+fig = go.Figure()
+fig.add_trace(
+    go.Bar(
+        y=labels,
+        x=gross_vals,
+        orientation="h",
+        name="Headline Gross Yield (%)",
+        marker_color="rgba(138, 138, 147, 0.25)",
+        hovertemplate="%{y}<br>Gross: %{x:.2f}%<extra></extra>",
+    )
+)
+fig.add_trace(
+    go.Bar(
+        y=labels,
+        x=net_vals,
+        orientation="h",
+        name="Net After-Tax / After-TER Yield (%)",
+        marker_color=colors,
+        text=[f"{v:.2f}%" for v in net_vals],
+        textposition="outside",
+        hovertemplate="%{y}<br>Net: %{x:.2f}%<extra></extra>",
+    )
+)
+fig.update_layout(
+    barmode="overlay",
+    height=430,
+    xaxis=dict(title="Annualized Yield (% p.a.)", range=[0, 8.8]),
+    margin=dict(l=245, r=45, t=60, b=75),
+)
+apply_theme(
+    fig,
+    title="Gross vs Net After-Tax Yield Across Retail Fixed-Income Options",
+    source=SOURCE,
+    cutoff=CUTOFF,
+).show()
+```
+
+Because bank deposits lose `20%` to tax while sovereign coupons lose `10%`, matching a Retail SBN coupon after tax requires a bank deposit rate equal to `0.90 / 0.80 = 1.125×` the SBN coupon. For `ORI030T3` (`{python} f"{ori30_3['initial_coupon_pct']:.2f}%"`), a commercial bank would have to pay `{python} f"{ori30_3['breakeven_deposit_initial_pct']:.2f}%"` gross just to tie after tax—`{python} f"{(ori30_3['breakeven_deposit_initial_pct'] - lps_bank_gross) * 100:.0f} bps"` above the `LPS` commercial-bank cap. For `ST017T2` at a `6.00%` BI-Rate (`{python} f"{st17_2['proforma_coupon_600_pct']:.2f}%"`), the breakeven bank deposit rate reaches `{python} f"{st17_2['breakeven_deposit_600_pct']:.2f}%"`.
+
+## The turn
+
+Look across the full `2024–2026` DJPPR calendar (`21` retail offerings, `42` tranches), and a second advantage appears: **floating-with-floor protection**.
+
+When Bank Indonesia cut the BI-Rate from `6.25%` in mid-2024 down to `4.75%` by late 2025, holders of fixed-rate `ORI028` (`5.35%`) and `ORI029` (`5.45%`) locked in lower coupons, while earlier floating cohorts (`ST012`–`ST014`, `SBR013`–`SBR014`) refused to drop below their launch floors (`6.25%–6.60%`). Then, when the BI-Rate climbed back to `5.75%` in mid-2026 and `6.00%` in November 2026, floating series `ST016T2`—issued at a `6.05%` floor in May 2026 (`BI + 130 bps`)—stepped up by `+100 bps` to `7.05%` in August 2026 and stands to reset to `7.30%` at `6.00%` BI-Rate.
+
+```{python}
+#| label: fig-story-history
+#| fig-cap: "Across 2024–2026, floating-with-floor SBR/ST cohorts held their floors during the 2025 easing cycle and repriced higher during 2026 rate hikes."
+fixed_sbn = sbn.filter((pl.col("coupon_type") == "Fixed") & (pl.col("tenor_years").is_in([3])))
+float_sbn = sbn.filter((pl.col("coupon_type") == "Floating with floor") & (pl.col("tenor_years") == 2))
+
+fig2 = go.Figure()
+fig2.add_trace(
+    go.Scatter(
+        x=bi_hist["date"].to_list(),
+        y=bi_hist["bi_rate_pct"].to_list(),
+        mode="lines",
+        line=dict(color=GREY, width=2, shape="hv"),
+        name="BI-Rate (%)",
+    )
+)
+fig2.add_trace(
+    go.Scatter(
+        x=fixed_sbn["offering_start"].to_list(),
+        y=fixed_sbn["initial_coupon_pct"].to_list(),
+        mode="markers+lines",
+        line=dict(color=TEAL, width=2, dash="dot"),
+        marker=dict(size=8, color=TEAL),
+        text=fixed_sbn["series"].to_list(),
+        hovertemplate="%{text}<br>Offer start: %{x}<br>Fixed coupon: %{y:.2f}%<extra></extra>",
+        name="3Y Fixed (ORI/SR)",
+    )
+)
+fig2.add_trace(
+    go.Scatter(
+        x=float_sbn["offering_start"].to_list(),
+        y=float_sbn["initial_coupon_pct"].to_list(),
+        mode="markers",
+        marker=dict(size=9, color=GREY_DARK, line=dict(color=GOLD, width=1.5)),
+        text=float_sbn["series"].to_list(),
+        hovertemplate="%{text}<br>Launch floor: %{y:.2f}%<extra></extra>",
+        name="2Y Floating Launch Floor (SBR/ST)",
+    )
+)
+fig2.add_trace(
+    go.Scatter(
+        x=float_sbn["offering_start"].to_list(),
+        y=float_sbn["proforma_coupon_600_pct"].to_list(),
+        mode="markers",
+        marker=dict(size=10, color=GOLD, symbol="diamond"),
+        text=float_sbn["series"].to_list(),
+        hovertemplate="%{text}<br>Coupon @ 6.00% BI-Rate: %{y:.2f}%<extra></extra>",
+        name="2Y Floating @ 6.00% BI-Rate",
+    )
+)
+fig2.update_layout(
+    height=400,
+    yaxis=dict(title="Rate / Coupon (% p.a.)", range=[4.3, 7.7]),
+    xaxis=dict(title="Offering / Policy Date"),
+    margin=dict(l=60, r=25, t=60, b=85),
+)
+apply_theme(
+    fig2,
+    title="2024–2026 Retail SBN Coupons vs BI-Rate Cycle",
+    source=SOURCE,
+    cutoff=CUTOFF,
+).show()
+```
+
+What about mutual funds? Unit holders in Indonesian fixed-income funds (`RDPT`) pay `0%` tax on redemption (`UU PPh Art. 4(3)(i)`), which sounds tax-free. Yet the fund itself still pays `10%` final tax on its underlying SBN coupons under `PP No. 91/2021` before calculating daily NAV—and charges an annual Total Expense Ratio (`TER`) of roughly `0.75%–1.50%`. At DJPPR's `27 November 2026` 5Y benchmark yield of `7.54%` and a `1.00%` TER, a bond fund's steady-state net carry is `5.79%`—`42 bps` below `ORI030T3` (`6.21%` net) and `69 bps` below `ST017T2` at a `6.00%` BI-Rate (`6.48%` net), while carrying daily duration price swings.
+
+## Why it matters
+
+Bank deposits, retail SBN, and mutual funds solve different jobs rather than competing purely on yield:
+
+- **Emergency cash (< 1 year or instant liquidity):** LPS-insured deposits and money-market funds (`RDPU`) give anytime access without waiting for an early-redemption window or selling in the secondary market.
+- **Core IDR savings (2–6 years):** Retail SBN combines sovereign credit backing (`UU SUN` / `UU SBSN`) with a `10%` statutory tax rate (`PP No. 91/2021`) that bank deposits cannot match inside the `4.25%` LPS guarantee cap.
+- **Rate-cycle flexibility:** `ORI`/`SR` lock fixed coupons and trade in the secondary market (with mark-to-market price risk), while `SBR`/`ST` stay non-tradable with a quarterly floating floor and a `50%` penalty-free early-redemption option halfway through tenor.
+
+::: {.study-links}
+[**▶ Try the simulator**Test your own principal, deposit rate, TER, and BI-Rate shock.](simulator.qmd)
+[**Read the case study**Full 2024–2026 analysis, statutory rules, and limitations.](case-study.qmd)
+:::
+
+{{< include /_partials/disclaimer.md >}}

@@ -1,0 +1,36 @@
+---
+title: "INDOGB Curve Lab"
+subtitle: "How did Indonesia's sovereign yield curve shift in level, slope, and curvature through 2026 — and how did its spread to US Treasuries and ex-post real yield behave?"
+date: 2027-01-24
+categories: [bonds]
+description: "Factor decomposition of Indonesia's government yield curve (2019–Nov 2026): Nelson-Siegel fit (5.4 bps median RMSE), 71.3% 2026 level PCA, -27 bps June inversion, and 3.8–4.4% real 10Y yields."
+image: figures/hero.png
+toc: false
+params:
+  cutoff: "2026-11-30"
+  window: "2019-01-02 → 2026-11-27"
+---
+
+<span class="cutoff-badge">Data as of {{< meta params.cutoff >}} · Window {{< meta params.window >}}</span>
+
+::: {.key-finding}
+**In one line:** Across **1,161 multi-tenor trading days** (`2022-01-07` → `2026-11-27`) of DJPPR primary-dealer benchmarks (`2Y–25Y`), Indonesia's sovereign curve repriced **+167 bps** at the 10-year (`6.03% → 7.70%`) and **+224 bps** at the 2-year (`4.69% → 6.93%`) in 2026 — temporarily inverting **2s10s to −27 bps** in June before settling into a humped plateau, with **71.3%** of 2026 daily variance explained by parallel level shifts (PC1) and **+3.8% to +4.4%** ex-post real 10Y yields.
+:::
+
+::: {.study-links}
+[**▶ Simulator**Pick any historical curve snapshot, shock level/slope/curvature, and compute Duration + Convexity P&L.](simulator.qmd)
+[**Story**How Indonesia's yield curve bent in 2026: from +134 bps steepness to a June inversion.](story.qmd)
+[**Case study**Nelson-Siegel & PCA factor decomposition, UST spreads, and real yields across 2019–2026.](case-study.qmd)
+[**Data & code**Frozen Parquet/CSV tables, manifest, and offline parser.](https://github.com/alfajr666/studies/tree/main/studies/2027-01-24-indogb-curve-lab)
+:::
+
+## Reproduce
+
+```bash
+git clone https://github.com/alfajr666/studies && cd studies
+uv sync
+just check 2027-01-24-indogb-curve-lab   # verify frozen data hashes and cutoff
+just render                               # rebuild every page offline from frozen data
+```
+
+{{< include /_partials/disclaimer.md >}}
