@@ -1,0 +1,326 @@
+---
+title: "Simulator · Listing Readiness Scorecard"
+subtitle: "Adjust scorecard weights, order size, and listing guardrails to re-rank all 50 Binance USDⓈ-M perpetuals live."
+date: 2027-01-04
+categories: [crypto, simulator]
+description: "Interactive listing-committee scorecard simulator on 2.02M frozen Binance orderbook snapshots across 50 USDT perpetuals."
+toc: false
+params:
+  cutoff: "2026-11-30"
+  window: "2026-11-17 → 2026-11-30"
+---
+
+<span class="piece-tag">Simulator</span><span class="cutoff-badge">Data as of {{< meta params.cutoff >}} · Window {{< meta params.window >}}</span>
+
+Set the weight on each liquidity dimension, choose a target market-order clip (`$50k` to `$5M`), and adjust the committee's score and hard execution guardrails. All 50 contracts re-rank and re-classify into **Ready**, **Conditional**, and **Not ready** directly in your browser from the frozen 14-day orderbook dataset—nothing leaves your machine.
+
+```{ojs}
+//| echo: false
+scorecardRaw = FileAttachment("data/frozen/token_scorecard.csv").csv({typed: true})
+slippageRaw = FileAttachment("data/frozen/slippage_curves.csv").csv({typed: true})
+gold = "#d4a843"; teal = "#4fb3bf"; grey = "#8a8a93"; red = "#d9534f"; grid = "#24242a"
+
+orderMap = new Map([
+  ["$50,000", {size: 50000, zCol: "z_exec_50k", slipCol: "slip_50k_bps", label: "$50k"}],
+  ["$250,000", {size: 250000, zCol: "z_exec_250k", slipCol: "slip_250k_bps", label: "$250k"}],
+  ["$1,000,000", {size: 1000000, zCol: "z_exec_1m", slipCol: "slip_1m_bps", label: "$1M"}],
+  ["$5,000,000", {size: 5000000, zCol: "z_exec_5m", slipCol: "slip_5m_bps", label: "$5M"}]
+])
+```
+
+::: {.sim-panel}
+```{ojs}
+//| echo: false
+viewof wDepth = Inputs.range([0, 100], {value: 30, step: 5, label: "Weight: ±2% Depth"})
+viewof wExec = Inputs.range([0, 100], {value: 25, step: 5, label: "Weight: Execution / Slippage"})
+viewof wStab = Inputs.range([0, 100], {value: 20, step: 5, label: "Weight: Depth Stability (CV)"})
+viewof wRes = Inputs.range([0, 100], {value: 15, step: 5, label: "Weight: Shock Resilience"})
+viewof wVolDepth = Inputs.range([0, 100], {value: 10, step: 5, label: "Weight: Vol/Depth Sanity"})
+
+viewof orderChoice = Inputs.select(["$50,000", "$250,000", "$1,000,000", "$5,000,000"], {
+  value: "$250,000",
+  label: "Target order size"
+})
+viewof readyScoreMin = Inputs.range([40, 80], {value: 60, step: 1, label: "Ready min score"})
+viewof condScoreMin = Inputs.range([20, 65], {value: 42, step: 1, label: "Conditional min score"})
+viewof readyDepthM = Inputs.range([0.2, 10.0], {value: 1.5, step: 0.1, label: "Ready min thinner ±2% depth ($M)"})
+viewof readyMaxSlip = Inputs.range([5, 150], {value: 25, step: 5, label: "Ready max slippage (bps)"})
+viewof useGuardrails = Inputs.toggle({value: true, label: "Enforce hard depth & slippage guardrails"})
+viewof sectorFilter = Inputs.select(["All sectors", "Major", "L1/Infra", "DeFi/L2", "AI/Modular", "Meme", "Gaming/Alt"], {
+  value: "All sectors",
+  label: "Filter table by sector"
+})
+```
+<small style="color:#8a8a93; font-family: 'IBM Plex Mono', monospace;">Weights are normalized automatically to 100%. Published baseline: <strong>30 / 25 / 20 / 15 / 10</strong> · Order size <strong>$250,000</strong> · Ready <strong>score ≥ 60, thinner ±2% depth ≥ $1.5M, slip ≤ 25 bps</strong> · Conditional <strong>score ≥ 42, thinner ±2% depth ≥ $0.4M, slip ≤ 3× Ready cap (75 bps)</strong>.</small>
+:::
+
+```{ojs}
+//| echo: false
+function rescoreUniverse(rows, slipRows, weights, ordSpec, cuts, enforceGuardrails) {
+  const rawSum = weights.depth + weights.exec + weights.stab + weights.res + weights.volDepth;
+  const norm = rawSum > 0
+    ? {
+        depth: weights.depth / rawSum,
+        exec: weights.exec / rawSum,
+        stab: weights.stab / rawSum,
+        res: weights.res / rawSum,
+        volDepth: weights.volDepth / rawSum
+      }
+    : {depth: 0.2, exec: 0.2, stab: 0.2, res: 0.2, volDepth: 0.2};
+
+  const slipLookup = new Map();
+  for (const s of slipRows) {
+    if (s.order_size_usd === ordSpec.size) {
+      slipLookup.set(s.symbol, s);
+    }
+  }
+
+  const effCondScore = Math.min(cuts.condScore, cuts.readyScore);
+  const readyDepthUsd = cuts.readyDepthM * 1e6;
+  const condDepthUsd = Math.min(400_000, readyDepthUsd);
+  const condMaxSlip = cuts.readyMaxSlip * 3;
+
+  const scored = rows.map(r => {
+    const compZ =
+      norm.depth * r.z_depth +
+      norm.exec * r[ordSpec.zCol] +
+      norm.stab * r.z_stability +
+      norm.res * r.z_resilience +
+      norm.volDepth * r.z_vol_depth;
+
+    const liveScore = Math.min(100, Math.max(0, 50 + 20 * compZ));
+    const slipBps = r[ordSpec.slipCol];
+    const slipDetail = slipLookup.get(r.symbol);
+
+    let liveTier = "Not ready";
+    if (enforceGuardrails) {
+      if (liveScore >= cuts.readyScore && r.depth_2pct_thinner_usd >= readyDepthUsd && slipBps <= cuts.readyMaxSlip) {
+        liveTier = "Ready";
+      } else if (liveScore >= effCondScore && r.depth_2pct_thinner_usd >= condDepthUsd && slipBps <= condMaxSlip) {
+        liveTier = "Conditional";
+      }
+    } else {
+      if (liveScore >= cuts.readyScore) liveTier = "Ready";
+      else if (liveScore >= effCondScore) liveTier = "Conditional";
+    }
+
+    return {
+      ...r,
+      liveScore,
+      liveTier,
+      selectedSlipBps: slipBps,
+      selectedP95SlipBps: slipDetail ? slipDetail.p95_slip_bps : null,
+      exhaust5Pct: slipDetail ? slipDetail.exhaust_5pct_share : 0
+    };
+  });
+
+  scored.sort((a, b) => b.liveScore - a.liveScore);
+  scored.forEach((d, idx) => {
+    d.liveRank = idx + 1;
+    d.rankDelta = d.rank - d.liveRank; // positive = moved up vs published baseline
+    d.tierChanged = d.liveTier !== d.tier;
+  });
+
+  const nReady = scored.filter(d => d.liveTier === "Ready").length;
+  const nCond = scored.filter(d => d.liveTier === "Conditional").length;
+  const nNot = scored.filter(d => d.liveTier === "Not ready").length;
+  const nFlips = scored.filter(d => d.tierChanged).length;
+
+  const sortedSlip = scored.map(d => d.selectedSlipBps).sort((a, b) => a - b);
+  const medSlip = 0.5 * (sortedSlip[24] + sortedSlip[25]);
+
+  return {scored, norm, nReady, nCond, nNot, nFlips, medSlip, effCondScore, condMaxSlip, condDepthUsd};
+}
+
+ordSpec = orderMap.get(orderChoice)
+sim = rescoreUniverse(
+  scorecardRaw,
+  slippageRaw,
+  {depth: wDepth, exec: wExec, stab: wStab, res: wRes, volDepth: wVolDepth},
+  ordSpec,
+  {readyScore: readyScoreMin, condScore: condScoreMin, readyDepthM, readyMaxSlip},
+  useGuardrails
+)
+```
+
+::: {.sim-readout}
+```{ojs}
+//| echo: false
+top5Text = sim.scored.slice(0, 5).map(d => `${d.symbol.replace("USDT", "")} (${d.liveScore.toFixed(1)})`).join(" · ")
+md`**Tier counts:** **${sim.nReady} Ready** · **${sim.nCond} Conditional** · **${sim.nNot} Not ready** (${sim.nFlips} tier changes vs baseline)  
+**Normalized weights:** Depth ${(sim.norm.depth * 100).toFixed(0)}% · Exec ${(sim.norm.exec * 100).toFixed(0)}% · Stability ${(sim.norm.stab * 100).toFixed(0)}% · Resilience ${(sim.norm.res * 100).toFixed(0)}% · Vol/Depth ${(sim.norm.volDepth * 100).toFixed(0)}%  
+**Top 5:** ${top5Text} · **Universe median ${ordSpec.label} slippage:** ${sim.medSlip.toFixed(2)} bps`
+```
+:::
+
+```{ojs}
+//| echo: false
+Plot.plot({
+  title: `Live Readiness Score Leaderboard (50 USDT Perps · ${ordSpec.label} execution basis)`,
+  style: {background: "transparent", color: "#e6e6e6", fontFamily: "IBM Plex Mono", fontSize: "11px"},
+  width: 820,
+  height: 820,
+  marginLeft: 105,
+  marginRight: 30,
+  grid: true,
+  x: {label: "Live readiness score (0–100)", domain: [0, 100]},
+  y: {label: null, domain: sim.scored.map(d => d.symbol)},
+  color: {
+    domain: ["Ready", "Conditional", "Not ready"],
+    range: [gold, teal, red],
+    legend: true
+  },
+  marks: [
+    Plot.ruleX([sim.effCondScore], {stroke: teal, strokeDasharray: "4,4", strokeOpacity: 0.8}),
+    Plot.ruleX([readyScoreMin], {stroke: gold, strokeDasharray: "4,4", strokeOpacity: 0.9}),
+    Plot.barX(sim.scored, {
+      x: "liveScore",
+      y: "symbol",
+      fill: "liveTier",
+      tip: true,
+      title: d => `#${d.liveRank} ${d.symbol} (${d.sector})\nScore: ${d.liveScore.toFixed(1)} (${d.liveTier})\nBaseline: #${d.rank} (${d.tier})\nThinner ±2% depth: $${(d.depth_2pct_thinner_usd / 1e6).toFixed(2)}M\n${ordSpec.label} slip: ${d.selectedSlipBps.toFixed(2)} bps`
+    })
+  ]
+})
+```
+<small style="color:#8a8a93; font-family: 'IBM Plex Mono', monospace;">Dashed lines show the active Conditional (`{ojs} sim.effCondScore`) and Ready (`{ojs} readyScoreMin`) score cutoffs. Tokens above a score line can still drop a tier when hard depth or slippage guardrails are active.</small>
+
+```{ojs}
+//| echo: false
+volDomain = [1.5e6, 2.5e10]
+refLines = [10, 25].flatMap(ratio => {
+  const x0 = 2e6, x1 = 2e10;
+  return [
+    {ratio: `${ratio}× Vol/Depth`, x: x0, y: x0 / ratio},
+    {ratio: `${ratio}× Vol/Depth`, x: x1, y: x1 / ratio}
+  ];
+})
+
+Plot.plot({
+  title: `24h Volume vs ±2% Orderbook Depth (Log-Log) colored by live tier`,
+  style: {background: "transparent", color: "#e6e6e6", fontFamily: "IBM Plex Mono"},
+  width: 820,
+  height: 430,
+  marginLeft: 68,
+  grid: true,
+  x: {type: "log", label: "Mean daily 24h volume (USD, log scale)", domain: volDomain},
+  y: {type: "log", label: "Median ±2% depth (USD, log scale)", domain: [1.5e5, 1e9]},
+  color: {
+    domain: ["Ready", "Conditional", "Not ready"],
+    range: [gold, teal, red],
+    legend: true
+  },
+  marks: [
+    Plot.line(refLines.filter(d => d.ratio === "10× Vol/Depth"), {x: "x", y: "y", stroke: "#55555f", strokeDasharray: "4,4"}),
+    Plot.line(refLines.filter(d => d.ratio === "25× Vol/Depth"), {x: "x", y: "y", stroke: "#55555f", strokeDasharray: "2,4"}),
+    Plot.dot(sim.scored, {
+      x: "mean_daily_vol_usd",
+      y: "depth_2pct_median_usd",
+      fill: "liveTier",
+      stroke: "#0e0e10",
+      r: 5.5,
+      tip: true,
+      title: d => `${d.symbol} (#${d.liveRank} · ${d.liveTier})\n24h Vol: $${(d.mean_daily_vol_usd / 1e6).toFixed(1)}M\n±2% Depth: $${(d.depth_2pct_median_usd / 1e6).toFixed(2)}M\nVol/Depth: ${d.vol_to_depth_2pct.toFixed(1)}×\n${ordSpec.label} slip: ${d.selectedSlipBps.toFixed(1)} bps`
+    }),
+    Plot.text(
+      sim.scored.filter(d => ["BTCUSDT", "ETHUSDT", "SOLUSDT", "DOGEUSDT", "NEARUSDT", "1000PEPEUSDT", "TRXUSDT", "INJUSDT", "GRTUSDT", "DYDXUSDT"].includes(d.symbol)),
+      {
+        x: "mean_daily_vol_usd",
+        y: "depth_2pct_median_usd",
+        text: d => d.symbol.replace("USDT", ""),
+        dx: 8,
+        dy: -6,
+        textAnchor: "start",
+        fill: "#e6e6e6",
+        fontSize: 10
+      }
+    )
+  ]
+})
+```
+<small style="color:#8a8a93; font-family: 'IBM Plex Mono', monospace;">Reference lines mark 10× (upper dashed) and 25× (lower dotted) daily volume-to-depth ratios. Source: Binance Vision bookDepth & 1h klines · Data as of {{< meta params.cutoff >}}.</small>
+
+### Live re-ranked scorecard table
+
+```{ojs}
+//| echo: false
+filteredRows = sectorFilter === "All sectors"
+  ? sim.scored
+  : sim.scored.filter(d => d.sector === sectorFilter)
+
+Inputs.table(filteredRows, {
+  columns: [
+    "liveRank",
+    "rankDelta",
+    "symbol",
+    "sector",
+    "liveTier",
+    "tier",
+    "liveScore",
+    "mean_daily_vol_usd",
+    "depth_2pct_median_usd",
+    "depth_2pct_thinner_usd",
+    "selectedSlipBps",
+    "exhaust5Pct",
+    "depth_2pct_cv",
+    "shock_depth_change_pct",
+    "vol_to_depth_2pct"
+  ],
+  header: {
+    liveRank: "Rank",
+    rankDelta: "Δ Base",
+    symbol: "Symbol",
+    sector: "Sector",
+    liveTier: "Live Tier",
+    tier: "Base Tier",
+    liveScore: "Score",
+    mean_daily_vol_usd: "24h Vol ($M)",
+    depth_2pct_median_usd: "±2% Depth ($M)",
+    depth_2pct_thinner_usd: "Thinner ($M)",
+    selectedSlipBps: `${ordSpec.label} Slip (bps)`,
+    exhaust5Pct: "Exhaust ±5% (%)",
+    depth_2pct_cv: "Depth CV",
+    shock_depth_change_pct: "Shock Δ (%)",
+    vol_to_depth_2pct: "Vol/Depth (×)"
+  },
+  format: {
+    liveRank: d => d,
+    rankDelta: d => (d > 0 ? `+${d}` : `${d}`),
+    liveScore: d => d.toFixed(1),
+    mean_daily_vol_usd: d => (d / 1e6).toFixed(1),
+    depth_2pct_median_usd: d => (d / 1e6).toFixed(2),
+    depth_2pct_thinner_usd: d => (d / 1e6).toFixed(2),
+    selectedSlipBps: d => d.toFixed(2),
+    exhaust5Pct: d => d.toFixed(1),
+    depth_2pct_cv: d => d.toFixed(3),
+    shock_depth_change_pct: d => (d >= 0 ? `+${d.toFixed(2)}` : d.toFixed(2)),
+    vol_to_depth_2pct: d => d.toFixed(1)
+  },
+  rows: 20
+})
+```
+
+## How the model works
+
+Each token is evaluated across **40,320 historical orderbook snapshots** (~30-second cadence across 14 full UTC days from `2026-11-17` to `2026-11-30`) paired with `1h` Binance USDⓈ-M klines (`336` hours per contract). Every dimension is standardized across the 50-contract universe using **winsorized z-scores** (mean `0`, SD `1`, clipped at `±3.0`):
+
+1. **±2% Depth (`z_depth`):** $\log_{10}(\text{median thinner-side }\pm 2\%\text{ depth in USD})$, where thinner-side depth is $\min(\text{bid}_{2\%}, \text{ask}_{2\%})$ at each snapshot.
+2. **Execution / Slippage (`z_exec`):** $-\log_{10}(\text{median VWAP slippage in bps})$ for the selected order size (`$50k`, `$250k`, `$1M`, or `$5M`), modeled via piecewise-linear fill across the six cumulative book shells (`±0.2%`, `1%`, `2%`, `3%`, `4%`, `5%`) and capped at `1,000 bps` if the order exhausts `±5%`.
+3. **Depth Stability (`z_stability`):** $-\text{CV}(\text{depth}_{\pm 2\%})$, penalizing contracts whose resting inventory fluctuates sharply across hours and days.
+4. **Shock Resilience (`z_resilience`):** percentage change in median `±2%` depth during `|1h return| >= 1.0%` shock hours relative to calm hours.
+5. **Volume / Depth Sanity (`z_vol_depth`):** $-\log_{10}(\text{mean daily volume} / \text{median }\pm 2\%\text{ depth})$, penalizing contracts whose reported turnover runs abnormally hot relative to resting orderbook inventory.
+
+The normalized weights $\sum_k w_k = 1$ combine into $Z_i = \sum_k w_k z_{i,k}$ and map linearly to a `0–100` scale:
+
+$$\text{Score}_i = \text{clip}\!\left(50 + 20\, Z_i,\; 0,\; 100\right)$$
+
+When hard guardrails are toggled on, a token must satisfy **both** the score cutoff and the physical book caps: `Ready` requires `score ≥ Ready min`, `thinner ±2% depth ≥ Ready depth floor`, and `slippage ≤ Ready max slip`; `Conditional` requires `score ≥ min(Cond min, Ready min)`, `thinner ±2% depth ≥ min($0.4M, Ready depth floor)`, and `slippage ≤ 3× Ready max slip`.
+
+## Limits of this simulator
+
+- **Cross-sectional z-scores are fixed to this 50-contract cohort:** Changing the weights re-combines pre-computed winsorized z-scores for these 50 contracts rather than re-normalizing a newly added listing candidate.
+- **Single-venue execution model:** Depth and slippage come from Binance USDⓈ-M `bookDepth` snapshots; cross-venue liquidity (e.g., Bybit, OKX, CME) is not aggregated into the fill curve.
+- **No sub-30-second micro-bursts or queue priority:** Snapshots record resting book state roughly every 30 seconds and cannot capture millisecond quote fade during cascading liquidations or hidden iceberg orders.
+- **Static 14-day window:** Scores reflect market-maker inventory during `2026-11-17` → `2026-11-30` UTC; post-listing MM incentives or broader risk-on/risk-off shifts can move a token across tiers.
+
+[← Back to the study](index.qmd) · [Story](story.qmd) · [Case study](case-study.qmd)

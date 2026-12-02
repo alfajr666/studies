@@ -1,0 +1,258 @@
+---
+title: "Simulator · Exchange Withdrawal Stress Tester"
+subtitle: "Adjust outflow shock %, asset-bucket haircuts, and own-token exclusion to see how publicly visible on-chain reserves hold up under a synchronized bank run."
+date: 2027-01-16
+categories: [crypto, simulator]
+description: "Interactive bank-run Liquidity Coverage Ratio (LCR) simulator across 12 major centralized crypto exchanges on frozen 2026-11-30 DefiLlama reserve data."
+toc: false
+params:
+  cutoff: "2026-11-30"
+  window: "2025-12-01 → 2026-11-30"
+---
+
+<span class="piece-tag">Simulator</span><span class="cutoff-badge">Data as of {{< meta params.cutoff >}} · Snapshot {{< meta params.cutoff >}} UTC</span>
+
+Select an exchange (or the 12-exchange aggregate), set a same-day withdrawal shock (`5%–50%` of tracked reserves), and dial custom liquidity haircuts across each asset bucket. Every calculation runs directly in your browser on the frozen `2026-11-30` UTC on-chain reserve snapshots—nothing is transmitted anywhere.
+
+> **Scope note:** All outputs reflect stressed liquidity ratios *under your chosen haircut and outflow assumptions, using publicly visible on-chain reserve snapshots*. Off-chain fiat balances, unmapped custodial cold wallets, and undisclosed off-chain liabilities are not visible in on-chain PoR trackers; no setting implies insolvency for any named exchange.
+
+```{ojs}
+//| echo: false
+compRows = FileAttachment("data/frozen/exchange_composition.csv").csv({typed: true})
+methRows = FileAttachment("data/frozen/methodology_matrix.csv").csv({typed: true})
+gold = "#d4a843"; teal = "#4fb3bf"; grey = "#8a8a93"; red = "#d9534f"; grid = "#24242a"
+exchangeChoices = ["All 12 Exchanges (Aggregate)", ...compRows.map(d => d.exchange)]
+```
+
+::: {.sim-panel}
+```{ojs}
+//| echo: false
+viewof selectedExchange = Inputs.select(exchangeChoices, {value: "All 12 Exchanges (Aggregate)", label: "Exchange focus"})
+viewof outflowPct = Inputs.range([5, 50], {value: 20, step: 1, label: "Same-day outflow shock (%)"})
+viewof hcStable = Inputs.range([0, 100], {value: 1, step: 1, label: "Haircut · Stablecoins (%)"})
+viewof hcBtcEth = Inputs.range([0, 100], {value: 7.5, step: 0.5, label: "Haircut · BTC & ETH (%)"})
+viewof hcLargeCap = Inputs.range([0, 100], {value: 20, step: 1, label: "Haircut · Large Caps (%)"})
+viewof hcOwnToken = Inputs.range([0, 100], {value: 75, step: 1, label: "Haircut · Own Token (%)"})
+viewof hcOtherAlt = Inputs.range([0, 100], {value: 45, step: 1, label: "Haircut · Other Alts (%)"})
+viewof excludeOwnFromLcr = Inputs.toggle({label: "Exclude own tokens from stressed LCR", value: true})
+```
+<small style="color:#8a8a93; font-family: 'IBM Plex Mono', monospace;">Published study defaults = <strong>Base regime</strong> (Stables 1%, BTC/ETH 7.5%, Large Caps 20%, Own Token 75%, Other Alts 45%) · <strong>Conservative</strong> (0% / 5% / 15% / 50% / 30%) · <strong>Severe</strong> (2% / 15% / 35% / 100% / 65%).</small>
+:::
+
+```{ojs}
+//| echo: false
+function computeVenue(row, shockPct, hSt, hBe, hLc, hOwn, hAlt, exclOwn) {
+  const tot = row.total_reserves_usd;
+  const gSt = row.stablecoins_usd;
+  const gBtc = row.btc_usd;
+  const gEth = row.eth_usd;
+  const gLc = row.large_caps_usd;
+  const gOwn = row.own_token_usd;
+  const gAlt = row.other_alts_usd;
+
+  const nSt = gSt * (1 - hSt / 100);
+  const nBtc = gBtc * (1 - hBe / 100);
+  const nEth = gEth * (1 - hBe / 100);
+  const nLc = gLc * (1 - hLc / 100);
+  const nOwn = gOwn * (1 - hOwn / 100);
+  const nAlt = gAlt * (1 - hAlt / 100);
+
+  const hcCashMajor = nSt + nBtc + nEth;
+  const hcNonNative = hcCashMajor + nLc + nAlt;
+  const hcInclOwn = hcNonNative + nOwn;
+  const effectiveLiq = exclOwn ? hcNonNative : hcInclOwn;
+
+  const outflowUsd = tot * (shockPct / 100);
+  const lcr = effectiveLiq / outflowUsd;
+  const lcrInclOwn = hcInclOwn / outflowUsd;
+  const lcrNonNative = hcNonNative / outflowUsd;
+  const cashMajorCov = hcCashMajor / outflowUsd;
+  const stableCov = nSt / outflowUsd;
+
+  const haircutRatioPct = (effectiveLiq / tot) * 100;
+  const haircutInclOwnPct = (hcInclOwn / tot) * 100;
+  const ownIllusionGapPp = ((gOwn) / tot) * 100;
+  const effectiveOwnDragPp = exclOwn ? ownIllusionGapPp : ((gOwn - nOwn) / tot) * 100;
+  const totalDragPp = 100 - haircutRatioPct;
+
+  return {
+    slug: row.slug,
+    exchange: row.exchange,
+    tot,
+    outflowUsd,
+    effectiveLiq,
+    hcNonNative,
+    hcInclOwn,
+    hcCashMajor,
+    nSt,
+    lcr,
+    lcrInclOwn,
+    lcrNonNative,
+    cashMajorCov,
+    stableCov,
+    haircutRatioPct,
+    haircutInclOwnPct,
+    ownIllusionGapPp,
+    effectiveOwnDragPp,
+    totalDragPp,
+    ownTokenPct: row.own_token_pct,
+    ownTickers: row.own_token_tickers,
+    buckets: [
+      {bucket: "Stablecoins", grossB: gSt / 1e9, netB: nSt / 1e9},
+      {bucket: "BTC", grossB: gBtc / 1e9, netB: nBtc / 1e9},
+      {bucket: "ETH", grossB: gEth / 1e9, netB: nEth / 1e9},
+      {bucket: "Large Caps", grossB: gLc / 1e9, netB: nLc / 1e9},
+      {bucket: "Own Token", grossB: gOwn / 1e9, netB: (exclOwn ? 0 : nOwn) / 1e9},
+      {bucket: "Other Alts", grossB: gAlt / 1e9, netB: nAlt / 1e9}
+    ]
+  };
+}
+
+venueResults = compRows
+  .map(r => computeVenue(r, outflowPct, hcStable, hcBtcEth, hcLargeCap, hcOwnToken, hcOtherAlt, excludeOwnFromLcr))
+  .sort((a, b) => b.lcr - a.lcr)
+
+aggSourceRow = ({
+  slug: "all-12",
+  exchange: "All 12 Exchanges (Aggregate)",
+  total_reserves_usd: compRows.reduce((s, r) => s + r.total_reserves_usd, 0),
+  stablecoins_usd: compRows.reduce((s, r) => s + r.stablecoins_usd, 0),
+  btc_usd: compRows.reduce((s, r) => s + r.btc_usd, 0),
+  eth_usd: compRows.reduce((s, r) => s + r.eth_usd, 0),
+  large_caps_usd: compRows.reduce((s, r) => s + r.large_caps_usd, 0),
+  own_token_usd: compRows.reduce((s, r) => s + r.own_token_usd, 0),
+  other_alts_usd: compRows.reduce((s, r) => s + r.other_alts_usd, 0),
+  own_token_pct: (compRows.reduce((s, r) => s + r.own_token_usd, 0) / compRows.reduce((s, r) => s + r.total_reserves_usd, 0)) * 100,
+  own_token_tickers: "BNB, OKB, LEO, MNT/BIT, BGB, GT, MX, HT/HTX, KCS"
+})
+
+focusResult = selectedExchange === "All 12 Exchanges (Aggregate)"
+  ? computeVenue(aggSourceRow, outflowPct, hcStable, hcBtcEth, hcLargeCap, hcOwnToken, hcOtherAlt, excludeOwnFromLcr)
+  : venueResults.find(d => d.exchange === selectedExchange)
+
+focusMeth = selectedExchange === "All 12 Exchanges (Aggregate)"
+  ? null
+  : methRows.find(d => d.exchange === selectedExchange)
+
+nBelowOneLcr = venueResults.filter(d => d.lcr < 1.0).length
+nBelowOneCashMajor = venueResults.filter(d => d.cashMajorCov < 1.0).length
+nBelowOneStable = venueResults.filter(d => d.stableCov < 1.0).length
+```
+
+::: {.sim-readout}
+```{ojs}
+//| echo: false
+fmtB = v => "$" + (v / 1e9).toFixed(2) + "B";
+fmtCov = v => v.toFixed(2) + "×";
+methNote = focusMeth
+  ? ` · PoR methodology score: **${focusMeth.methodology_score.toFixed(1)} / 6.0** (${focusMeth.primary_assurance_model})`
+  : ` · Venues <1.0×: **${nBelowOneLcr}/12** on stressed LCR, **${nBelowOneCashMajor}/12** on Stablecoins+BTC+ETH, **${nBelowOneStable}/12** on Stablecoins only`;
+
+md`**${focusResult.exchange} · ${outflowPct}% same-day outflow (${fmtB(focusResult.outflowUsd)}):**  
+Stressed LCR (${excludeOwnFromLcr ? "excl. own tokens" : "incl. haircut own tokens"}): **${fmtCov(focusResult.lcr)}** · Stablecoin + BTC/ETH coverage: **${fmtCov(focusResult.cashMajorCov)}** · Stablecoin-only coverage: **${fmtCov(focusResult.stableCov)}**  
+Haircut reserve ratio vs 100% headline: **${focusResult.haircutRatioPct.toFixed(1)}%** (${fmtB(focusResult.effectiveLiq)} vs ${fmtB(focusResult.tot)}) · Own-token illusion gap: **${focusResult.ownTokenPct.toFixed(1)} pp** (${focusResult.ownTickers})${methNote}`
+```
+:::
+
+```{ojs}
+//| echo: false
+Plot.plot({
+  title: `Stressed Liquidity Coverage Ratio (LCR) at ${outflowPct}% outflow (${excludeOwnFromLcr ? "non-native assets only" : "incl. haircut own tokens"})`,
+  style: {background: "transparent", color: "#e6e6e6", fontFamily: "IBM Plex Mono"},
+  width: 780,
+  height: 390,
+  marginLeft: 95,
+  marginRight: 55,
+  grid: true,
+  x: {label: "Liquidity Coverage Ratio (× stressed outflow)", domain: [0, Math.max(5.5, d3.max(venueResults, d => Math.max(d.lcr, d.cashMajorCov)) * 1.1)]},
+  y: {label: null, domain: venueResults.map(d => d.exchange)},
+  marks: [
+    Plot.barX(venueResults, {
+      y: "exchange",
+      x: "lcr",
+      fill: d => {
+        if (d.exchange === selectedExchange) return gold;
+        return d.lcr >= 1.0 ? teal : red;
+      },
+      fillOpacity: d => (selectedExchange === "All 12 Exchanges (Aggregate)" || d.exchange === selectedExchange) ? 0.92 : 0.45,
+      tip: true,
+      title: d => `${d.exchange}\nStressed LCR: ${d.lcr.toFixed(2)}×\nCash+Major Cov: ${d.cashMajorCov.toFixed(2)}×\nStablecoin Cov: ${d.stableCov.toFixed(2)}×\nHaircut Ratio: ${d.haircutRatioPct.toFixed(1)}%\nOwn Token: ${d.ownTokenPct.toFixed(1)}%`
+    }),
+    Plot.tickX(venueResults, {
+      y: "exchange",
+      x: "cashMajorCov",
+      stroke: "#e6e6e6",
+      strokeWidth: 2.5
+    }),
+    Plot.ruleX([1.0], {stroke: red, strokeDasharray: "4,4", strokeWidth: 1.5}),
+    Plot.text(venueResults, {
+      y: "exchange",
+      x: "lcr",
+      text: d => `${d.lcr.toFixed(2)}×`,
+      dx: 6,
+      textAnchor: "start",
+      fill: "#e6e6e6",
+      fontSize: 11
+    })
+  ]
+})
+```
+<small style="color:#8a8a93; font-family: 'IBM Plex Mono', monospace;">Bars show broad Stressed LCR; white vertical ticks mark Stablecoins + BTC + ETH coverage only. Red dashed line marks 1.00× full coverage of the selected outflow shock. Source: DefiLlama CEX Transparency · Data as of {{< meta params.cutoff >}} UTC.</small>
+
+```{ojs}
+//| echo: false
+bucketLong = focusResult.buckets.flatMap(d => [
+  {bucket: d.bucket, kind: "Gross On-Chain ($B)", val: d.grossB},
+  {bucket: d.bucket, kind: "Post-Haircut Stressed ($B)", val: d.netB}
+])
+
+Plot.plot({
+  title: `${focusResult.exchange}: Gross vs Post-Haircut Reserves by Asset Bucket ($B)`,
+  style: {background: "transparent", color: "#e6e6e6", fontFamily: "IBM Plex Mono"},
+  width: 780,
+  height: 300,
+  marginLeft: 65,
+  marginBottom: 45,
+  grid: true,
+  x: {label: null, domain: ["Stablecoins", "BTC", "ETH", "Large Caps", "Own Token", "Other Alts"]},
+  fx: {label: null},
+  y: {label: "USD ($ Billions)"},
+  color: {
+    domain: ["Gross On-Chain ($B)", "Post-Haircut Stressed ($B)"],
+    range: [grey, gold],
+    legend: true
+  },
+  marks: [
+    Plot.barY(bucketLong, {
+      x: "kind",
+      y: "val",
+      fx: "bucket",
+      fill: "kind",
+      tip: true
+    }),
+    Plot.ruleY([focusResult.outflowUsd / 1e9], {stroke: red, strokeDasharray: "4,4", strokeWidth: 1.5}),
+    Plot.ruleY([0], {stroke: "#55555f"})
+  ]
+})
+```
+<small style="color:#8a8a93; font-family: 'IBM Plex Mono', monospace;">Red dashed line shows the ${outflowPct}% stressed outflow demand (${fmtB(focusResult.outflowUsd)}). When "Exclude own tokens from stressed LCR" is active, the Own Token post-haircut bar drops to $0.00B in the liquidity buffer.</small>
+
+## How the model works
+
+Every exchange's `2026-11-30` UTC DefiLlama reserve snapshot is partitioned into six mutually exclusive asset buckets that sum to `100%` of publicly tracked on-chain assets ($R_{\text{total}}$): **Stablecoins**, **BTC**, **ETH**, **Large Caps**, **Own Token** (exchange-issued native tokens such as `BNB`, `OKB`, `LEO`, `BGB`, `GT`, `KCS`, `MX`, `HT/HTX`, `MNT/BIT`), and **Other Alts**.
+
+- **Post-haircut liquidity:** For each bucket $b$ with gross USD value $V_b$ and haircut $h_b \in [0, 1]$, stressed realizable value is $V_b (1 - h_b)$. When own-token exclusion is enabled (the default), post-haircut own tokens contribute `$0` to spendable withdrawal liquidity because native exchange tokens correlate negatively with venue stress.
+- **Stressed outflow demand:** Because user-verifiable liability totals are unavailable in a standardized cross-exchange schema, stressed same-day outflows are parameterized as a fraction $s \in [5\%, 50\%]$ of tracked on-chain reserves: $O(s) = s \times R_{\text{total}}$.
+- **Coverage metrics:**
+  - **Stressed LCR:** $\text{LCR} = L_{\text{stressed}} / O(s)$.
+  - **Cash + Major Coverage:** $(V_{\text{stable}}(1 - h_{\text{stable}}) + V_{\text{BTC}}(1 - h_{\text{BE}}) + V_{\text{ETH}}(1 - h_{\text{BE}})) / O(s)$, isolating the three assets depositors overwhelmingly request during fast redemptions.
+  - **Own-Token Illusion Gap:** Gross own-token share ($V_{\text{own}} / R_{\text{total}}$), measuring how much of a `100%` headline reserve figure rests on self-issued collateral.
+
+## Limits of this simulator
+
+- **On-chain visibility only:** DefiLlama tracks publicly tagged on-chain wallets; off-chain fiat bank balances, sovereign T-bills, prime-brokerage custody, and unlabeled cold wallets are excluded.
+- **No off-chain or undisclosed liabilities:** Public wallet snapshots do not reveal off-chain credit lines, legal claims, or unverified customer balances. A ratio above `1.0×` reflects *on-chain asset coverage relative to a modeled fraction of tracked reserves*, not an audit of total solvency.
+- **Static uniform haircuts:** Real liquidation slippage is nonlinear in order size (`$50M` vs `$5B`) and fluctuates with market depth during stress.
+- **No cross-asset withdrawal mismatch:** Depositors may disproportionately redeem stablecoins (`USDT`/`USDC`) rather than withdrawing pro-rata across BTC, ETH, and alts; use the **Stablecoin-only** and **Stablecoin + BTC/ETH** metrics to inspect currency-mismatch sensitivity.
+
+[← Back to the study](index.qmd) · [Story](story.qmd) · [Case study](case-study.qmd)

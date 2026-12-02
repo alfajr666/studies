@@ -1,0 +1,381 @@
+{
+  "study_slug": "2027-01-16-por-withdrawal-stress",
+  "data_cutoff": "2026-11-30",
+  "window_start": "2025-12-01",
+  "window_end": "2026-11-30",
+  "timezone": "UTC",
+  "synthetic": false,
+  "sources": [
+    {
+      "name": "DefiLlama Protocols Directory (CEX universe & exclusions)",
+      "url": "https://api.llama.fi/protocols",
+      "retrieved_at": "2026-12-02T10:50:15.350831Z",
+      "terms_note": "DefiLlama public API (free research & transparency use); on-chain wallets only."
+    },
+    {
+      "name": "DefiLlama CEX Transparency — Binance",
+      "url": "https://api.llama.fi/protocol/binance-cex",
+      "retrieved_at": "2026-12-02T10:50:19.091558Z",
+      "terms_note": "DefiLlama CEX Transparency public API; includes tokensInUsd, tvl, and chainTvls.OwnTokens."
+    },
+    {
+      "name": "DefiLlama CEX Transparency — OKX",
+      "url": "https://api.llama.fi/protocol/okx",
+      "retrieved_at": "2026-12-02T10:50:20.901061Z",
+      "terms_note": "DefiLlama CEX Transparency public API; includes tokensInUsd, tvl, and chainTvls.OwnTokens."
+    },
+    {
+      "name": "DefiLlama CEX Transparency — Bitfinex",
+      "url": "https://api.llama.fi/protocol/bitfinex",
+      "retrieved_at": "2026-12-02T10:50:22.037043Z",
+      "terms_note": "DefiLlama CEX Transparency public API; includes tokensInUsd, tvl, and chainTvls.OwnTokens."
+    },
+    {
+      "name": "DefiLlama CEX Transparency — Bybit",
+      "url": "https://api.llama.fi/protocol/bybit",
+      "retrieved_at": "2026-12-02T10:50:24.458092Z",
+      "terms_note": "DefiLlama CEX Transparency public API; includes tokensInUsd, tvl, and chainTvls.OwnTokens."
+    },
+    {
+      "name": "DefiLlama CEX Transparency — Bitget",
+      "url": "https://api.llama.fi/protocol/bitget",
+      "retrieved_at": "2026-12-02T10:50:26.972350Z",
+      "terms_note": "DefiLlama CEX Transparency public API; includes tokensInUsd, tvl, and chainTvls.OwnTokens."
+    },
+    {
+      "name": "DefiLlama CEX Transparency — Gate",
+      "url": "https://api.llama.fi/protocol/gate",
+      "retrieved_at": "2026-12-02T10:50:35.806463Z",
+      "terms_note": "DefiLlama CEX Transparency public API; includes tokensInUsd, tvl, and chainTvls.OwnTokens."
+    },
+    {
+      "name": "DefiLlama CEX Transparency — Gemini",
+      "url": "https://api.llama.fi/protocol/gemini",
+      "retrieved_at": "2026-12-02T10:50:37.659575Z",
+      "terms_note": "DefiLlama CEX Transparency public API; includes tokensInUsd, tvl, and chainTvls.OwnTokens."
+    },
+    {
+      "name": "DefiLlama CEX Transparency — MEXC",
+      "url": "https://api.llama.fi/protocol/mexc",
+      "retrieved_at": "2026-12-02T10:50:40.519275Z",
+      "terms_note": "DefiLlama CEX Transparency public API; includes tokensInUsd, tvl, and chainTvls.OwnTokens."
+    },
+    {
+      "name": "DefiLlama CEX Transparency — Bitstamp",
+      "url": "https://api.llama.fi/protocol/bitstamp",
+      "retrieved_at": "2026-12-02T10:50:42.941957Z",
+      "terms_note": "DefiLlama CEX Transparency public API; includes tokensInUsd, tvl, and chainTvls.OwnTokens."
+    },
+    {
+      "name": "DefiLlama CEX Transparency — HTX",
+      "url": "https://api.llama.fi/protocol/htx",
+      "retrieved_at": "2026-12-02T10:50:45.094136Z",
+      "terms_note": "DefiLlama CEX Transparency public API; includes tokensInUsd, tvl, and chainTvls.OwnTokens."
+    },
+    {
+      "name": "DefiLlama CEX Transparency — KuCoin",
+      "url": "https://api.llama.fi/protocol/kucoin",
+      "retrieved_at": "2026-12-02T10:50:49.289351Z",
+      "terms_note": "DefiLlama CEX Transparency public API; includes tokensInUsd, tvl, and chainTvls.OwnTokens."
+    },
+    {
+      "name": "DefiLlama CEX Transparency — Deribit",
+      "url": "https://api.llama.fi/protocol/deribit",
+      "retrieved_at": "2026-12-02T10:50:50.012711Z",
+      "terms_note": "DefiLlama CEX Transparency public API; includes tokensInUsd, tvl, and chainTvls.OwnTokens."
+    }
+  ],
+  "files": [
+    {
+      "path": "exchange_composition.parquet",
+      "sha256": "fcd77186812b8dd64b45105321d36c51020e0c6737760ccf0c5928896627d603",
+      "rows": 12,
+      "columns": [
+        "slug",
+        "exchange",
+        "snapshot_date_utc",
+        "total_reserves_usd",
+        "non_own_usd",
+        "stablecoins_usd",
+        "btc_usd",
+        "eth_usd",
+        "large_caps_usd",
+        "own_token_usd",
+        "other_alts_usd",
+        "stablecoins_pct",
+        "btc_pct",
+        "eth_pct",
+        "large_caps_pct",
+        "own_token_pct",
+        "other_alts_pct",
+        "non_native_liquid_core_pct",
+        "headline_ratio_pct",
+        "haircut_ratio_conservative_pct",
+        "haircut_ratio_base_pct",
+        "haircut_ratio_severe_pct",
+        "haircut_non_native_conservative_pct",
+        "haircut_non_native_base_pct",
+        "haircut_non_native_severe_pct",
+        "own_token_drag_base_pp",
+        "illiquidity_drag_base_pp",
+        "total_drag_base_pp",
+        "own_token_tickers",
+        "top_token_ticker",
+        "top_token_share_pct",
+        "n_tracked_tokens"
+      ]
+    },
+    {
+      "path": "exchange_composition.csv",
+      "sha256": "73e72b88913d314130672e6564b1b6aa795ba05b6af8be8fc439f7fcb9e6dc62",
+      "rows": 12,
+      "columns": [
+        "slug",
+        "exchange",
+        "snapshot_date_utc",
+        "total_reserves_usd",
+        "non_own_usd",
+        "stablecoins_usd",
+        "btc_usd",
+        "eth_usd",
+        "large_caps_usd",
+        "own_token_usd",
+        "other_alts_usd",
+        "stablecoins_pct",
+        "btc_pct",
+        "eth_pct",
+        "large_caps_pct",
+        "own_token_pct",
+        "other_alts_pct",
+        "non_native_liquid_core_pct",
+        "headline_ratio_pct",
+        "haircut_ratio_conservative_pct",
+        "haircut_ratio_base_pct",
+        "haircut_ratio_severe_pct",
+        "haircut_non_native_conservative_pct",
+        "haircut_non_native_base_pct",
+        "haircut_non_native_severe_pct",
+        "own_token_drag_base_pp",
+        "illiquidity_drag_base_pp",
+        "total_drag_base_pp",
+        "own_token_tickers",
+        "top_token_ticker",
+        "top_token_share_pct",
+        "n_tracked_tokens"
+      ]
+    },
+    {
+      "path": "stress_scenarios.parquet",
+      "sha256": "6f629c83e5686a0f65bd89f6c166b0935c27588c04157cd63f5a64732f4442ad",
+      "rows": 108,
+      "columns": [
+        "slug",
+        "exchange",
+        "regime",
+        "outflow_shock_pct",
+        "outflow_usd",
+        "haircut_non_native_usd",
+        "haircut_total_usd",
+        "haircut_cash_major_usd",
+        "haircut_stablecoins_usd",
+        "lcr_non_native",
+        "lcr_incl_own",
+        "stablecoin_coverage",
+        "cash_major_coverage",
+        "shortfall_non_native_usd",
+        "shortfall_cash_major_usd"
+      ]
+    },
+    {
+      "path": "stress_scenarios.csv",
+      "sha256": "1335e5a415fc25dfd371ddf6d74cf50d7ae9599b3756f956e29a4b8da18eab79",
+      "rows": 108,
+      "columns": [
+        "slug",
+        "exchange",
+        "regime",
+        "outflow_shock_pct",
+        "outflow_usd",
+        "haircut_non_native_usd",
+        "haircut_total_usd",
+        "haircut_cash_major_usd",
+        "haircut_stablecoins_usd",
+        "lcr_non_native",
+        "lcr_incl_own",
+        "stablecoin_coverage",
+        "cash_major_coverage",
+        "shortfall_non_native_usd",
+        "shortfall_cash_major_usd"
+      ]
+    },
+    {
+      "path": "haircut_sensitivity.parquet",
+      "sha256": "d3a8c01414ba2bd4a3a2c7776a8d04ca8e8d2415fb482469f63826738ed09f12",
+      "rows": 36,
+      "columns": [
+        "slug",
+        "exchange",
+        "regime",
+        "headline_ratio_pct",
+        "haircut_total_ratio_pct",
+        "haircut_non_native_ratio_pct",
+        "haircut_cash_major_ratio_pct",
+        "own_token_drag_pp",
+        "non_native_drag_pp",
+        "total_drag_pp",
+        "lcr_20pct_non_native",
+        "cash_major_cov_20pct",
+        "stablecoin_cov_20pct"
+      ]
+    },
+    {
+      "path": "haircut_sensitivity.csv",
+      "sha256": "dc72a39f0b8ab9a751bba140abd7b9fabd7b7336f2ab4e8ee990b4eaab867b30",
+      "rows": 36,
+      "columns": [
+        "slug",
+        "exchange",
+        "regime",
+        "headline_ratio_pct",
+        "haircut_total_ratio_pct",
+        "haircut_non_native_ratio_pct",
+        "haircut_cash_major_ratio_pct",
+        "own_token_drag_pp",
+        "non_native_drag_pp",
+        "total_drag_pp",
+        "lcr_20pct_non_native",
+        "cash_major_cov_20pct",
+        "stablecoin_cov_20pct"
+      ]
+    },
+    {
+      "path": "methodology_matrix.parquet",
+      "sha256": "58bf593b07a78db9942ba3ef4f6a823a35c0e95399eb4557c65e0f39b18775dc",
+      "rows": 12,
+      "columns": [
+        "slug",
+        "exchange",
+        "merkle_tree",
+        "merkle_label",
+        "liabilities_published",
+        "liabilities_label",
+        "zk_proof",
+        "zk_label",
+        "third_party_auditor",
+        "auditor_label",
+        "monthly_cadence",
+        "cadence_label",
+        "negative_balance_proof",
+        "neg_balance_label",
+        "primary_assurance_model",
+        "verification_basis",
+        "public_reference_url",
+        "methodology_score",
+        "methodology_score_max",
+        "total_reserves_usd"
+      ]
+    },
+    {
+      "path": "methodology_matrix.csv",
+      "sha256": "48fb1961c53d7c98776da95214451db5d97af615a37fa79aa1473da42495bd91",
+      "rows": 12,
+      "columns": [
+        "slug",
+        "exchange",
+        "merkle_tree",
+        "merkle_label",
+        "liabilities_published",
+        "liabilities_label",
+        "zk_proof",
+        "zk_label",
+        "third_party_auditor",
+        "auditor_label",
+        "monthly_cadence",
+        "cadence_label",
+        "negative_balance_proof",
+        "neg_balance_label",
+        "primary_assurance_model",
+        "verification_basis",
+        "public_reference_url",
+        "methodology_score",
+        "methodology_score_max",
+        "total_reserves_usd"
+      ]
+    },
+    {
+      "path": "reserves_history.parquet",
+      "sha256": "d114d2888c59eea99670abd8998f83a28960f72718fde94d2f8990fb5e45ec2d",
+      "rows": 648,
+      "columns": [
+        "date",
+        "slug",
+        "exchange",
+        "total_reserves_usd",
+        "stablecoins_usd",
+        "btc_usd",
+        "eth_usd",
+        "large_caps_usd",
+        "own_token_usd",
+        "other_alts_usd",
+        "stablecoins_pct",
+        "btc_eth_pct",
+        "own_token_pct",
+        "non_native_liquid_core_pct",
+        "haircut_non_native_base_pct",
+        "haircut_ratio_base_pct",
+        "cash_major_cov_20pct_base"
+      ]
+    },
+    {
+      "path": "reserves_history.csv",
+      "sha256": "c0fc2bff520715a306cef838f08fc2ba3a47ceee04f6463d40ceec8ed730ace9",
+      "rows": 648,
+      "columns": [
+        "date",
+        "slug",
+        "exchange",
+        "total_reserves_usd",
+        "stablecoins_usd",
+        "btc_usd",
+        "eth_usd",
+        "large_caps_usd",
+        "own_token_usd",
+        "other_alts_usd",
+        "stablecoins_pct",
+        "btc_eth_pct",
+        "own_token_pct",
+        "non_native_liquid_core_pct",
+        "haircut_non_native_base_pct",
+        "haircut_ratio_base_pct",
+        "cash_major_cov_20pct_base"
+      ]
+    },
+    {
+      "path": "exclusions_universe.parquet",
+      "sha256": "3ead746ce4d45f9518b1403b0a3a77e2775b6a5c9fd3bb95a9a33fbbc09b9cf8",
+      "rows": 6,
+      "columns": [
+        "slug",
+        "exchange",
+        "defillama_tvl_usd",
+        "defillama_chains_count",
+        "category_note",
+        "exclusion_reason"
+      ]
+    },
+    {
+      "path": "exclusions_universe.csv",
+      "sha256": "d4353865157b82781ce497173ba468618fc969fada7919113f2a4a01f3672315",
+      "rows": 6,
+      "columns": [
+        "slug",
+        "exchange",
+        "defillama_tvl_usd",
+        "defillama_chains_count",
+        "category_note",
+        "exclusion_reason"
+      ]
+    }
+  ],
+  "notes": "12 major centralized crypto exchanges from DefiLlama CEX Transparency snapshots (2025-12-01 to 2026-11-30 UTC), normalized into 6 mutually exclusive asset buckets (stablecoins, BTC, ETH, large_caps, own_token, other_alts) with 100% reconciliation, three published haircut schedules (Conservative/Base/Severe), 10%/20%/30% withdrawal stress LCR tables, weekly 12-month composition history, exclusions register, and a 6-criterion public PoR methodology quality matrix. Strictly on-chain visible assets only."
+}

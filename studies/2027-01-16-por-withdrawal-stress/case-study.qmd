@@ -1,0 +1,483 @@
+---
+title: "Case study · An Exchange Liquidity Coverage Ratio Built from Public Reserve Data"
+subtitle: "Given publicly visible on-chain reserve snapshots, how well could major centralized exchanges cover a 10%, 20%, or 30% same-day client outflow from haircut, non-native liquid assets, and how much do own-token holdings flatter headline reserve totals?"
+date: 2027-01-18
+categories: [crypto, case-study]
+description: "Practitioner liquidity stress test of 12 major centralized crypto exchanges on 2026-11-30 DefiLlama reserve data: 6-bucket taxonomy, haircuts, 10/20/30% LCRs, and PoR methodology audit."
+image: figures/hero.png
+params:
+  cutoff: "2026-11-30"
+  window: "2025-12-01 → 2026-11-30"
+---
+
+<span class="piece-tag">Case study</span><span class="cutoff-badge">Data as of {{< meta params.cutoff >}} · Window {{< meta params.window >}}</span>
+
+```{python}
+#| include: false
+import polars as pl
+import plotly.graph_objects as go
+from plotly.subplots import make_subplots
+from IPython.display import Markdown
+from qlib.charts import apply_theme, GOLD, TEAL, GREY, GREY_DARK, RED
+
+CUTOFF = "2026-11-30"
+SOURCE = "DefiLlama CEX Transparency & public exchange PoR disclosures"
+
+comp = pl.read_parquet("data/frozen/exchange_composition.parquet")
+stress = pl.read_parquet("data/frozen/stress_scenarios.parquet")
+sens = pl.read_parquet("data/frozen/haircut_sensitivity.parquet")
+meth = pl.read_parquet("data/frozen/methodology_matrix.parquet")
+hist = pl.read_parquet("data/frozen/reserves_history.parquet")
+excl = pl.read_parquet("data/frozen/exclusions_universe.parquet")
+
+tot_b = float(comp["total_reserves_usd"].sum()) / 1e9
+own_b = float(comp["own_token_usd"].sum()) / 1e9
+own_share = float(comp["own_token_usd"].sum() / comp["total_reserves_usd"].sum() * 100.0)
+stables_b = float(comp["stablecoins_usd"].sum()) / 1e9
+btc_b = float(comp["btc_usd"].sum()) / 1e9
+eth_b = float(comp["eth_usd"].sum()) / 1e9
+lcap_b = float(comp["large_caps_usd"].sum()) / 1e9
+alts_b = float(comp["other_alts_usd"].sum()) / 1e9
+core_b = stables_b + btc_b + eth_b
+core_share = core_b / tot_b * 100.0
+
+agg_base_nn = float((comp["total_reserves_usd"] * comp["haircut_non_native_base_pct"] / 100.0).sum() / comp["total_reserves_usd"].sum() * 100.0)
+agg_sev_nn = float((comp["total_reserves_usd"] * comp["haircut_non_native_severe_pct"] / 100.0).sum() / comp["total_reserves_usd"].sum() * 100.0)
+med_base_nn = float(comp["haircut_non_native_base_pct"].median())
+med_sev_nn = float(comp["haircut_non_native_severe_pct"].median())
+
+by_slug = {r["slug"]: r for r in comp.to_dicts()}
+st20_base = {
+    r["slug"]: r
+    for r in stress.filter((pl.col("regime") == "Base") & (pl.col("outflow_shock_pct") == 20)).to_dicts()
+}
+st30_sev = {
+    r["slug"]: r
+    for r in stress.filter((pl.col("regime") == "Severe") & (pl.col("outflow_shock_pct") == 30)).to_dicts()
+}
+
+start_tot_b = float(hist.filter(pl.col("date") == "2025-12-01")["total_reserves_usd"].sum()) / 1e9
+end_tot_b = float(hist.filter(pl.col("date") == "2026-11-30")["total_reserves_usd"].sum()) / 1e9
+```
+
+::: {.key-finding}
+**Summary**
+
+- **Own tokens and illiquidity cut headline totals sharply:** Across 12 major centralized crypto exchanges holding **`{python} f"${tot_b:.2f}B"`** in publicly visible on-chain reserves (`2026-11-30` UTC), **`{python} f"${own_b:.2f}B"` (`{python} f"{own_share:.1f}%"`)** sits in exchange-native tokens. Under Base liquidity haircuts and own-token exclusion, usable non-native reserves compress from `100%` to **`{python} f"{agg_base_nn:.1f}%"`** in aggregate (venue median **`{python} f"{med_base_nn:.1f}%"`**, range `60.5%–92.7%`).
+- **Broad LCR clears `1.0×` at 20%, but Cash+Major currency mismatch emerges:** Under a modeled `20%` same-day withdrawal shock with Base haircuts, all 12 venues show broad non-native LCRs between **`{python} f"{st20_base['bitfinex']['lcr_non_native']:.2f}×"`** (Bitfinex) and **`{python} f"{st20_base['deribit']['lcr_non_native']:.2f}×"`** (Deribit). Narrowing to `Stablecoins + BTC + ETH` reveals asset-concentration divergence: 11 venues exceed `2.62×`, whereas HTX drops to **`{python} f"{st20_base['htx']['cash_major_coverage']:.2f}×"`** (`0.46×` under a `30%` Severe shock) because `72.1%` of its visible on-chain assets sit in `TRON`.
+- **PoR verification standards are non-comparable across venues:** Public assurance scores span **`0.0/6.0`** (wallet-tagging only) and **`2.0–2.5/6.0`** (regulated trust/financial audits without monthly Merkle portals) up to **`5.0–6.0/6.0`** (monthly zero-knowledge Merkle sum trees with user-verifiable liabilities).
+:::
+
+## Context
+
+Post-2022 Proof-of-Reserves (PoR) adoption gave crypto counterparties unprecedented wallet-level transparency into centralized exchange cold and hot addresses. For treasury desks, institutional prime allocators, and exchange risk teams, however, knowing the gross USD mark-to-market value of tagged wallets answers only the first question. It does not separate cash-like withdrawal liquidity from self-issued exchange tokens, measure concentration in correlated altcoins, or standardize how liabilities are attested alongside assets.
+
+In traditional banking supervision, the Basel III Liquidity Coverage Ratio (LCR) addresses that exact gap by matching haircut High-Quality Liquid Assets (HQLA) against modeled 30-day net cash outflows. This study adapts that framework to publicly visible on-chain crypto exchange reserves as of `2026-11-30` UTC, explicitly testing liquidity quality under synchronized `10%`, `20%`, and `30%` same-day outflow shocks.
+
+> **Editorial & scope discipline:** Every metric in this study is presented strictly factually and conditioned on explicit haircut and outflow assumptions applied to publicly visible on-chain reserve snapshots. Off-chain fiat balances, prime-brokerage/custodial cold wallets not publicly disclosed, and undisclosed off-chain liabilities are not visible in on-chain PoR trackers. Nothing in this analysis implies that any named exchange is insolvent or unsafe.
+
+## Problem
+
+Evaluating centralized exchange liquidity from public feeds requires answering three practitioner questions (hypotheses **H1–H3**):
+
+1. **H1 (Own-token & illiquidity haircut drag):** How much do exchange-native tokens (`BNB`, `OKB`, `LEO`, `BGB`, `GT`, `KCS`, `MX`, `HT`/`HTX`, `MNT`/`BIT`) and lower-liquidity altcoins inflate `100%` headline on-chain reserve figures once realistic liquidation haircuts are applied?
+2. **H2 (Liquid core drives stress resilience):** Under `10%`, `20%`, and `30%` same-day withdrawal shocks, is a venue's non-native liquid core (`Stablecoins + BTC + ETH`) the primary determinant of stressed coverage—and where does broad asset coverage diverge from `Stablecoins + BTC + ETH` currency-matched coverage?
+3. **H3 (Methodology non-comparability):** How wide is the dispersion in public PoR liability verification (Merkle trees, zero-knowledge proofs, external auditors, cadence, and negative-balance proofs), and why does that prevent comparing headline ratios 1-for-1 across venues?
+
+## Data
+
+All reserve snapshots were pulled once from public DefiLlama CEX Transparency endpoints (`2025-12-01` → `2026-11-30` UTC) and paired with verified public exchange PoR documentation as of `2026-11-30` UTC. Raw files are frozen offline with SHA-256 verification in `data/frozen/manifest.json`.
+
+| Source | Coverage | Notes |
+|---|---|---|
+| DefiLlama Protocol Directory (`/protocols`) | 84 CEX entries (`2026-11-30` UTC) | Universe ranking & exclusion audit |
+| DefiLlama Per-Exchange Series (`/protocol/{slug}`) | 12 venues × 12 months (`54` weekly/endpoint slices) | `tokensInUsd` + `chainTvls.OwnTokens` |
+| Public Exchange PoR Portals & Filings | 12 venues (`2026-11-30` UTC) | 6-criterion assurance methodology scoring |
+
+### Universe & documented exclusions
+
+We include the **top 12 dedicated centralized crypto exchanges** on DefiLlama with complete `tokensInUsd` asset breakdowns as of `2026-11-30` UTC: **Binance**, **OKX**, **Bitfinex**, **Bybit**, **Bitget**, **Gate**, **Gemini**, **MEXC**, **Bitstamp**, **HTX**, **KuCoin**, and **Deribit**. Six major venues were explicitly excluded and documented in [`exclusions_universe.csv`](data/frozen/exclusions_universe.csv):
+
+```{python}
+#| label: tbl-exclusions
+#| tbl-cap: "Documented exclusions from the 12-exchange on-chain PoR universe as of 2026-11-30 UTC."
+excl_disp = excl.select(
+    [
+        pl.col("exchange").alias("Venue"),
+        pl.col("defillama_tvl_usd").map_elements(lambda v: f"${v/1e9:.2f}B" if v > 0 else "$0.00", return_dtype=pl.Utf8).alias("DefiLlama TVL"),
+        pl.col("category_note").alias("Classification"),
+        pl.col("exclusion_reason").alias("Exclusion Rationale"),
+    ]
+)
+hdr = "| " + " | ".join(excl_disp.columns) + " |\n|" + "---|" * len(excl_disp.columns) + "\n"
+Markdown(hdr + "\n".join("| " + " | ".join(str(v) for v in r) + " |" for r in excl_disp.iter_rows()))
+```
+
+## Approach
+
+For each exchange and timestamp, we reconcile `100%` of positive-valued tokens in DefiLlama's `tokensInUsd` and `chainTvls.OwnTokens` feeds into six mutually exclusive asset buckets:
+
+1. **Stablecoins:** `USDT`, `USDC`, `FDUSD`, `DAI`, `USDE`, `PYUSD`, `RLUSD`, `TUSD`, `EURC`, and tracked bridged/wrapped variants.
+2. **BTC:** Spot `BTC` and wrapped/staked BTC (`WBTC`, `BTCB`, `CBBTC`, `FBTC`, `TBTC`, etc.).
+3. **ETH:** Spot `ETH` and liquid staking/wrapped ETH (`WETH`, `STETH`, `WSTETH`, `WBETH`, `BETH`, etc.).
+4. **Large Caps:** Top non-native liquid L1/L2/DeFi assets (`SOL`, `XRP`, `TRX`, `ADA`, `DOGE`, `TON`, `AVAX`, `LINK`, `SUI`, `XAUT`, etc.).
+5. **Own Token:** Exchange-issued native tokens (`BNB/WBNB` for Binance, `OKB` for OKX, `LEO` for Bitfinex, `MNT/BIT` for Bybit, `BGB` for Bitget, `GT` for Gate, `MX` for MEXC, `HT/HTX` for HTX, `KCS` for KuCoin).
+6. **Other Alts:** All remaining tracked long-tail tokens.
+
+We apply three published haircut schedules (**Conservative**, **Base**, **Severe**) and compute stressed coverage against `10%`, `20%`, and `30%` same-day outflows anchored to each exchange's tracked reserve total $R_{\text{total}}$ (since standardized user-verifiable liability totals are unavailable across all 12 venues).
+
+::: {.callout-note collapse="true"}
+## Method details: haircut schedules & LCR definitions
+
+| Asset Bucket | Conservative | Base | Severe | Liquidity Rationale |
+|---|---:|---:|---:|---|
+| Stablecoins | `0.0%` | `1.0%` | `2.0%` | De-peg / issuer redemption queue friction under stress |
+| BTC & ETH | `5.0%` | `7.5%` | `15.0%` | Deepest spot/perp order books; intraday sell-off slippage |
+| Large Caps | `15.0%` | `20.0%` | `35.0%` | Thinner ±2% market depth during correlated liquidations |
+| Own Token | `50.0%` | `75.0%` | `100.0%` | Wrong-way risk: native token value falls during venue stress |
+| Other Alts | `30.0%` | `45.0%` | `65.0%` | Long-tail market impact & fragmented venue liquidity |
+
+- **Non-native haircut ratio:** $\text{Ratio}_{\text{nn}} = \frac{1}{R_{\text{total}}} \sum_{b \neq \text{own}} V_b (1 - h_b)$.
+- **Stressed LCR (non-native):** $\text{LCR}_{\text{nn}}(s) = \frac{\sum_{b \neq \text{own}} V_b (1 - h_b)}{s \cdot R_{\text{total}}}$ for $s \in \{0.10, 0.20, 0.30\}$.
+- **Cash + Major coverage:** $\text{Cov}_{\text{CM}}(s) = \frac{V_{\text{stable}}(1 - h_{\text{st}}) + V_{\text{BTC}}(1 - h_{\text{BE}}) + V_{\text{ETH}}(1 - h_{\text{BE}})}{s \cdot R_{\text{total}}}$.
+- **Methodology quality score (`0–6`):** Sum of 6 indicators (`1.0` full, `0.5` partial/periodic/regulatory, `0.0` absent): Merkle tree, liabilities published, ZK proof, third-party auditor, monthly cadence, and negative-balance proof.
+:::
+
+## Analysis
+
+### 1. Asset composition across 12 exchanges (`2026-11-30` UTC)
+
+Across the 12 exchanges, publicly visible on-chain reserves total **`{python} f"${tot_b:.2f}B"`**: **`{python} f"${btc_b:.2f}B"` (`34.4%`)** in BTC, **`{python} f"${stables_b:.2f}B"` (`29.5%`)** in stablecoins, **`{python} f"${eth_b:.2f}B"` (`9.3%`)** in ETH, **`{python} f"${lcap_b:.2f}B"` (`9.7%`)** in non-native large caps, **`{python} f"${own_b:.2f}B"` (`14.0%`)** in exchange own tokens, and **`{python} f"${alts_b:.2f}B"` (`2.9%`)** in other altcoins.
+
+```{python}
+#| label: fig-cs-1
+#| fig-cap: "Non-native liquid core (Stablecoins + BTC + ETH) exceeds 80% on Deribit, Gemini, Bitstamp, OKX, and Bybit, while native tokens reach 34.6% on Bitfinex and non-core large caps reach 74.2% on HTX."
+ord1 = comp.sort("non_native_liquid_core_pct", descending=True)
+ex_names = ord1["exchange"].to_list()
+
+fig = go.Figure()
+buckets_plot = [
+    ("stablecoins_pct", "Stablecoins", TEAL),
+    ("btc_pct", "BTC", GOLD),
+    ("eth_pct", "ETH", "#7fb069"),
+    ("large_caps_pct", "Large Caps", GREY),
+    ("other_alts_pct", "Other Alts", "#b07cc6"),
+    ("own_token_pct", "Own Token", RED),
+]
+for col, name, color in buckets_plot:
+    fig.add_bar(
+        y=ex_names,
+        x=ord1[col].to_list(),
+        orientation="h",
+        name=name,
+        marker_color=color,
+    )
+fig.update_layout(
+    barmode="stack",
+    yaxis=dict(autorange="reversed"),
+    xaxis=dict(title="Share of tracked on-chain reserves (%)", range=[0, 100.5]),
+    height=480,
+)
+apply_theme(
+    fig,
+    title="On-chain reserve composition across 12 major exchanges (2026-11-30 UTC)",
+    source=SOURCE,
+    cutoff=CUTOFF,
+).show()
+```
+
+Three structural profiles emerge in @fig-cs-1:
+- **Custody / derivatives majors (`85.5%–99.6%` Cash+Major):** **Deribit (`99.6%`)**, **Gemini (`98.5%`)**, **Bitstamp (`86.1%`)**, **OKX (`85.5%`)**, and **Bybit (`80.2%`)** hold predominantly BTC, ETH, and stablecoins, with `0.0%–5.9%` in native tokens.
+- **Balanced global multi-asset exchanges (`54.7%–78.6%` Cash+Major):** **MEXC (`78.6%`)**, **Binance (`72.1%`)**, **Bitget (`71.3%`)**, **Gate (`57.9%`)**, and **KuCoin (`54.7%`)** hold deep stablecoin and BTC pools alongside `8.8%–15.8%` in own tokens (`MX`, `BNB`, `BGB`, `GT`, `KCS`). Notably, **Binance's `15.77%` `BNB` allocation equals `$20.37B`**, accounting for two-thirds of the entire 12-exchange native-token dollar pool.
+- **Concentrated native or single-ecosystem profiles:** **Bitfinex** holds **`34.6%`** (`$6.02B`) in `LEO` alongside `55.8%` BTC and `2.2%` stablecoins, while **HTX** holds **`74.2%`** in `large_caps` (led by **`72.1%` in `TRON`**) and just **`16.1%`** in `Stablecoins + BTC + ETH`.
+
+### 2. Headline ratio vs Haircut Liquidity Ratio
+
+Decomposing the distance between `100%` headline on-chain reserves and post-haircut non-native liquidity separates **own-token illusion** from **market-depth illiquidity drag**.
+
+```{python}
+#| label: fig-cs-2
+#| fig-cap: "Excluding own tokens and applying Base/Severe market haircuts reduces headline 100% ratios to 60.5%–92.7% (Base) and 55.7%–85.4% (Severe), with Bitfinex, Gate, HTX, KuCoin, and Binance experiencing the largest drags."
+ord2 = comp.sort("haircut_non_native_base_pct", descending=True)
+
+fig = go.Figure()
+fig.add_bar(
+    y=ord2["exchange"].to_list(),
+    x=ord2["haircut_non_native_severe_pct"].to_list(),
+    orientation="h",
+    name="Severe non-native ratio (%)",
+    marker_color=GOLD,
+)
+fig.add_bar(
+    y=ord2["exchange"].to_list(),
+    x=(ord2["haircut_non_native_base_pct"] - ord2["haircut_non_native_severe_pct"]).to_list(),
+    orientation="h",
+    name="Base − Severe cushion (pp)",
+    marker_color=TEAL,
+)
+fig.add_bar(
+    y=ord2["exchange"].to_list(),
+    x=ord2["illiquidity_drag_base_pp"].to_list(),
+    orientation="h",
+    name="Non-native illiquidity drag, Base (pp)",
+    marker_color=GREY,
+)
+fig.add_bar(
+    y=ord2["exchange"].to_list(),
+    x=ord2["own_token_pct"].to_list(),
+    orientation="h",
+    name="Own-token share excluded (pp)",
+    marker_color=RED,
+)
+fig.update_layout(
+    barmode="stack",
+    yaxis=dict(autorange="reversed"),
+    xaxis=dict(title="Percentage of 100% headline tracked reserves (%)", range=[0, 102]),
+    height=480,
+)
+apply_theme(
+    fig,
+    title="Headline 100% reserves vs Base & Severe non-native haircut ratios",
+    source=SOURCE,
+    cutoff=CUTOFF,
+).show()
+```
+
+In aggregate across all `$220.64B`, **Base non-native reserves total `$174.56B` (`79.1%`)** and **Severe non-native reserves total `$162.15B` (`73.5%`)**. On **Bitfinex**, `LEO` alone drives a `34.6 pp` exclusion (`26.0 pp` drag even if valued at a 75% Base haircut), leaving a **`60.5%`** Base non-native ratio (`55.7%` Severe). On **Binance**, `BNB` removes `15.8 pp` and non-native haircuts remove `6.3 pp`, yielding **`78.0%`** Base (`72.8%` Severe). Conversely, **HTX** loses `9.3 pp` to `HT/HTX` and **`16.1 pp`** to non-native haircuts on its `TRON`-heavy book, landing at **`74.6%`** Base (`62.3%` Severe).
+
+### 3. Liquidity Coverage Ratios under 10%, 20%, and 30% withdrawal shocks
+
+@fig-cs-3 compares stressed LCRs across `10%`, `20%`, and `30%` same-day outflows under Base haircuts, overlaid with `20%` Cash+Major (`Stablecoins + BTC + ETH`) coverage.
+
+```{python}
+#| label: fig-cs-3
+#| fig-cap: "Under Base haircuts, all 12 venues clear 2.4× broad LCR even at a 30% outflow shock, but narrowing the buffer to Stablecoins+BTC+ETH at a 20% outflow drops HTX to 0.75×."
+s10 = stress.filter((pl.col("regime") == "Base") & (pl.col("outflow_shock_pct") == 10)).sort("lcr_non_native", descending=True)
+order_ex = s10["exchange"].to_list()
+
+def _vals_for(shock: int, col: str) -> list[float]:
+    sub = stress.filter((pl.col("regime") == "Base") & (pl.col("outflow_shock_pct") == shock))
+    m = dict(zip(sub["exchange"].to_list(), sub[col].to_list(), strict=True))
+    return [m[e] for e in order_ex]
+
+fig = go.Figure()
+fig.add_bar(x=order_ex, y=_vals_for(10, "lcr_non_native"), name="10% outflow (Broad LCR)", marker_color=TEAL)
+fig.add_bar(x=order_ex, y=_vals_for(20, "lcr_non_native"), name="20% outflow (Broad LCR)", marker_color=GOLD)
+fig.add_bar(x=order_ex, y=_vals_for(30, "lcr_non_native"), name="30% outflow (Broad LCR)", marker_color=GREY)
+fig.add_scatter(
+    x=order_ex,
+    y=_vals_for(20, "cash_major_coverage"),
+    name="20% outflow (Stablecoins + BTC + ETH only)",
+    mode="lines+markers",
+    line=dict(color="#e6e6e6", width=2, dash="dot"),
+    marker=dict(size=9, color=RED),
+)
+fig.add_hline(y=1.0, line=dict(color=RED, dash="dash", width=1.5), annotation_text="1.0× coverage floor", annotation_font_color=RED)
+fig.update_layout(
+    barmode="group",
+    yaxis=dict(title="Coverage multiple (× modeled outflow)", range=[0, 10.2]),
+    height=470,
+)
+apply_theme(
+    fig,
+    title="Stressed non-native LCR across 10%, 20%, and 30% outflows (Base haircuts)",
+    source=SOURCE,
+    cutoff=CUTOFF,
+).show()
+```
+
+Two operational mechanics stand out:
+- **Broad non-native buffers remain >1.0× across 10–30% outflows:** Even under the **`30%` Severe** scenario, broad non-native LCR stays above `1.85×` across all 12 venues (**`1.86×`** Bitfinex, **`2.08×`** HTX, **`2.19×`** Gate, **`2.43×`** Binance, **`2.75×`** OKX/Bybit/Bitstamp, **`2.85×`** Deribit)—reflecting the mechanical fact that `55.7%–85.4%` of non-native assets exceed a `30%` slice of tracked totals.
+- **Currency-mismatch sensitivity matters more than headline depth:** Under a **`20%` Base shock**, **stablecoin-only coverage** separates spot/perp retail venues (**MEXC `2.59×`**, **Bybit `1.92×`**, **OKX `1.79×`**, **Binance `1.65×`**, **Bitget `1.54×`**, **KuCoin `1.44×`**, **Gate `1.03×`**) from BTC-custody or derivatives-margin venues (**Deribit `0.22×`**, **Bitfinex `0.11×`**, **Bitstamp `0.09×`**, **HTX `0.08×`**, **Gemini `0.00×`**). Adding BTC and ETH lifts 11 of 12 exchanges above `2.6×`, leaving **HTX (`0.75×` at 20% Base; `0.46×` at 30% Severe)** as the sole venue whose visible `Stablecoins + BTC + ETH` pool cannot cover a `20%` cash-or-major run without liquidating `TRON` (`72.1%` of reserves) or deploying off-chain liquidity.
+
+### 4. PoR methodology quality matrix
+
+Testing **H3**, @fig-cs-4 maps the six governance and cryptographic criteria across all 12 venues.
+
+```{python}
+#| label: fig-cs-4
+#| fig-cap: "Public PoR verification ranges from 6.0/6.0 (OKX) and 5.0–5.5/6.0 (Binance, Gate) down to 2.0–2.5/6.0 for regulated trust/audit venues and 0.0/6.0 for wallet-tagging-only disclosures."
+dims = [
+    ("merkle_tree", "Merkle Tree"),
+    ("liabilities_published", "Liabilities Published"),
+    ("zk_proof", "ZK-SNARK / STARK"),
+    ("third_party_auditor", "3rd-Party Auditor"),
+    ("monthly_cadence", "Monthly Cadence"),
+    ("negative_balance_proof", "Neg-Balance Proof"),
+]
+m_ord = meth.sort(["methodology_score", "total_reserves_usd"], descending=[True, True])
+z_mat = [[float(row[c]) for c, _ in dims] for row in m_ord.to_dicts()]
+txt_mat = [[f"{v:.1f}" for v in row] for row in z_mat]
+y_lbls = [f"{r['exchange']} ({r['methodology_score']:.1f}/6)" for r in m_ord.to_dicts()]
+
+fig = go.Figure(
+    go.Heatmap(
+        z=z_mat,
+        x=[lbl for _, lbl in dims],
+        y=y_lbls,
+        text=txt_mat,
+        texttemplate="%{text}",
+        colorscale=[[0.0, "#24242a"], [0.5, TEAL], [1.0, GOLD]],
+        zmin=0,
+        zmax=1,
+        showscale=False,
+        xgap=3,
+        ygap=3,
+    )
+)
+fig.update_layout(yaxis=dict(autorange="reversed"), height=460)
+apply_theme(
+    fig,
+    title="Public Proof-of-Reserves methodology quality matrix (1.0 = full, 0.5 = partial, 0.0 = absent)",
+    source=SOURCE,
+    cutoff=CUTOFF,
+).show()
+```
+
+Only **OKX (`6.0/6`)** satisfies all six criteria simultaneously (monthly encrypted Merkle sum tree, open-source zk-STARK verifier proving non-negative user balances, published liabilities across 22+ assets, and Hacken validation). **Gate (`5.5/6`)** and **Binance (`5.0/6`)** operate full ZK-Merkle systems, with Binance self-publishing without an external auditor following Mazars' 2022 exit. **Bybit (`4.5/6`)** and **MEXC (`4.5/6`)** pair standard Merkle trees with monthly Hacken audits. By contrast, **Gemini (`2.5/6`)**, **Deribit (`2.5/6`)**, and **Bitstamp (`2.0/6`)** rely on regulated trust charters or Big Four financial audits rather than monthly self-verifiable cryptographic trees—underscoring that low PoR tooling scores on regulated venues reflect a different assurance model rather than weaker asset quality.
+
+### 5. Haircut sensitivity and 12-month reserve composition drift
+
+Finally, @fig-cs-5 tests sensitivity across the three haircut schedules alongside weekly 12-month composition drift (`2025-12-01` → `2026-11-30` UTC).
+
+```{python}
+#| label: fig-cs-5
+#| fig-cap: "Haircut sensitivity widens sharply for alt- and own-token-heavy books, while 12-month trajectories show Bybit cutting own-token share from 14.1% to 3.1% and HTX's liquid core falling from 46.4% to 16.1%."
+fig = make_subplots(
+    rows=1,
+    cols=2,
+    column_widths=[0.46, 0.54],
+    subplot_titles=("Non-native ratio across haircut regimes (%)", "12-month liquid core share (% Stables+BTC+ETH)"),
+    horizontal_spacing=0.12,
+)
+
+c_ord = comp.sort("haircut_non_native_base_pct", descending=True)
+fig.add_scatter(
+    x=c_ord["haircut_non_native_conservative_pct"].to_list(),
+    y=c_ord["exchange"].to_list(),
+    mode="markers",
+    name="Conservative",
+    marker=dict(color=TEAL, size=9),
+    row=1,
+    col=1,
+)
+fig.add_scatter(
+    x=c_ord["haircut_non_native_base_pct"].to_list(),
+    y=c_ord["exchange"].to_list(),
+    mode="markers",
+    name="Base",
+    marker=dict(color=GOLD, size=10, symbol="diamond"),
+    row=1,
+    col=1,
+)
+fig.add_scatter(
+    x=c_ord["haircut_non_native_severe_pct"].to_list(),
+    y=c_ord["exchange"].to_list(),
+    mode="markers",
+    name="Severe",
+    marker=dict(color=RED, size=9),
+    row=1,
+    col=1,
+)
+fig.update_yaxes(autorange="reversed", row=1, col=1)
+fig.update_xaxes(title_text="Non-native haircut ratio (%)", range=[50, 98], row=1, col=1)
+
+drift_venues = [
+    ("okx", "OKX", TEAL),
+    ("bybit", "Bybit", GOLD),
+    ("binance-cex", "Binance", "#e6e6e6"),
+    ("bitfinex", "Bitfinex", "#b07cc6"),
+    ("htx", "HTX", RED),
+]
+for slug, label, col in drift_venues:
+    sub = hist.filter(pl.col("slug") == slug).sort("date")
+    fig.add_scatter(
+        x=sub["date"].to_list(),
+        y=sub["non_native_liquid_core_pct"].to_list(),
+        mode="lines",
+        name=f"{label} (12m core)",
+        line=dict(color=col, width=2.2),
+        row=1,
+        col=2,
+    )
+fig.update_yaxes(title_text="Stablecoins + BTC + ETH (%)", range=[10, 100], row=1, col=2)
+fig.update_layout(height=470)
+apply_theme(
+    fig,
+    title="Haircut sensitivity across regimes & 12-month non-native liquid core drift",
+    source=SOURCE,
+    cutoff=CUTOFF,
+).show()
+```
+
+Over the 12 months ending `2026-11-30`, aggregate tracked reserves fell from **`{python} f"${start_tot_b:.2f}B"`** to **`{python} f"${end_tot_b:.2f}B"`** amid broader crypto price compression (`BTC` down ~31% over the window). Beneath that macro decline, individual balance-sheet composition shifted noticeably: **Bybit** reduced its own-token share from **`14.1%` to `3.1%`** (lifting its liquid core from `72.8%` to `80.2%`), **OKX** grew tracked reserves from `$22.49B` to `$28.13B` while `OKB` rose from `0.1%` to `5.9%`, **Bitfinex** saw `LEO` rise from `30.4%` to `34.6%`, and **HTX's** non-native liquid core contracted from **`46.4%` to `16.1%`** as `TRON` weight climbed.
+
+## Results
+
+- **H1 (Own-token & illiquidity haircut drag) — Strongly supported:** Native tokens account for `$30.97B` (`14.0%`) of the `$220.64B` sample. Excluding own tokens and applying Base market haircuts lowers usable reserves from `100%` to `79.1%` aggregate (median `82.0%`), with single-venue drops reaching `39.5 pp` (`Bitfinex`) and `26.2 pp` (`Gate`).
+- **H2 (Liquid core drives stress resilience) — Supported with currency-mismatch nuance:** All 12 exchanges clear `1.0×` on broad non-native LCR across `10%–30%` shocks (`1.86×–2.85×` even at `30%` Severe), but `Stablecoins + BTC + ETH` share dictates cash-redemption resilience—dropping `HTX` to `0.75×` under a `20%` Base outflow (`0.46×` at `30%` Severe).
+- **H3 (Methodology non-comparability) — Strongly supported:** PoR scores span `0.0/6.0` to `6.0/6.0`, separating cryptographic ZK-Merkle self-verification from regulated off-chain financial audits and wallet-only feeds.
+
+## Implications
+
+- **For treasury & risk desks:** Never treat headline on-chain balances as fungible withdrawal liquidity. Strip exchange-native tokens completely from LCR denominators (`100%` wrong-way haircut), monitor `Stablecoins + BTC + ETH` coverage separately from altcoin-backed broad coverage, and re-run stress checks monthly because composition drifts (`HTX` `-30.3 pp` in 12 months).
+- **For exchange operations & PoR engineering:** Pair monthly ZK-Merkle liability proofs (preventing negative-balance padding) with asset-bucket liquidity disclosures so institutional counterparties can verify both *solvency* and *same-day redemption capacity* without confusing regulated audit cadence with wallet-level omissions.
+
+## Limitations
+
+1. **Off-chain assets & unmapped cold wallets are invisible:** On-chain PoR trackers cannot observe fiat bank accounts, sovereign T-bill holdings, prime-brokerage custody, or private custodial addresses omitted from public wallet tags.
+2. **Off-chain & unattested liabilities are unobserved:** Where standardized user-verifiable liability totals are absent, outflow shocks (`10%/20%/30%`) are scaled against tracked on-chain assets—meaning an exchange with large undisclosed off-chain liabilities would have lower true coverage than modeled here.
+3. **Static uniform haircuts ignore order-book nonlinearity:** Liquidating `$5B` of BTC or `$2.5B` of `TRX` in 24 hours incurs nonlinear price impact that depends on live order-book depth rather than a fixed `7.5%` or `20%` parameter.
+4. **Point-in-time window-dressing & labeling noise:** Monthly or snapshot-based PoR checks only verify balances at a single block height and depend on accurate DefiLlama address attribution and token classification.
+
+## What would change my view
+
+- **Standardized real-time liability feeds across all major venues:** If exchanges published daily signed liability aggregates alongside tagged wallets, LCR denominators would shift from modeled asset fractions to exact client claims.
+- **Confirmed off-chain liquid asset attestations (cash/T-bills):** Independent bank/custodian attestations tied to PoR snapshots would lift coverage for fiat-heavy or regulated trust exchanges whose cash sits off-chain.
+- **Sustained deterioration in Cash+Major share below 50% at top-5 venues:** A multi-quarter shift of major derivatives exchanges away from stablecoins and BTC/ETH toward native tokens or single-ecosystem alts would turn currency mismatch into a systemic withdrawal bottleneck.
+
+## Appendix
+
+```{python}
+#| label: tbl-summary
+#| tbl-cap: "Full 12-exchange summary table as of 2026-11-30 UTC: tracked reserves, asset shares, Base non-native haircut ratio, 20% Base LCR, Cash+Major coverage, and PoR score."
+app_df = (
+    comp.join(
+        stress.filter((pl.col("regime") == "Base") & (pl.col("outflow_shock_pct") == 20)).select(
+            ["slug", "lcr_non_native", "cash_major_coverage", "stablecoin_coverage"]
+        ),
+        on="slug",
+    )
+    .join(meth.select(["slug", "methodology_score"]), on="slug")
+    .sort("total_reserves_usd", descending=True)
+    .select(
+        [
+            pl.col("exchange").alias("Exchange"),
+            pl.col("total_reserves_usd").map_elements(lambda v: f"${v/1e9:.2f}B", return_dtype=pl.Utf8).alias("Tracked ($B)"),
+            pl.col("non_native_liquid_core_pct").map_elements(lambda v: f"{v:.1f}%", return_dtype=pl.Utf8).alias("Core %"),
+            pl.col("own_token_pct").map_elements(lambda v: f"{v:.1f}%", return_dtype=pl.Utf8).alias("Own %"),
+            pl.col("haircut_non_native_base_pct").map_elements(lambda v: f"{v:.1f}%", return_dtype=pl.Utf8).alias("Base NN %"),
+            pl.col("lcr_non_native").map_elements(lambda v: f"{v:.2f}×", return_dtype=pl.Utf8).alias("20% LCR"),
+            pl.col("cash_major_coverage").map_elements(lambda v: f"{v:.2f}×", return_dtype=pl.Utf8).alias("20% Cash+Maj"),
+            pl.col("stablecoin_coverage").map_elements(lambda v: f"{v:.2f}×", return_dtype=pl.Utf8).alias("20% Stable"),
+            pl.col("methodology_score").map_elements(lambda v: f"{v:.1f}/6", return_dtype=pl.Utf8).alias("PoR Score"),
+        ]
+    )
+)
+hdr_app = "| " + " | ".join(app_df.columns) + " |\n|" + "---|" * len(app_df.columns) + "\n"
+Markdown(hdr_app + "\n".join("| " + " | ".join(str(v) for v in r) + " |" for r in app_df.iter_rows()))
+```
+
+## Reproduce this
+
+```bash
+git clone https://github.com/alfajr666/studies && cd studies
+uv sync
+just check 2027-01-16-por-withdrawal-stress
+just build 2027-01-16-por-withdrawal-stress
+QUARTO_PYTHON=.venv/bin/python quarto render studies/2027-01-16-por-withdrawal-stress
+```
+
+[▶ Simulator](simulator.qmd) · [Story](story.qmd) · [← Study home](index.qmd)
+
+{{< include /_partials/disclaimer.md >}}

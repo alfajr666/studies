@@ -1,0 +1,427 @@
+{
+  "study_slug": "2026-12-19-srbi-vs-sbn-carry",
+  "data_cutoff": "2026-11-30",
+  "window_start": "2023-09-15",
+  "window_end": "2026-11-30",
+  "timezone": "Asia/Jakarta",
+  "synthetic": false,
+  "sources": [
+    {
+      "name": "Bank Indonesia SRBI Auction Results Archive (2023-09 to 2026-11)",
+      "url": "https://www.bi.go.id/id/publikasi/lelang/operasi-moneter/default.aspx",
+      "retrieved_at": "2026-12-02T15:20:12.489324Z",
+      "terms_note": "Public auction results published by Bank Indonesia (Operasi Moneter)."
+    },
+    {
+      "name": "Bank Indonesia BI-Rate Policy Rate History (2016-2026)",
+      "url": "https://www.bi.go.id/en/statistik/indikator/bi-rate.aspx",
+      "retrieved_at": "2026-12-02T15:25:08.925717Z",
+      "terms_note": "Public monetary policy rate published by Bank Indonesia."
+    },
+    {
+      "name": "Bank Indonesia Monetary Operations Position (daily SRBI by tenor, 2021-2026)",
+      "url": "https://www.bi.go.id/id/fungsi-utama/moneter/operasi-moneter/Documents/Posisi-Operasi-Moneter%20-%2001122026.zip",
+      "retrieved_at": "2026-12-02T15:25:08.931662Z",
+      "terms_note": "Public statistical data published by Bank Indonesia (Operasi Moneter)."
+    },
+    {
+      "name": "Bank Indonesia JISDOR Exchange Rate (latest snapshot cross-check)",
+      "url": "https://www.bi.go.id/en/statistik/informasi-kurs/jisdor/default.aspx",
+      "retrieved_at": "2026-12-02T15:25:10.122900Z",
+      "terms_note": "Public JISDOR reference exchange rate published by Bank Indonesia."
+    },
+    {
+      "name": "DJPPR SUN Benchmark Daily Quotes 2023 (per 29 Desember 2023)",
+      "url": "https://api-djppr.kemenkeu.go.id/web/api/v1/media/47013C28-D48E-4049-B083-148147C038A1",
+      "retrieved_at": "2026-12-02T15:25:52.104397Z",
+      "terms_note": "Public primary-dealer benchmark quotes published by DJPPR, Ministry of Finance."
+    },
+    {
+      "name": "DJPPR SUN Benchmark Daily Quotes 2024 (per 31 Desember 2024)",
+      "url": "https://api-djppr.kemenkeu.go.id/web/api/v1/media/365E46F3-1E88-4BBF-8FE1-751C9F76A830",
+      "retrieved_at": "2026-12-02T15:26:13.516535Z",
+      "terms_note": "Public primary-dealer benchmark quotes published by DJPPR, Ministry of Finance."
+    },
+    {
+      "name": "DJPPR SUN Benchmark Daily Quotes 2025 (per 31 Desember 2025)",
+      "url": "https://api-djppr.kemenkeu.go.id/web/api/v1/media/6AFE5AF2-CD9C-406C-8D0F-9DBCD6DF1830",
+      "retrieved_at": "2026-12-02T15:26:34.904604Z",
+      "terms_note": "Public primary-dealer benchmark quotes published by DJPPR, Ministry of Finance."
+    },
+    {
+      "name": "DJPPR SUN Benchmark Daily Quotes 2026 (per 27 November 2026)",
+      "url": "https://api-djppr.kemenkeu.go.id/web/api/v1/media/67EFDEC1-4693-4CAB-BF8F-088B61CD17B3",
+      "retrieved_at": "2026-12-02T15:26:56.087999Z",
+      "terms_note": "Public primary-dealer benchmark quotes published by DJPPR, Ministry of Finance."
+    },
+    {
+      "name": "DJPPR SBSN Benchmark Daily Quotes 2023 (per 29 Desember 2023)",
+      "url": "https://api-djppr.kemenkeu.go.id/web/api/v1/media/DD017C83-E1F2-4AFD-81A0-4EEC9443F681",
+      "retrieved_at": "2026-12-02T15:27:17.542118Z",
+      "terms_note": "Public primary-dealer benchmark quotes published by DJPPR, Ministry of Finance."
+    },
+    {
+      "name": "DJPPR SBSN Benchmark Daily Quotes 2024 (per 31 Desember 2024)",
+      "url": "https://api-djppr.kemenkeu.go.id/web/api/v1/media/6C9E8B5E-A05B-41A3-91B7-80A08965FB51",
+      "retrieved_at": "2026-12-02T15:27:38.752151Z",
+      "terms_note": "Public primary-dealer benchmark quotes published by DJPPR, Ministry of Finance."
+    },
+    {
+      "name": "DJPPR SBSN Benchmark Daily Quotes 2025 (per 31 Desember 2025)",
+      "url": "https://api-djppr.kemenkeu.go.id/web/api/v1/media/904DE3F2-E84B-490B-98A7-C130C440DEC3",
+      "retrieved_at": "2026-12-02T15:28:00.029711Z",
+      "terms_note": "Public primary-dealer benchmark quotes published by DJPPR, Ministry of Finance."
+    },
+    {
+      "name": "DJPPR SBSN Benchmark Daily Quotes 2026 (per 27 November 2026)",
+      "url": "https://api-djppr.kemenkeu.go.id/web/api/v1/media/8A6D20EB-ACC8-47C8-B1AE-1B3C2C6EE7E8",
+      "retrieved_at": "2026-12-02T15:28:21.427675Z",
+      "terms_note": "Public primary-dealer benchmark quotes published by DJPPR, Ministry of Finance."
+    },
+    {
+      "name": "AsianBondsOnline Indonesia LCY Government Bond Yield Curve Snapshots",
+      "url": "https://asianbondsonline.adb.org/charts/government_bond_yields.php?economies=ID",
+      "retrieved_at": "2026-12-02T15:28:22.433558Z",
+      "terms_note": "AsianBondsOnline / ADB yield curve snapshots (Bloomberg LP underlying)."
+    },
+    {
+      "name": "PHEI IGSYC & Benchmark SBN Snapshot (Today & Yesterday)",
+      "url": "https://www.phei.co.id/Data/HPW-dan-Imbal-Hasil",
+      "retrieved_at": "2026-12-02T15:28:24.685949Z",
+      "terms_note": "Public daily curve snapshot published by PT Penilai Harga Efek Indonesia (PHEI)."
+    },
+    {
+      "name": "USD/IDR Daily Reference Rate (ECB via Frankfurter API, open fallback for BI JISDOR)",
+      "url": "https://api.frankfurter.app/2023-09-01..2026-11-30?from=USD&to=IDR",
+      "retrieved_at": "2026-12-02T15:28:27.273530Z",
+      "terms_note": "European Central Bank reference rates via api.frankfurter.app (CC0 / open public data)."
+    },
+    {
+      "name": "BI SEKI Table V.7 Financial Account: Portfolio Investment (quarterly Central Bank foreign debt flows)",
+      "url": "https://www.bi.go.id/SEKI/tabel/TABEL5_7.pdf",
+      "retrieved_at": "2026-12-02T15:28:28.249089Z",
+      "terms_note": "Indonesian Economic and Financial Statistics (SEKI), Bank Indonesia."
+    },
+    {
+      "name": "BI SEKI Table I.2 Analytical Balance Sheet of Monetary Authority (monthly private-sector BI securities)",
+      "url": "https://www.bi.go.id/SEKI/tabel/TABEL1_2.pdf",
+      "retrieved_at": "2026-12-02T15:28:29.196339Z",
+      "terms_note": "Indonesian Economic and Financial Statistics (SEKI), Bank Indonesia."
+    },
+    {
+      "name": "BI SEKI Table I.25 Interest Rate, Discount, Rate of Return (monthly SRBI/SukBI rates)",
+      "url": "https://www.bi.go.id/SEKI/tabel/TABEL1_25_1.pdf",
+      "retrieved_at": "2026-12-02T15:28:30.384019Z",
+      "terms_note": "Indonesian Economic and Financial Statistics (SEKI), Bank Indonesia."
+    }
+  ],
+  "files": [
+    {
+      "path": "srbi_auctions.parquet",
+      "sha256": "cb4e14fa5563c7094d634b5934fabf5eac8b1932a0baa1da3e8e0ece526e01e1",
+      "rows": 567,
+      "columns": [
+        "auction_date",
+        "settlement_date",
+        "maturity_date",
+        "series",
+        "is_reissuance",
+        "tenor_m",
+        "tenor_days",
+        "bidding_idr_t",
+        "awarded_idr_t",
+        "total_awarded_idr_t",
+        "bid_rate_min_pct",
+        "bid_rate_max_pct",
+        "bid_way_pct",
+        "awarded_way_pct",
+        "bid_to_cover",
+        "awarded_to_incoming",
+        "source_slug",
+        "bi_rate_pct",
+        "sbn_2y_yield_pct",
+        "sbn_4y_yield_pct",
+        "sbn_5y_yield_pct",
+        "sbn_10y_yield_pct",
+        "usdidr",
+        "srbi_total_idr_t",
+        "rr_sbn_idr_t",
+        "usdidr_prev_auc_chg_pct",
+        "usdidr_4auc_chg_pct",
+        "usdidr_5d_chg_pct",
+        "usdidr_20d_chg_pct",
+        "spread_vs_bi_rate_bps",
+        "spread_vs_sbn2y_bps",
+        "spread_vs_sbn5y_bps",
+        "spread_vs_sbn10y_bps",
+        "year_month"
+      ]
+    },
+    {
+      "path": "srbi_auctions.csv",
+      "sha256": "0aa20240261543e048ca7f74a2ae967dfa0fb6238dd2e8e30a6580bccfb73db5",
+      "rows": 567,
+      "columns": [
+        "auction_date",
+        "settlement_date",
+        "maturity_date",
+        "series",
+        "is_reissuance",
+        "tenor_m",
+        "tenor_days",
+        "bidding_idr_t",
+        "awarded_idr_t",
+        "total_awarded_idr_t",
+        "bid_rate_min_pct",
+        "bid_rate_max_pct",
+        "bid_way_pct",
+        "awarded_way_pct",
+        "bid_to_cover",
+        "awarded_to_incoming",
+        "source_slug",
+        "bi_rate_pct",
+        "sbn_2y_yield_pct",
+        "sbn_4y_yield_pct",
+        "sbn_5y_yield_pct",
+        "sbn_10y_yield_pct",
+        "usdidr",
+        "srbi_total_idr_t",
+        "rr_sbn_idr_t",
+        "usdidr_prev_auc_chg_pct",
+        "usdidr_4auc_chg_pct",
+        "usdidr_5d_chg_pct",
+        "usdidr_20d_chg_pct",
+        "spread_vs_bi_rate_bps",
+        "spread_vs_sbn2y_bps",
+        "spread_vs_sbn5y_bps",
+        "spread_vs_sbn10y_bps",
+        "year_month"
+      ]
+    },
+    {
+      "path": "bi_rate.parquet",
+      "sha256": "d675b3644c7b5fff88a816d99ab2c5d9ad1310b5858e44e8eb33054802f21c54",
+      "rows": 48,
+      "columns": [
+        "date",
+        "bi_rate_pct",
+        "prev_rate_pct",
+        "change_bps",
+        "is_decision_change"
+      ]
+    },
+    {
+      "path": "bi_rate.csv",
+      "sha256": "1ca168f26a855cef84ce1c693b52a6fa7eb2c7251ab2529f7b5135602745cd23",
+      "rows": 48,
+      "columns": [
+        "date",
+        "bi_rate_pct",
+        "prev_rate_pct",
+        "change_bps",
+        "is_decision_change"
+      ]
+    },
+    {
+      "path": "daily_macro.parquet",
+      "sha256": "7f5997e1ed655ffad9e408eb731f96bde8d608a50ee18f9c1d7a995fb7b43b35",
+      "rows": 767,
+      "columns": [
+        "date",
+        "bi_rate_pct",
+        "sbn_2y_yield_pct",
+        "sbn_4y_yield_pct",
+        "sbn_5y_yield_pct",
+        "sbn_10y_yield_pct",
+        "sbn_15y_yield_pct",
+        "sbn_20y_yield_pct",
+        "rr_sbn_idr_t",
+        "srbi_total_idr_t",
+        "srbi_6m_idr_t",
+        "srbi_9m_idr_t",
+        "srbi_12m_idr_t",
+        "usdidr",
+        "usdidr_1m_chg_pct",
+        "usdidr_3m_chg_pct",
+        "usdidr_6m_chg_pct",
+        "usdidr_12m_chg_pct",
+        "sbn_2s10s_bps"
+      ]
+    },
+    {
+      "path": "daily_macro.csv",
+      "sha256": "b6723e1f59774b67c53f19d89ef4e181fa1f6b33c3c862672279b795b05b5820",
+      "rows": 767,
+      "columns": [
+        "date",
+        "bi_rate_pct",
+        "sbn_2y_yield_pct",
+        "sbn_4y_yield_pct",
+        "sbn_5y_yield_pct",
+        "sbn_10y_yield_pct",
+        "sbn_15y_yield_pct",
+        "sbn_20y_yield_pct",
+        "rr_sbn_idr_t",
+        "srbi_total_idr_t",
+        "srbi_6m_idr_t",
+        "srbi_9m_idr_t",
+        "srbi_12m_idr_t",
+        "usdidr",
+        "usdidr_1m_chg_pct",
+        "usdidr_3m_chg_pct",
+        "usdidr_6m_chg_pct",
+        "usdidr_12m_chg_pct",
+        "sbn_2s10s_bps"
+      ]
+    },
+    {
+      "path": "carry_benchmarks.parquet",
+      "sha256": "e33ea8ee6304c5c4bd18b57ed96657ca3a7a5b2927fc88b8103df5f89739b8fc",
+      "rows": 24,
+      "columns": [
+        "regime",
+        "as_of_date",
+        "instrument",
+        "tenor_m",
+        "yield_pct",
+        "bi_rate_pct",
+        "sbn_2y_yield_pct",
+        "sbn_5y_yield_pct",
+        "sbn_10y_yield_pct",
+        "usdidr",
+        "fx_p10",
+        "fx_p25",
+        "fx_p50",
+        "fx_p75",
+        "fx_p90"
+      ]
+    },
+    {
+      "path": "carry_benchmarks.csv",
+      "sha256": "a3108814f8d2074599520ba114f849a37e8fd6ea8ec94a637f7049b1c8a42741",
+      "rows": 24,
+      "columns": [
+        "regime",
+        "as_of_date",
+        "instrument",
+        "tenor_m",
+        "yield_pct",
+        "bi_rate_pct",
+        "sbn_2y_yield_pct",
+        "sbn_5y_yield_pct",
+        "sbn_10y_yield_pct",
+        "usdidr",
+        "fx_p10",
+        "fx_p25",
+        "fx_p50",
+        "fx_p75",
+        "fx_p90"
+      ]
+    },
+    {
+      "path": "foreign_srbi_flows.parquet",
+      "sha256": "62b6dda3053a6c593fbf3ee1153c1f4329567a622d2ab3b186fb36dd51a3195f",
+      "rows": 11,
+      "columns": [
+        "period",
+        "period_end",
+        "granularity",
+        "central_bank_debt_flow_usd_m",
+        "govt_debt_flow_usd_m",
+        "public_debt_flow_usd_m",
+        "period_start",
+        "srbi_12m_way_pct",
+        "spread_vs_bi_rate_bps",
+        "spread_vs_sbn2y_bps",
+        "srbi_12m_btc",
+        "sbn_2y_yield_pct",
+        "srbi_outstanding_end_idr_t",
+        "usdidr_end",
+        "d_srbi_outstanding_idr_t"
+      ]
+    },
+    {
+      "path": "foreign_srbi_flows.csv",
+      "sha256": "a520e631339badd9c4f706e1951c2457c03909f6c447d9f2b59a5f91139b5a3a",
+      "rows": 11,
+      "columns": [
+        "period",
+        "period_end",
+        "granularity",
+        "central_bank_debt_flow_usd_m",
+        "govt_debt_flow_usd_m",
+        "public_debt_flow_usd_m",
+        "period_start",
+        "srbi_12m_way_pct",
+        "spread_vs_bi_rate_bps",
+        "spread_vs_sbn2y_bps",
+        "srbi_12m_btc",
+        "sbn_2y_yield_pct",
+        "srbi_outstanding_end_idr_t",
+        "usdidr_end",
+        "d_srbi_outstanding_idr_t"
+      ]
+    },
+    {
+      "path": "srbi_monthly.parquet",
+      "sha256": "520fb70b42939c01b9ff5f4abcd98c417e4bd9afd2cbc33004aeda1dc4db1956",
+      "rows": 39,
+      "columns": [
+        "year_month",
+        "month_end_date",
+        "bi_rate_pct",
+        "sbn_2y_yield_pct",
+        "sbn_5y_yield_pct",
+        "sbn_10y_yield_pct",
+        "srbi_outstanding_idr_t",
+        "rr_sbn_idr_t",
+        "usdidr_end",
+        "usdidr_avg",
+        "d_srbi_outstanding_idr_t",
+        "usdidr_mom_pct",
+        "n_auctions",
+        "total_bidding_idr_t",
+        "total_awarded_idr_t",
+        "agg_bid_to_cover",
+        "srbi_12m_way_pct",
+        "spread_vs_bi_rate_bps",
+        "spread_vs_sbn2y_bps",
+        "spread_vs_sbn10y_bps",
+        "srbi_12m_btc",
+        "srbi_6m_way_pct",
+        "private_bi_sec_idr_t"
+      ]
+    },
+    {
+      "path": "srbi_monthly.csv",
+      "sha256": "21ad110252ec14517a357e6659a69013c8c272066f4325a368a9e81738968aaf",
+      "rows": 39,
+      "columns": [
+        "year_month",
+        "month_end_date",
+        "bi_rate_pct",
+        "sbn_2y_yield_pct",
+        "sbn_5y_yield_pct",
+        "sbn_10y_yield_pct",
+        "srbi_outstanding_idr_t",
+        "rr_sbn_idr_t",
+        "usdidr_end",
+        "usdidr_avg",
+        "d_srbi_outstanding_idr_t",
+        "usdidr_mom_pct",
+        "n_auctions",
+        "total_bidding_idr_t",
+        "total_awarded_idr_t",
+        "agg_bid_to_cover",
+        "srbi_12m_way_pct",
+        "spread_vs_bi_rate_bps",
+        "spread_vs_sbn2y_bps",
+        "spread_vs_sbn10y_bps",
+        "srbi_12m_btc",
+        "srbi_6m_way_pct",
+        "private_bi_sec_idr_t"
+      ]
+    }
+  ],
+  "notes": "Auction-level BI SRBI results (6M/9M/12M, 2023-09-15 to 2026-11-30) paired with daily BI Monetary Operations outstanding balances, BI Rate decisions, DJPPR daily primary-dealer sovereign benchmark yields (2Y/4Y SBSN and 5Y/10Y/15Y/20Y SUN as documented fallback for multi-year PHEI IGSYC history, supplemented by AsianBondsOnline/PHEI 1Y snapshots), ECB/Frankfurter USD/IDR daily reference rates (open fallback for BI JISDOR), and BI SEKI quarterly BOP Central Bank foreign debt flows (Table V.7) plus monthly private BI-paper holdings (Table I.2)."
+}

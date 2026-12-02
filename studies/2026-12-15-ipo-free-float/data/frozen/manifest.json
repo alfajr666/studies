@@ -9,20 +9,26 @@
     {
       "name": "KSEI Monthly Securities Ownership (BalanceposEfek, 72 monthly ZIPs: 20201230–20261130)",
       "url": "https://www.ksei.co.id/id/publikasi/data-dan-statistik/kepemilikan-efek",
-      "retrieved_at": "2026-12-02T10:22:11.925857Z",
+      "retrieved_at": "2026-12-02T10:48:31.625758Z",
       "terms_note": "Public KSEI statistical download (storage/Download/BalanceposEfekYYYYMMDD.zip). Attribution to PT KSEI."
     },
     {
       "name": "KSEI Monthly Static Securities Data (StatisEfek, 72 monthly ZIPs: 20201230–20261130)",
       "url": "https://www.ksei.co.id/id/publikasi/data-dan-statistik/statik-efek",
-      "retrieved_at": "2026-12-02T10:22:11.925857Z",
+      "retrieved_at": "2026-12-02T10:48:31.625758Z",
       "terms_note": "Public KSEI statistical download (storage/Download/StatisEfekYYYYMMDD.txt.zip). Attribution to PT KSEI."
     },
     {
       "name": "Yahoo Finance IHSG (^JKSE) daily benchmark",
       "url": "https://query1.finance.yahoo.com/v8/finance/chart/%5EJKSE?period1=1606780800&period2=1796169600&interval=1d",
-      "retrieved_at": "2026-12-02T10:23:00.590085Z",
+      "retrieved_at": "2026-12-02T10:23:00.589972Z",
       "terms_note": "Public market data for non-commercial research; verify against IDX official index summary."
+    },
+    {
+      "name": "Yahoo Finance Daily OHLCV (260/260 IDX entrants, {CODE}.JK, 2021-01-01–2026-11-30)",
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/{CODE}.JK?period1=1609372800&period2=1796083200&interval=1d",
+      "retrieved_at": "2026-12-02T10:50:12.785949Z",
+      "terms_note": "Public Yahoo Finance chart endpoint (query1.finance.yahoo.com/v8/finance/chart) for non-commercial research. Includes split/dividend adjusted close and raw OHLCV."
     }
   ],
   "files": [
@@ -74,7 +80,7 @@
     },
     {
       "path": "ksei_new_entrants.parquet",
-      "sha256": "b4ad2c5483dd5a669053133342ce1b9c16ba807a6f5970f21ab4db90b08cf7db",
+      "sha256": "ded3a5089e27b1c4f02e0228dd60eecaf68a3f9f65e8e5f63e8c2d91a6742bac",
       "rows": 260,
       "columns": [
         "code",
@@ -125,12 +131,43 @@
         "below_m0_at_6m",
         "had_pre_listing_ksei_row",
         "excess_ret_6m_vs_ihsg_pct",
-        "manual_register_merged"
+        "has_yahoo_daily",
+        "yahoo_first_trade_date",
+        "yahoo_trading_days_obs",
+        "had_yahoo_split",
+        "first_open",
+        "first_close",
+        "day1_intraday_ret_pct",
+        "ret_30d_pct",
+        "ret_90d_pct",
+        "ret_180d_pct",
+        "bhar_30d_pct",
+        "bhar_90d_pct",
+        "bhar_180d_pct",
+        "peak_day_180d",
+        "peak_gain_180d_pct",
+        "peak_to_180d_drawdown_pct",
+        "max_drawdown_180d_pct",
+        "below_d0_close_at_180d",
+        "median_daily_val_post30_idr",
+        "median_daily_val_post30_m",
+        "amihud_post30",
+        "zero_vol_day_share_post30_pct",
+        "consec_ara_from_t1",
+        "ara_days_first_30",
+        "ara_days_180d",
+        "arb_days_180d",
+        "max_consec_arb_180d",
+        "manual_register_merged",
+        "offer_price_idr",
+        "prospectus_float_pct",
+        "prospectus_float_bucket",
+        "day1_offer_pop_pct"
       ]
     },
     {
       "path": "ksei_new_entrants.csv",
-      "sha256": "a5bd4155b444598c864c817ceb1464e1bfe1db798ae9e658a0c9c48e2dc82dd4",
+      "sha256": "438902ac1e64d0dc6fc20ab3bccb9471c0b2bf73ee9759d5cfd9f948d684ad4b",
       "rows": 260,
       "columns": [
         "code",
@@ -181,7 +218,72 @@
         "below_m0_at_6m",
         "had_pre_listing_ksei_row",
         "excess_ret_6m_vs_ihsg_pct",
-        "manual_register_merged"
+        "has_yahoo_daily",
+        "yahoo_first_trade_date",
+        "yahoo_trading_days_obs",
+        "had_yahoo_split",
+        "first_open",
+        "first_close",
+        "day1_intraday_ret_pct",
+        "ret_30d_pct",
+        "ret_90d_pct",
+        "ret_180d_pct",
+        "bhar_30d_pct",
+        "bhar_90d_pct",
+        "bhar_180d_pct",
+        "peak_day_180d",
+        "peak_gain_180d_pct",
+        "peak_to_180d_drawdown_pct",
+        "max_drawdown_180d_pct",
+        "below_d0_close_at_180d",
+        "median_daily_val_post30_idr",
+        "median_daily_val_post30_m",
+        "amihud_post30",
+        "zero_vol_day_share_post30_pct",
+        "consec_ara_from_t1",
+        "ara_days_first_30",
+        "ara_days_180d",
+        "arb_days_180d",
+        "max_consec_arb_180d",
+        "manual_register_merged",
+        "offer_price_idr",
+        "prospectus_float_pct",
+        "prospectus_float_bucket",
+        "day1_offer_pop_pct"
+      ]
+    },
+    {
+      "path": "daily_bhar_paths.parquet",
+      "sha256": "8c121dd622c94e2a3e5208c10d3ef8495ef7ad9afc62a8873c6458a1b263406e",
+      "rows": 1086,
+      "columns": [
+        "scripless_bucket",
+        "t",
+        "n",
+        "bhar_median_pct",
+        "bhar_mean_pct",
+        "bhar_p25_pct",
+        "bhar_p75_pct",
+        "rel_price_median",
+        "ihsg_rel_median",
+        "dd_median_pct"
+      ]
+    },
+    {
+      "path": "daily_bhar_paths.csv",
+      "sha256": "2f5a9604913ed89ede2661f3b04cfa8041ad95a39ab413cfb1a1cceb10c00acb",
+      "rows": 1086,
+      "columns": [
+        "scripless_bucket",
+        "t",
+        "n",
+        "bhar_median_pct",
+        "bhar_mean_pct",
+        "bhar_p25_pct",
+        "bhar_p75_pct",
+        "rel_price_median",
+        "ihsg_rel_median",
+        "dd_median_pct"
       ]
     },
     {
@@ -245,5 +347,5 @@
       ]
     }
   ],
-  "notes": "Stage 1 (KSEI backfill + IHSG benchmark): 72 monthly KSEI BalanceposEfek & StatisEfek archives (2020-12-30 to 2026-11-30) covering 260 IDX equity new entrants (2021-01-01 to 2026-05-31). Awaiting manual IDX/e-IPO/prospectus drop-in (data/raw/manual_ipo_register.csv, data/raw/manual_events.csv, data/raw/idx_daily/) for offer price, prospectus float %, daily ARA/ARB streaks, lock-up CAR, and UMA/special-board flags."
+  "notes": "Stage 1.5 (KSEI monthly + Yahoo Finance daily OHLCV backfill): 72 monthly KSEI BalanceposEfek & StatisEfek archives (2020-12-30 to 2026-11-30) + daily Yahoo Finance {CODE}.JK OHLCV (260/260 entrants, 2021-01-01 to 2026-11-30) + IHSG (^JKSE) benchmark. Provides real daily 30/90/180-trading-day BHAR vs ^JKSE, peak-to-180d drawdown, post-30d Amihud illiquidity, zero-volume day share, and regime-aware IDX ARA/ARB proxy streaks from t=1. Awaiting manual drop-in (data/raw/manual_ipo_register.csv & manual_events.csv) for exact IPO offer price, prospectus public float %, board, lock-up expiry, and UMA/PPK flags."
 }

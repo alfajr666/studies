@@ -1,17 +1,18 @@
 ---
-title: "Draft · The IPO That Went Limit-Up for a Week — and Why the Float Made It Possible"
-subtitle: "Stage 1 draft scaffold: KSEI post-listing baseline populated; awaiting manual IDX OHLCV & prospectus float % drop-in."
+title: "The IPO That Went Limit-Up for a Week — and the 180-Day Fade That Followed"
+subtitle: "Stage 1.5 daily analysis of 260/260 IDX equity entrants (2021–2026): daily BHAR paths, ARA/ARB proxy streaks, Amihud illiquidity, and peak-to-180d drawdowns."
 date: 2026-12-15
 categories: [stocks, story]
-description: "Draft scaffold for Study 1 narrative on IDX IPO free float (2021–2026). Real KSEI baseline populated; daily ARA/offer-price metrics pending."
+description: "Study 1 (Stage 1.5) narrative: real daily .JK OHLCV and KSEI ownership across 260 IDX equity entrants; prospectus float %, offer price, lock-up, and UMA pending Stage 2."
+image: figures/hero.png
 params:
   cutoff: "2026-11-30"
 ---
 
-<span class="piece-tag">Story · Draft Scaffold</span><span class="cutoff-badge">Stage 1 KSEI backfill · Data as of {{< meta params.cutoff >}}</span>
+<span class="piece-tag">Story · Stage 1.5</span><span class="cutoff-badge">KSEI + Daily OHLCV (260/260) · Data as of {{< meta params.cutoff >}}</span>
 
 ::: {.callout-warning}
-**Draft scaffold (Stage 1).** All numbers shown below come strictly from the frozen KSEI monthly ownership/static archive (`2020-12-30 → 2026-11-30`) and IHSG (`^JKSE`). Sections requiring IPO offer prices, prospectus free float %, daily ARA/ARB streak counts, or UMA/Special Monitoring Board dates are explicitly marked `[PENDING MANUAL IDX/PROSPECTUS DATA]`.
+**Stage 1.5 (KSEI + Yahoo Finance daily `.JK` OHLCV, `260/260` entrants).** All statistics and charts below come directly from the frozen KSEI monthly archive (`2020-12-30 → 2026-11-30`) and daily `{CODE}.JK` + `^JKSE` OHLCV. Exact IPO offer prices (for Day-0 open vs offer pops), prospectus free-float %, listing boards, lock-up expiry dates, and UMA/Special Monitoring Board announcements remain `[STAGE 2 PENDING: PROSPECTUS FLOAT %, OFFER PRICE, LOCK-UP, UMA]`.
 :::
 
 ```{python}
@@ -21,93 +22,182 @@ import polars as pl
 from qlib.charts import GOLD, GREY, RED, TEAL, apply_theme
 
 CUTOFF = "2026-11-30"
-SOURCE = "PT KSEI (BalanceposEfek & StatisEfek, 2020-12 → 2026-11); IHSG (^JKSE)"
+SOURCE = "PT KSEI (2020-12 → 2026-11); Yahoo Finance daily .JK & ^JKSE OHLCV"
+
 entrants = pl.read_parquet("data/frozen/ksei_new_entrants.parquet")
+daily_paths = pl.read_parquet("data/frozen/daily_bhar_paths.parquet")
 
 n_total = entrants.height
-pct_below_m0 = float(entrants["below_m0_at_6m"].mean()) * 100
-med_ret_6m = float(entrants["ret_6m_pct"].median())
-med_excess_6m = float(entrants["excess_ret_6m_vs_ihsg_pct"].median())
-med_mdd_6m = float(entrants["max_drawdown_6m_pct"].median())
-med_scrip_m0 = float(entrants["scripless_pct_m0"].median())
-med_local_id_m0 = float(entrants["local_id_pct_m0"].median())
+n_180 = int(entrants["bhar_180d_pct"].drop_nulls().len())
+med_bhar_30 = float(entrants["bhar_30d_pct"].drop_nulls().median())
+med_bhar_90 = float(entrants["bhar_90d_pct"].drop_nulls().median())
+med_bhar_180 = float(entrants["bhar_180d_pct"].drop_nulls().median())
+med_p2_180dd = float(entrants["peak_to_180d_drawdown_pct"].drop_nulls().median())
+med_mdd_180 = float(entrants["max_drawdown_180d_pct"].drop_nulls().median())
+med_peak_gain = float(entrants["peak_gain_180d_pct"].drop_nulls().median())
+med_peak_day = int(entrants["peak_day_180d"].drop_nulls().median())
+n_below_d0 = int(entrants["below_d0_close_at_180d"].drop_nulls().sum())
+pct_below_d0 = 100.0 * n_below_d0 / n_180
+n_ara1 = int((entrants["consec_ara_from_t1"] >= 1).sum())
+pct_ara1 = 100.0 * n_ara1 / n_total
+n_ara3 = int((entrants["consec_ara_from_t1"] >= 3).sum())
+pct_ara3 = 100.0 * n_ara3 / n_total
+
+wirg = entrants.filter(pl.col("code") == "WIRG").row(0, named=True)
+true_row = entrants.filter(pl.col("code") == "TRUE").row(0, named=True)
+med_amihud = float(entrants["amihud_post30"].drop_nulls().median())
 ```
 
 ## Opening
 
-`[PENDING MANUAL IDX/PROSPECTUS DATA — opening scene featuring a verified low-float IDX IPO, its exact prospectus float %, offer price, consecutive day-1+ ARA streak from IDX daily OHLCV, and subsequent 180-day peak-to-trough drawdown.]`
+In early April 2022, newly listed `WIRG` locked *Auto Rejection Atas* (ARA) for **six consecutive trading sessions** starting on Day `t+1` (with an initial KSEI scripless ratio of `21.6%` at its first month-end). By trading day `t+10`, it sat **+504.0%** above its Day-0 close. Over the next seven months, however, it triggered **39** daily *Auto Rejection Bawah* (ARB) limit-down proxy sessions and ended trading day `t+180` down **-90.6%** from its peak — trailing the IHSG by **-40.7%** on a 180-day buy-and-hold abnormal return basis. A year earlier, `TRUE` (`20.0%` initial KSEI scripless) followed a nearly identical arc: **six** consecutive ARA proxy sessions from `t+1`, a **+581.5%** peak at `t+35`, **59** ARB proxy sessions, and a **-89.1%** peak-to-180d drawdown. `[STAGE 2 PENDING: PROSPECTUS FLOAT %, OFFER PRICE, LOCK-UP, UMA]` will add their exact prospectus offer prices, Day-0 pops, and lock-up / surveillance timelines.
 
 ## What everyone assumed
 
-When a newly listed IDX stock locks limit-up (*Auto Rejection Atas*, ARA) for several sessions in a row, retail chatrooms usually read the move as overwhelming fundamental demand. In market-microstructure terms, however, price impact depends on the ratio of order flow to **tradable supply** — and at listing, tradable supply is bounded by how small the public float was designed to be.
+When a newly listed IDX stock locks limit-up for a week straight, retail chatrooms treat the streak as proof of durable institutional demand. In microstructure terms, however, price impact scales with order imbalance divided by **tradable supply**. When the initial public float is narrow — or when pre-IPO shares are locked up — modest retail order flow can push a stock to its daily upper limit repeatedly without establishing deep two-sided liquidity once early buyers try to exit.
 
-## What the Stage 1 KSEI data already shows
+## What the Stage 1.5 daily data already shows
 
-Even before merging IPO offer prices and daily limit-up streaks, KSEI's monthly ownership and static-securities archives (`2020-12-30 → 2026-11-30`) already capture every IDX equity listed between `2021-01-01` and `2026-05-31` (`260` new entrants, each observed for at least six post-listing month-ends).
+Matching **100% (`260/260`)** of KSEI's 2021–2026 IDX equity entrants to daily Yahoo Finance `.JK` OHLCV and `^JKSE` exposes the full `t = 0..180` trading-day trajectory that monthly KSEI snapshots previously hid (`259/260` complete `t+180` windows; `WBSA`, listed `2026-04-10`, is observed through `t+158`):
 
-- Across those **260** new entrants, **63.1%** traded below their first post-listing KSEI month-end price (`m0`) six months later.
-- The median 6-month KSEI month-end return from `m0` was **-14.5%** (**-17.0%** relative to IHSG), with a median 6-month peak-to-trough drawdown of **-31.9%**.
-- At their first post-listing month-end, the median entrant had **22.8%** of its shares in scripless KSEI custody and **16.5%** of total issued shares held by domestic retail investors (`Local ID`).
+- **Fast peak, long fade:** The median entrant hits its 180-day peak at trading day **`{python} f"t+{med_peak_day}"`** (`{python} f"+{med_peak_gain:.1f}%"` above Day-0 close), then surrenders ground steadily. Median BHAR vs IHSG slips from **`{python} f"{med_bhar_30:+.1f}%"`** at `t+30` to **`{python} f"{med_bhar_90:+.1f}%"`** at `t+90` and **`{python} f"{med_bhar_180:+.1f}%"`** at `t+180`.
+- **Two-thirds end underwater:** **`{python} f"{pct_below_d0:.1f}%"`** (`{python} f"{n_below_d0}/{n_180}"`) traded below their Day-0 closing price at `t+180`, with a median peak-to-180d drawdown of **`{python} f"{med_p2_180dd:.1f}%"`** (`{python} f"{med_mdd_180:.1f}%"` median worst running drawdown).
+- **Early ARA proxy streaks are common — and volatile:** **`{python} f"{pct_ara1:.1f}%"`** (`{python} f"{n_ara1}/260"`) hit the Main/Development ARA proxy on Day `t+1`, and **`{python} f"{pct_ara3:.1f}%"`** (`{python} f"{n_ara3}/260"`) locked **3+ consecutive ARA days** from `t+1`.
 
 ```{python}
-#| label: fig-story-stage1-yearly
-#| fig-cap: "Across 2021–2024 IPO cohorts, 61%–70% of IDX new entrants traded below their first post-listing month-end price six months later (Stage 1 KSEI month-end baseline)."
-by_yr = (
-    entrants.group_by("listing_year")
-    .agg(
-        pl.len().alias("n"),
-        pl.col("ret_6m_pct").median().alias("med_ret_6m"),
-        pl.col("max_drawdown_6m_pct").median().alias("med_mdd_6m"),
-        (pl.col("below_m0_at_6m").mean() * 100.0).alias("pct_below"),
-    )
-    .sort("listing_year")
-)
+#| label: fig-story-daily-bhar
+#| fig-cap: "Across 260 IDX equity entrants (2021–2026), median daily BHAR vs IHSG (^JKSE) drifts monotonically negative after t+30, reaching -25.0% by t+180 trading days. Scripless % is a Stage 1.5 proxy pending prospectus float %."
+bucket_specs = [
+    ("<15%", RED, "<15% scripless (n=9)"),
+    ("15–20%", "#b07cc6", "15–20% (n=30)"),
+    ("20–30%", TEAL, "20–30% (n=139)"),
+    ("30–50%", "#7fb069", "30–50% (n=26)"),
+    ("≥50% (incl. 100% scripless)", GREY, "≥50% incl. 100% scripless (n=56)"),
+]
+
+all_df = daily_paths.filter(pl.col("scripless_bucket") == "All buckets").sort("t")
 
 fig = go.Figure()
-fig.add_bar(
-    x=by_yr["listing_year"].cast(pl.Utf8).to_list(),
-    y=by_yr["med_mdd_6m"].to_list(),
-    name="Median 6m max drawdown (%)",
-    marker_color=RED,
-    text=[f"{v:.1f}% (n={n})" for v, n in zip(by_yr["med_mdd_6m"].to_list(), by_yr["n"].to_list(), strict=True)],
-    textposition="outside",
+# Shaded IQR band for All buckets
+t_vals = all_df["t"].to_list()
+p75 = all_df["bhar_p75_pct"].to_list()
+p25 = all_df["bhar_p25_pct"].to_list()
+fig.add_trace(
+    go.Scatter(
+        x=t_vals + list(reversed(t_vals)),
+        y=p75 + list(reversed(p25)),
+        fill="toself",
+        fillcolor="rgba(212, 168, 67, 0.14)",
+        line=dict(color="rgba(0,0,0,0)"),
+        name="All entrants IQR (25th–75th)",
+        hoverinfo="skip",
+    )
 )
-fig.add_bar(
-    x=by_yr["listing_year"].cast(pl.Utf8).to_list(),
-    y=by_yr["med_ret_6m"].to_list(),
-    name="Median 6m return from m0 (%)",
-    marker_color=GOLD,
-    text=[f"{v:+.1f}%" for v in by_yr["med_ret_6m"].to_list()],
-    textposition="outside",
+for bkt, color, label in bucket_specs:
+    sub = daily_paths.filter(pl.col("scripless_bucket") == bkt).sort("t")
+    fig.add_trace(
+        go.Scatter(
+            x=sub["t"].to_list(),
+            y=sub["bhar_median_pct"].to_list(),
+            mode="lines",
+            name=label,
+            line=dict(color=color, width=2),
+        )
+    )
+fig.add_trace(
+    go.Scatter(
+        x=t_vals,
+        y=all_df["bhar_median_pct"].to_list(),
+        mode="lines",
+        name="All entrants median",
+        line=dict(color=GOLD, width=3.2),
+    )
 )
+fig.add_hline(y=0, line=dict(color=GREY, dash="dot", width=1))
 fig.update_layout(
-    barmode="group",
-    yaxis_title="Percent (%)",
-    xaxis_title="IPO listing year (2026 through May 31 only)",
-    height=420,
+    xaxis_title="Trading days post-listing (t=0 is Day-0 close)",
+    yaxis_title="Median BHAR vs IHSG (%)",
+    height=460,
 )
 apply_theme(
     fig,
-    title="Stage 1 KSEI baseline: 6-month post-listing return & drawdown by cohort year",
+    title="Daily 0–180 trading-day BHAR vs IHSG by KSEI scripless proxy bucket",
     source=SOURCE,
     cutoff=CUTOFF,
 )
 fig.show()
 ```
 
-`[PENDING MANUAL IDX/PROSPECTUS DATA — Chart 2: Day-1 return (close vs offer price) and consecutive ARA streak distribution by prospectus free-float bucket (<15%, 15–20%, 20–30%, >30%).]`
+## The turn: ARA streaks split into outliers vs deep fades
 
-## The turn
+Separating entrants by their consecutive Day `t+1` ARA proxy streak (`0`, `1–2`, or `3+` consecutive ARA days) highlights why retail chatrooms get fooled by averages. While the `3+` ARA cohort (`n = 36`) carries a skewed `+59.9%` median 180d BHAR driven by extreme outlier rallies (`DCII`, `CUAN`, `BEBS`, `ADMR`, `BANK`), its **median peak-to-180d drawdown is -50.5%** — steeper than the `-44.1%` drawdown of `0 ARA` listings — and **40.0%** (`14/35` uncensored) still closed below their Day-0 price by `t+180`. Meanwhile, the `15–20%` scripless proxy cohort (`n = 30`, largest median market cap and institutional participation) posted the highest `t+1` ARA share (**46.7%**) yet the shallowest drawdown (**-35.0%**) and **+1.9%** 180d BHAR, whereas `30–50%` scripless small caps (`n = 26`, highest retail concentration) suffered a **-57.3%** 180d BHAR and **-68.3%** peak-to-180d drawdown.
 
-`[PENDING MANUAL IDX/PROSPECTUS DATA — compare the initial ARA pop vs 180-trading-day BHAR vs IHSG, Amihud illiquidity after day 30, lock-up expiry CAR [-5, +10], and 12-month UMA / Special Monitoring Board incidence across prospectus float buckets.]`
+```{python}
+#| label: fig-story-ara-fade
+#| fig-cap: "Cohort-year daily BHAR at t+30 vs t+180 and peak-to-180d drawdowns across 2021–2025 IDX listings (2026 omitted at t+180 because its sole qualifying listing, WBSA, is at t+158)."
+by_yr = (
+    entrants.filter(pl.col("listing_year") <= 2025)
+    .group_by("listing_year")
+    .agg(
+        pl.len().alias("n"),
+        pl.col("bhar_30d_pct").median().alias("med_bhar30"),
+        pl.col("bhar_180d_pct").median().alias("med_bhar180"),
+        pl.col("peak_to_180d_drawdown_pct").median().alias("med_p2_180dd"),
+    )
+    .sort("listing_year")
+)
+
+fig = go.Figure()
+yrs = by_yr["listing_year"].cast(pl.Utf8).to_list()
+fig.add_bar(
+    x=yrs,
+    y=by_yr["med_bhar30"].to_list(),
+    name="Median 30d BHAR vs IHSG (%)",
+    marker_color=TEAL,
+    text=[f"{v:+.1f}%" for v in by_yr["med_bhar30"].to_list()],
+    textposition="outside",
+)
+fig.add_bar(
+    x=yrs,
+    y=by_yr["med_bhar180"].to_list(),
+    name="Median 180d BHAR vs IHSG (%)",
+    marker_color=GOLD,
+    text=[f"{v:+.1f}%" for v in by_yr["med_bhar180"].to_list()],
+    textposition="outside",
+)
+fig.add_bar(
+    x=yrs,
+    y=by_yr["med_p2_180dd"].to_list(),
+    name="Median peak-to-180d drawdown (%)",
+    marker_color=RED,
+    text=[f"{v:.1f}% (n={n})" for v, n in zip(by_yr["med_p2_180dd"].to_list(), by_yr["n"].to_list(), strict=True)],
+    textposition="outside",
+)
+fig.add_hline(y=0, line=dict(color=GREY, dash="dot", width=1))
+fig.update_layout(
+    barmode="group",
+    yaxis_title="Percent (%)",
+    xaxis_title="IPO listing year",
+    height=440,
+)
+apply_theme(
+    fig,
+    title="Post-listing reality check: 30d BHAR vs 180d BHAR & peak-to-180d drawdown by year",
+    source=SOURCE,
+    cutoff=CUTOFF,
+)
+fig.show()
+```
+
+`[STAGE 2 PENDING: PROSPECTUS FLOAT %, OFFER PRICE, LOCK-UP, UMA — once manual prospectus data is merged, Chart 2 will be re-indexed by exact prospectus float % (<15%, 15–20%, 20–30%, >30%) alongside Day-1 close-vs-offer pops, lock-up expiry [-5, +10] CAR, and 12-month UMA / FCA incidence.]`
 
 ## Why it matters
 
-`[PENDING MANUAL IDX/PROSPECTUS DATA — connect empirical float-bucket findings to IDX listing standards and Indonesia's 15% minimum public-shareholding reform.]`
+Even using Stage 1.5's conservative KSEI scripless proxy and `t+1` price-limit proxy, the structural pattern is clear: most IDX listings peak within their first trading month (`t+20` median), lose `-44.7%` from that peak by `t+180`, and leave small-cap issuers (`< Rp 0.5 T`) facing **13× worse** post-30d Amihud illiquidity than large caps. Replacing the KSEI scripless proxy with verified prospectus free float % in Stage 2 will test whether minimum float thresholds (`15%`) and lock-up transparency directly separate durable price discovery from short-lived limit-up squeezes.
 
 ::: {.study-links}
-[**▶ Try the Stage 1 simulator**Filter the 260 KSEI entrants and inspect post-listing paths yourself.](simulator.qmd)
-[**Read the case study scaffold**Sample construction waterfall, Stage 1 tables and Stage 2 H1–H5 plan.](case-study.qmd)
+[**▶ Try the Stage 1.5 simulator**](simulator.qmd)
+[**Read the Stage 1.5 case study**](case-study.qmd)
 :::
 
 {{< include /_partials/disclaimer.md >}}

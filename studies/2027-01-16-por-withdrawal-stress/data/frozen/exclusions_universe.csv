@@ -1,0 +1,7 @@
+slug,exchange,defillama_tvl_usd,defillama_chains_count,category_note,exclusion_reason
+robinhood,Robinhood,10783444034.47,4,"Multi-asset US retail brokerage (equities, options, fiat cash & crypto)",Excluded as a multi-asset brokerage rather than a dedicated crypto exchange; DefiLlama tracks only 4 chains and Robinhood does not run a crypto PoR attestation program.
+coinbase,Coinbase,0.0,0,Publicly listed US crypto exchange (NASDAQ: COIN),Reports $0 TVL on DefiLlama because it does not publish public wallet address lists; relies on SEC 10-K/10-Q Big Four financial audits instead of on-chain PoR feeds.
+kraken,Kraken,0.0,0,Major US/global centralized crypto exchange,Reports $0 TVL on DefiLlama because it does not publish complete public wallet address lists; instead runs periodic third-party cryptographic Merkle-tree attestations.
+upbit,Upbit,0.0,0,Leading South Korean centralized crypto exchange,Reports $0 TVL on DefiLlama; publishes periodic Korean accounting firm reserve confirmation reports rather than live public wallet address feeds.
+bithumb,Bithumb,0.0,0,Major South Korean centralized crypto exchange,Reports $0 TVL on DefiLlama; publishes periodic local audit confirmations without publicly tagged wallet address feeds tracked by DefiLlama.
+crypto-com,Crypto.com,1894806423.79,8,Global centralized crypto exchange (#13 by DefiLlama CEX TVL),"Has usable DefiLlama on-chain tracking (~$1.9B), but ranks #13 among dedicated crypto CEXes—immediately outside the fixed top-12 cutoff."

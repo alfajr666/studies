@@ -1,0 +1,544 @@
+---
+title: "Case Study · Reading SRBI Auctions as a Treasury Desk: Spread, Demand and Foreign Flows"
+subtitle: "How did Bank Indonesia SRBI auction yields move against SBN benchmarks and BI Rate through 2026, and what do bid-to-cover, FX shocks, and BOP flows reveal for treasury desks?"
+date: 2026-12-21
+categories: [bonds, case-study]
+description: "Practitioner study of 189 BI SRBI auctions (Sep 2023–Nov 2026): spread inversion vs SBN, bid-to-cover shifts, $8.51B Q2-2026 foreign inflows, and 3x FX beta in 2026."
+image: figures/hero.png
+params:
+  cutoff: "2026-11-30"
+  window: "2023-09-15 → 2026-11-30"
+---
+
+<span class="piece-tag">Case study</span><span class="cutoff-badge">Data as of {{< meta params.cutoff >}} · Window {{< meta params.window >}}</span>
+
+```{python}
+#| include: false
+import numpy as np
+import polars as pl
+import plotly.graph_objects as go
+from plotly.subplots import make_subplots
+from scipy import stats as sp_stats
+import statsmodels.api as sm
+from IPython.display import Markdown
+from qlib.charts import apply_theme, annotate_event, shade_period, GOLD, TEAL, GREY, GREY_DARK, RED
+
+CUTOFF = "2026-11-30"
+SRC_BI = "Bank Indonesia SRBI Auctions & Monetary Operations Position"
+SRC_DJPPR = "Bank Indonesia SRBI Auctions & DJPPR Daily Sovereign Benchmarks"
+SRC_BOP = "Bank Indonesia SEKI Table V.7 (BOP) & Table I.2 (Base Money)"
+SRC_FX = "Bank Indonesia SRBI Auctions & ECB USD/IDR via Frankfurter API"
+
+auc = pl.read_parquet("data/frozen/srbi_auctions.parquet")
+bi_rate = pl.read_parquet("data/frozen/bi_rate.parquet")
+daily = pl.read_parquet("data/frozen/daily_macro.parquet")
+qflows = pl.read_parquet("data/frozen/foreign_srbi_flows.parquet")
+monthly = pl.read_parquet("data/frozen/srbi_monthly.parquet")
+bench = pl.read_parquet("data/frozen/carry_benchmarks.parquet")
+
+a6 = auc.filter((pl.col("tenor_m") == 6) & pl.col("awarded_way_pct").is_not_null()).sort("auction_date")
+a9 = auc.filter((pl.col("tenor_m") == 9) & pl.col("awarded_way_pct").is_not_null()).sort("auction_date")
+a12 = auc.filter((pl.col("tenor_m") == 12) & pl.col("awarded_way_pct").is_not_null()).sort("auction_date")
+
+# Aggregate auction-level demand (sum across 6M/9M/12M per auction_date)
+auc_agg = (
+    auc.group_by("auction_date")
+    .agg(
+        pl.col("bidding_idr_t").sum().alias("tot_bid_t"),
+        pl.col("awarded_idr_t").sum().alias("tot_award_t"),
+    )
+    .with_columns((pl.col("tot_bid_t") / pl.col("tot_award_t")).alias("agg_btc"))
+    .sort("auction_date")
+)
+
+first12 = a12.head(1).row(0, named=True)
+trough25 = a12.filter(pl.col("auction_date").dt.year() == 2025).sort("awarded_way_pct").head(1).row(0, named=True)
+peak26 = a12.filter(pl.col("auction_date").dt.year() == 2026).sort("awarded_way_pct", descending=True).head(1).row(0, named=True)
+peak_sp2 = a12.filter(pl.col("auction_date").dt.year() == 2026).sort("spread_vs_sbn2y_bps", descending=True).head(1).row(0, named=True)
+peak_sp_bi = a12.filter(pl.col("auction_date").dt.year() == 2026).sort("spread_vs_bi_rate_bps", descending=True).head(1).row(0, named=True)
+latest12 = a12.tail(1).row(0, named=True)
+peak_srbi_out = daily.filter(pl.col("srbi_total_idr_t").is_not_null()).sort("srbi_total_idr_t", descending=True).head(1).row(0, named=True)
+last_daily = daily.tail(1).row(0, named=True)
+
+# H2: Quarterly BOP & Monthly Private BI-paper correlations
+q_valid = qflows.filter(pl.col("granularity") == "quarterly").drop_nulls(subset=["central_bank_debt_flow_usd_m", "spread_vs_bi_rate_bps"])
+r_q_bi, p_q_bi = sp_stats.pearsonr(q_valid["spread_vs_bi_rate_bps"].to_numpy(), q_valid["central_bank_debt_flow_usd_m"].to_numpy())
+r_q_s2, p_q_s2 = sp_stats.pearsonr(q_valid["spread_vs_sbn2y_bps"].to_numpy(), q_valid["central_bank_debt_flow_usd_m"].to_numpy())
+
+m_priv = monthly.filter((pl.col("year_month") >= "2025-10") & pl.col("private_bi_sec_idr_t").is_not_null())
+r_m_bi, p_m_bi = sp_stats.pearsonr(m_priv["spread_vs_bi_rate_bps"].to_numpy(), m_priv["private_bi_sec_idr_t"].to_numpy())
+r_m_s2, p_m_s2 = sp_stats.pearsonr(m_priv["spread_vs_sbn2y_bps"].to_numpy(), m_priv["private_bi_sec_idr_t"].to_numpy())
+
+# H3: Lead-lag FX regressions (HC3 robust SEs)
+a12_fx = a12.with_columns(
+    (pl.col("awarded_way_pct").diff() * 100.0).alias("d_way_bps"),
+).with_columns(
+    pl.col("usdidr_prev_auc_chg_pct").shift(1).alias("lag1_fx_auc"),
+    pl.col("usdidr_20d_chg_pct").shift(1).alias("lag1_fx_20d"),
+)
+
+def fx_ols(df_in, x_col):
+    d = df_in.drop_nulls(subset=[x_col, "d_way_bps"])
+    x = d[x_col].to_numpy()
+    y = d["d_way_bps"].to_numpy()
+    r, p = sp_stats.pearsonr(x, y)
+    fit = sm.OLS(y, sm.add_constant(x)).fit(cov_type="HC3")
+    return dict(n=len(x), r=r, p=p, beta=fit.params[1], se=fit.bse[1], t=fit.tvalues[1], r2=fit.rsquared)
+
+reg_all_20d = fx_ols(a12_fx, "usdidr_20d_chg_pct")
+reg_lag_20d = fx_ols(a12_fx, "lag1_fx_20d")
+reg_lag_1a = fx_ols(a12_fx, "lag1_fx_auc")
+reg_5d = fx_ols(a12_fx, "usdidr_5d_chg_pct")
+reg_2026 = fx_ols(a12_fx.filter(pl.col("auction_date").dt.year() == 2026), "usdidr_20d_chg_pct")
+reg_pre26 = fx_ols(a12_fx.filter(pl.col("auction_date").dt.year() <= 2025), "usdidr_20d_chg_pct")
+fx12_clean = daily["usdidr_12m_chg_pct"].drop_nulls()
+pct_worse_peak = float((fx12_clean > peak26["awarded_way_pct"]).mean() * 100.0)
+pct_worse_nov = float((fx12_clean > latest12["awarded_way_pct"]).mean() * 100.0)
+```
+
+::: {.key-finding}
+**Summary**
+
+- **H1 confirmed — 2026 spread surge, curve inversion, and Q4 compression:** Across 189 SRBI auctions (`2023-09-15` → `2026-11-20`), 12M SRBI clearing yields jumped **+307.7 bps** from **`{python} f"{trough25['awarded_way_pct']:.2f}%"`** (`2025-10-24`) to **`{python} f"{peak26['awarded_way_pct']:.2f}%"`** (`2026-06-19`), peaking at **`{python} f"{peak_sp_bi['spread_vs_bi_rate_bps']:+.1f}"` bps** above BI Rate (`2026-06-12`) and **`{python} f"{peak_sp2['spread_vs_sbn2y_bps']:+.1f}"` bps** above the 2Y SBN benchmark (`2026-07-17`) — while briefly paying **`{python} f"{peak26['spread_vs_sbn10y_bps']:+.1f}"` bps** over 10Y SBN — before compressing back to **`{python} f"{latest12['awarded_way_pct']:.2f}%"`** (**`{python} f"{latest12['spread_vs_sbn2y_bps']:+.1f}"` bps** vs 2Y SBN) by `2026-11-20`.
+- **H2 partially confirmed — BOP flows and private balances followed the carry regime:** Quarterly BOP foreign flows into Central Bank debt securities swung from **−\$6,044 M** in `2025-Q3` (when 12M SRBI trailed 2Y SBN by `−18.9 bps`) to **+\$8,508 M** in `2026-Q2` as yields surged toward 7.74% ($r = `{python} f"{r_q_bi:.3f}"`$, $p = `{python} f"{p_q_bi:.3f}"`$ across $n = 9$ quarters), while monthly domestic non-bank private BI-paper holdings (`2025-10` → `2026-10`, $n = 13$) tracked the SRBI–BI Rate spread at **$r = `{python} f"{r_m_bi:.3f}"`$** ($p < 10^{-6}$).
+- **H3 confirmed — Rupiah depreciation led auction yield repricing, with 2.7× higher sensitivity in 2026:** Trailing 20-day USD/IDR depreciation predicts next-auction 12M yield changes at **$r = `{python} f"{reg_all_20d['r']:.3f}"`$** ($p < 10^{-8}$, $\hat{\beta} = `{python} f"{reg_all_20d['beta']:+.2f}"`$ bps per 1% FX move, HC3 $t = `{python} f"{reg_all_20d['t']:.2f}"`$). In 2026 alone ($n = `{python} reg_2026['n']`$), that FX beta rose to **`{python} f"{reg_2026['beta']:+.2f}"` bps** per 1% ($r = `{python} f"{reg_2026['r']:.3f}"`$, $t = `{python} f"{reg_2026['t']:.2f}"`$) versus **`{python} f"{reg_pre26['beta']:+.2f}"` bps** in 2023–2025.
+:::
+
+## Context
+
+Bank Indonesia launched **SRBI** (*Sekuritas Rupiah Bank Indonesia*) on 15 September 2023 as a tradable, SBN-backed rupiah money-market instrument across 6-, 9-, and 12-month tenors. Unlike traditional term deposits or non-tradable bank placements with BI, SRBI can be held and traded in the secondary market by domestic commercial banks, non-bank domestic institutions, and non-resident investors.
+
+For bank ALM/treasury desks and EM fixed-income risk teams, SRBI sits directly at the intersection of **domestic liquidity management**, **sovereign short-end pricing**, and **FX defense**. Because BI uses SRBI auctions as a quantity-and-price sterilization valve — adjusting both auction frequency and cut-off yields — SRBI clearing spreads against BI Rate and short-dated SBN often reveal shifts in BI's liquidity posture weeks before formal Board of Governors (RDG) rate decisions. As documented in [Study 5 (Who Owns SBN Now?)](../2026-12-31-who-owns-sbn/index.qmd), BI's expansion of SRBI to **`{python} f"Rp {peak_srbi_out['srbi_total_idr_t']:,.1f} T"`** in mid-2026 also reshaped commercial bank appetite for government bonds.
+
+## Problem
+
+Treasury and risk desks face three recurring operational questions when reading BI's SRBI auction tape:
+
+1. **Carry & curve-inversion signals (H1):** How wide can SRBI spreads over BI Rate and short-dated SBN stretch during liquidity-tightening episodes, and how quickly do those spreads compress once BI throttles issuance?
+2. **Demand & foreign-flow tracking (H2):** Do auction bid-to-cover ratios and foreign/non-bank balances respond systematically to the SRBI carry premium — and where do quarterly BOP Central Bank flows diverge from domestic private demand?
+3. **FX reaction function (H3):** Does rupiah weakness (`ΔUSD/IDR > 0`) precede upward repricing in subsequent SRBI auction clearing yields, and did that FX-to-yield beta steepen during the 2026 rupiah sell-off?
+
+## Data
+
+| Source | Coverage | Frequency & Format | Notes |
+|---|---|---|---|
+| BI SRBI Auction Results (`S8`) | `2023-09-15` → `2026-11-20` (189 auctions, 567 tenor rows) | Auction-level HTML scraped from BI Operasi Moneter archive | `6M`, `9M`, `12M` incoming bids, awarded nominal (`Rp T`), bid range, weighted-average bidding & winner yields |
+| BI Monetary Operations Position (`S8` daily) | `2023-09-15` → `2026-11-30` (767 business days) | Daily XLSX (`Posisi-Operasi-Moneter - 01122026.zip`) | Total SRBI outstanding (`Rp T`), tenor split (`6M/9M/12M`), and Reverse Repo SBN |
+| BI Rate History (`S9`) | `2023-01-01` → `2026-11-18` (12 policy changes in window) | HTML/JSON (`bi-rate.aspx`) | Official BI policy rate decision dates and levels (`4.75%`–`6.25%`) |
+| DJPPR Daily SBN Benchmarks (`S10` fallback) | `2023-09-15` → `2026-11-27` (daily primary-dealer quotes) | Annual XLSX (2023–2024) + PDF (2025–2026) | `2Y` & `4Y` SBSN (`PBS036`/`PBS032`/`PBS003`/`PBS030`) and `5Y/10Y/15Y/20Y` SUN benchmarks |
+| AsianBondsOnline & PHEI Snapshots (`S10` supplement) | End-2025, End-Nov 2026, Dec 2026 | HTML curve snapshots | `1Y` vs `2Y` SBN zero/par curve spread reference (`23.2 bps` end-2025; `24.7 bps` end-Nov 2026) |
+| USD/IDR Reference Rate (`S13` open fallback) | `2023-09-01` → `2026-11-30` | Daily JSON via `api.frankfurter.app` (ECB reference) | Verified within 3 IDR (`0.016%`) of BI JISDOR at `2026-11-30` (`18,395` vs `18,392`) |
+| BI SEKI Tables `V.7` & `I.2` (`H2`) | `2023`–`2026-Q3` (BOP); `2023-12`–`2026-10` (private holdings) | Official BI SEKI PDF tables | Quarterly foreign net flows into Central Bank debt (`USD M`); monthly private non-bank BI-paper holdings (`Rp T`) |
+
+**Documented benchmark & frequency notes:**
+
+- **SBN tenor fallback transparency:** Public PHEI (`phei.co.id`) exposes only today/yesterday IGSYC snapshots, and AsianBondsOnline explicitly restricts historical Bloomberg LP downloads. Rather than interpolating or fabricating a daily 1Y curve, `build.py` anchors all historical spreads against **DJPPR's shortest daily official sovereign benchmark (`2Y SBSN`: `PBS036` → `PBS032` → `PBS003` → `PBS030`)** plus `5Y` and `10Y` SUN. AsianBondsOnline snapshots confirm the `2Y–1Y` sovereign curve slope stood at `+23.2 bps` at end-2025 (`5.102%` vs `4.870%`) and `+24.7 bps` at end-November 2026 (`7.074%` vs `6.827%`).
+- **One auction missing WAY (`2024-08-23`):** On `2024-08-23`, BI's published HTML page for 12M SRBI omitted the weighted-average yield cell while reporting `Rp 21.06 T` incoming and `Rp 13.39 T` awarded; it is preserved as `null` rather than imputed.
+- **Foreign SRBI granularity:** BI does not publish a daily or weekly holder-type breakdown for SRBI analogous to DJPPR's daily SBN ownership table. We therefore evaluate H2 using BI's official **quarterly BOP Financial Account (`Liabilities → Debt Securities → Central Bank`)** and **monthly private non-bank BI-paper holdings (`SEKI Table I.2`)**.
+
+Frozen files: [`data/frozen/`](https://github.com/alfajr666/studies/tree/main/studies/2026-12-19-srbi-vs-sbn-carry/data/frozen).
+
+## Approach
+
+We align every SRBI auction (`6M`, `9M`, `12M`) on its exact transaction date to the prevailing BI Rate, DJPPR `2Y/5Y/10Y` SBN benchmark yields, total SRBI outstanding, and trailing USD/IDR returns using backward `asof` joins (maximum tolerance 7 calendar days, zero look-ahead). We then test H1 via regime spread decomposition, H2 via Pearson correlations on quarterly BOP Central Bank debt flows and monthly private holdings, and H3 via HC3-robust OLS regressions of auction-to-auction 12M yield changes ($\Delta \text{WAY}_t$ in bps) on trailing 5-day, auction-to-auction, and 20-day USD/IDR percentage changes.
+
+::: {.callout-note collapse="true"}
+## Method details
+
+- **Spreads:** $\text{Spread}_{\text{SBN2Y}, t} = (\text{WAY}_{12\text{M}, t} - y_{\text{SBN2Y}, t}) \times 100$ (bps); similarly $\text{Spread}_{\text{BI}, t} = (\text{WAY}_{12\text{M}, t} - r_{\text{BI}, t}) \times 100$.
+- **Demand ratios:** Because single-tenor bid-to-cover spikes above $100\times$ whenever BI awards a token Rp 5–50 billion tranche on `6M` or `9M` to enforce a rate cap, we measure overall auction demand using both **aggregate auction bid-to-cover** $\sum_{\text{tenor}} \text{Bid}_t / \sum_{\text{tenor}} \text{Award}_t$ and the **12M median bid-to-cover**.
+- **FX reaction specification (H3):** $\Delta \text{WAY}_{12\text{M}, t} = \alpha + \beta \cdot \Delta\text{FX}_{t}^{(k)} + \varepsilon_t$, estimated with heteroskedasticity-consistent (`HC3`) standard errors across full sample (`2023-09` → `2026-11`), `2023–2025`, and `2026` alone, plus a strict lagged specification using $\Delta\text{FX}_{t-1}^{(20\text{d})}$ known prior to the previous auction.
+:::
+
+## Analysis
+
+### 1. Yields and curve inversion across 2023–2026 (H1)
+
+```{python}
+#| label: fig-cs-1
+#| fig-cap: "6M, 9M, and 12M SRBI auction yields moved tightly together, surging +308 bps from October 2025 (4.66%) to June 2026 (7.74%) and temporarily inverting above both 2Y and 10Y SBN."
+fig1 = go.Figure()
+fig1.add_trace(
+    go.Scatter(
+        x=daily["date"].to_list(),
+        y=daily["bi_rate_pct"].to_list(),
+        name="BI Rate",
+        line=dict(color=GREY, width=1.6, dash="dot"),
+        line_shape="hv",
+    )
+)
+fig1.add_trace(
+    go.Scatter(
+        x=daily["date"].to_list(),
+        y=daily["sbn_10y_yield_pct"].to_list(),
+        name="10Y SBN (SUN)",
+        line=dict(color="#6d7687", width=1.8),
+    )
+)
+fig1.add_trace(
+    go.Scatter(
+        x=daily["date"].to_list(),
+        y=daily["sbn_2y_yield_pct"].to_list(),
+        name="2Y SBN (SBSN)",
+        line=dict(color=TEAL, width=2.2),
+    )
+)
+fig1.add_trace(
+    go.Scatter(
+        x=a6["auction_date"].to_list(),
+        y=a6["awarded_way_pct"].to_list(),
+        name="6M SRBI WAY",
+        line=dict(color="#b07cc6", width=1.4),
+    )
+)
+fig1.add_trace(
+    go.Scatter(
+        x=a9["auction_date"].to_list(),
+        y=a9["awarded_way_pct"].to_list(),
+        name="9M SRBI WAY",
+        line=dict(color="#7fb069", width=1.4),
+    )
+)
+fig1.add_trace(
+    go.Scatter(
+        x=a12["auction_date"].to_list(),
+        y=a12["awarded_way_pct"].to_list(),
+        name="12M SRBI WAY",
+        line=dict(color=GOLD, width=2.8),
+    )
+)
+annotate_event(fig1, "2024-04-24", "Apr '24 +25 bps", color=GREY)
+annotate_event(fig1, "2025-09-17", "Sep '25 4.75%", color=TEAL)
+annotate_event(fig1, "2026-05-20", "May '26 +50 bps", color=RED)
+annotate_event(fig1, "2026-11-18", "Nov '26 6.00%", color=GREY)
+fig1.update_yaxes(title_text="Annualized yield (%)", range=[4.3, 8.3])
+fig1.update_layout(height=450, margin=dict(l=60, r=25, t=65, b=95))
+apply_theme(
+    fig1,
+    title="SRBI 6M/9M/12M auction yields vs SBN benchmarks & BI Rate",
+    source=SRC_DJPPR,
+    cutoff=CUTOFF,
+).show()
+```
+
+### 2. Carry spread dynamics and the 2026 compression (H1)
+
+```{python}
+#| label: fig-cs-2
+#| fig-cap: "After swinging from -29 bps (Q1 2026 average) to +57.4 bps over 2Y SBN on 17 July 2026, the 12M SRBI spread compressed back into negative territory (-9.5 bps) as BI scaled back auction frequency."
+fig2 = go.Figure()
+shade_period(fig2, "2026-02-01", "2026-07-31", label="2026 twice-weekly rush")
+fig2.add_hline(y=0, line=dict(color=GREY, width=1))
+fig2.add_trace(
+    go.Scatter(
+        x=a12["auction_date"].to_list(),
+        y=a12["spread_vs_bi_rate_bps"].to_list(),
+        name="12M SRBI − BI Rate (bps)",
+        line=dict(color=GREY, width=1.8),
+    )
+)
+fig2.add_trace(
+    go.Scatter(
+        x=a12["auction_date"].to_list(),
+        y=a12["spread_vs_sbn2y_bps"].to_list(),
+        name="12M SRBI − 2Y SBN (bps)",
+        line=dict(color=GOLD, width=2.6),
+    )
+)
+fig2.add_trace(
+    go.Scatter(
+        x=a12["auction_date"].to_list(),
+        y=a12["spread_vs_sbn10y_bps"].to_list(),
+        name="12M SRBI − 10Y SBN (bps)",
+        line=dict(color=TEAL, width=1.8, dash="dash"),
+    )
+)
+annotate_event(fig2, "2026-05-20", "May '26 +50 bps", color=RED)
+annotate_event(fig2, "2026-06-18", "Jun '26 5.75%", color=RED)
+annotate_event(fig2, "2026-11-18", "Nov '26 6.00%", color=GREY)
+fig2.update_yaxes(title_text="Spread (bps)")
+fig2.update_layout(height=430, margin=dict(l=60, r=25, t=65, b=95))
+apply_theme(
+    fig2,
+    title="12M SRBI spreads over BI Rate, 2Y SBN, and 10Y SBN (bps)",
+    source=SRC_DJPPR,
+    cutoff=CUTOFF,
+).show()
+```
+
+### 3. Auction demand, supply, and BI's frequency dial
+
+```{python}
+#| label: fig-cs-3
+#| fig-cap: "Monthly SRBI issuance surged to Rp 430.5 T across 19 auctions in Q2 2026 (peak outstanding Rp 1,076.0 T in June) before BI halved auction frequency to bi-weekly in Q4 2026."
+fig3 = make_subplots(specs=[[{"secondary_y": True}]])
+fig3.add_trace(
+    go.Bar(
+        x=monthly["year_month"].to_list(),
+        y=monthly["total_bidding_idr_t"].to_list(),
+        name="Monthly incoming bids (Rp T)",
+        marker_color="rgba(79, 179, 191, 0.35)",
+    ),
+    secondary_y=False,
+)
+fig3.add_trace(
+    go.Bar(
+        x=monthly["year_month"].to_list(),
+        y=monthly["total_awarded_idr_t"].to_list(),
+        name="Monthly awarded nominal (Rp T)",
+        marker_color=GOLD,
+    ),
+    secondary_y=False,
+)
+fig3.add_trace(
+    go.Scatter(
+        x=monthly["year_month"].to_list(),
+        y=monthly["agg_bid_to_cover"].to_list(),
+        name="Aggregate bid-to-cover (×)",
+        line=dict(color="#e6e6e6", width=2.0),
+        mode="lines+markers",
+    ),
+    secondary_y=True,
+)
+fig3.update_layout(barmode="overlay", height=420, margin=dict(l=60, r=60, t=65, b=95))
+fig3.update_yaxes(title_text="Nominal volume (Rp Trillion)", secondary_y=False)
+fig3.update_yaxes(title_text="Aggregate bid-to-cover (×)", range=[0, 7.5], secondary_y=True)
+apply_theme(
+    fig3,
+    title="Monthly SRBI auction bids, awards (Rp T), and bid-to-cover (×)",
+    source=SRC_BI,
+    cutoff=CUTOFF,
+).show()
+```
+
+Notice how BI used **auction cadence** alongside yield caps to engineer the mid-2026 liquidity squeeze and subsequent normalization:
+
+- In **Q1–Q2 2026**, BI ran **19 auctions per quarter** (twice-weekly schedule), awarding **Rp 237.0 T** in Q1 and **Rp 430.5 T** in Q2, lifting total SRBI outstanding from **Rp 730.9 T** (end-2025) to **Rp 1,072.6 T** (end-Q2 2026).
+- Once the rupiah stabilized near mid-year and BI absorbed over Rp 1 trillion, BI stepped down to **13 auctions in Q3** (`Rp 190.0 T` awarded) and just **4 bi-weekly auctions in Oct–Nov 2026** (`Rp 91.5 T` awarded). Aggregate bid-to-cover climbed above **3×** in Sep–Oct 2026 (`132.1 T` bids vs `44.0 T` awarded in Oct), allowing 12M yields to compress **89.5 bps** from their June peak even as BI Rate ticked up to **6.00%** in November.
+
+### 4. Foreign Central Bank debt flows and private-sector demand (H2)
+
+```{python}
+#| label: fig-cs-4
+#| fig-cap: "Quarterly foreign inflows into Central Bank debt securities (+$8.51B in Q2 2026) and monthly domestic private BI-paper holdings (r = 0.953 vs SRBI–BI spread) expanded alongside the carry premium."
+qf = qflows.filter(pl.col("granularity") == "quarterly")
+mp = monthly.filter(pl.col("private_bi_sec_idr_t").is_not_null() & (pl.col("year_month") >= "2025-10"))
+
+fig4 = make_subplots(
+    rows=1, cols=2,
+    subplot_titles=("Quarterly BOP foreign flows ($B)", "Monthly private non-bank BI holdings (Rp T)"),
+    specs=[[{"secondary_y": True}, {"secondary_y": True}]],
+    horizontal_spacing=0.14,
+)
+cb_colors = [GOLD if v >= 0 else RED for v in qf["central_bank_debt_flow_usd_m"].to_list()]
+fig4.add_trace(
+    go.Bar(
+        x=qf["period"].to_list(),
+        y=[v / 1000.0 for v in qf["central_bank_debt_flow_usd_m"].to_list()],
+        name="Foreign CB debt flow ($B)",
+        marker_color=cb_colors,
+    ),
+    row=1, col=1, secondary_y=False,
+)
+fig4.add_trace(
+    go.Scatter(
+        x=qf["period"].to_list(),
+        y=qf["spread_vs_bi_rate_bps"].to_list(),
+        name="Avg SRBI−BI spread (bps)",
+        line=dict(color=TEAL, width=2.2),
+        mode="lines+markers",
+    ),
+    row=1, col=1, secondary_y=True,
+)
+fig4.add_trace(
+    go.Bar(
+        x=mp["year_month"].to_list(),
+        y=mp["private_bi_sec_idr_t"].to_list(),
+        name="Private non-bank BI paper (Rp T)",
+        marker_color="rgba(212, 168, 67, 0.72)",
+    ),
+    row=1, col=2, secondary_y=False,
+)
+fig4.add_trace(
+    go.Scatter(
+        x=mp["year_month"].to_list(),
+        y=mp["spread_vs_bi_rate_bps"].to_list(),
+        name="Monthly SRBI−BI spread (bps)",
+        line=dict(color=TEAL, width=2.2),
+        mode="lines+markers",
+        showlegend=False,
+    ),
+    row=1, col=2, secondary_y=True,
+)
+fig4.update_yaxes(title_text="Net flow ($B)", row=1, col=1, secondary_y=False)
+fig4.update_yaxes(title_text="Spread (bps)", row=1, col=1, secondary_y=True)
+fig4.update_yaxes(title_text="Holdings (Rp T)", row=1, col=2, secondary_y=False)
+fig4.update_yaxes(title_text="Spread (bps)", row=1, col=2, secondary_y=True)
+fig4.update_layout(height=420, margin=dict(l=55, r=55, t=75, b=95))
+apply_theme(
+    fig4,
+    title="Foreign Central Bank debt flows and private BI-paper holdings vs SRBI spread",
+    source=SRC_BOP,
+    cutoff=CUTOFF,
+).show()
+```
+
+### 5. USD/IDR pressure and SRBI yield repricing (H3)
+
+```{python}
+#| label: fig-cs-5
+#| fig-cap: "Trailing 20-day USD/IDR depreciation predicts next-auction 12M SRBI yield increases (r = 0.442 full sample, r = 0.564 in 2026), with 2026 FX sensitivity nearly triple 2023–2025."
+d26 = a12_fx.filter(pl.col("auction_date").dt.year() == 2026).drop_nulls(subset=["usdidr_20d_chg_pct", "d_way_bps"])
+dpre = a12_fx.filter(pl.col("auction_date").dt.year() <= 2025).drop_nulls(subset=["usdidr_20d_chg_pct", "d_way_bps"])
+
+fig5 = make_subplots(
+    rows=1, cols=2,
+    subplot_titles=("USD/IDR vs 12M SRBI yield", "Trailing 20d FX move vs ΔSRBI 12M yield"),
+    specs=[[{"secondary_y": True}, {"secondary_y": False}]],
+    horizontal_spacing=0.14,
+)
+fig5.add_trace(
+    go.Scatter(
+        x=daily["date"].to_list(),
+        y=daily["usdidr"].to_list(),
+        name="USD/IDR",
+        line=dict(color=TEAL, width=1.8),
+    ),
+    row=1, col=1, secondary_y=False,
+)
+fig5.add_trace(
+    go.Scatter(
+        x=a12["auction_date"].to_list(),
+        y=a12["awarded_way_pct"].to_list(),
+        name="12M SRBI WAY (%)",
+        line=dict(color=GOLD, width=2.4),
+    ),
+    row=1, col=1, secondary_y=True,
+)
+fig5.add_trace(
+    go.Scatter(
+        x=dpre["usdidr_20d_chg_pct"].to_list(),
+        y=dpre["d_way_bps"].to_list(),
+        mode="markers",
+        name="2023–2025 auctions",
+        marker=dict(color=GREY, size=6, opacity=0.65),
+    ),
+    row=1, col=2,
+)
+fig5.add_trace(
+    go.Scatter(
+        x=d26["usdidr_20d_chg_pct"].to_list(),
+        y=d26["d_way_bps"].to_list(),
+        mode="markers",
+        name="2026 auctions",
+        marker=dict(color=GOLD, size=8, opacity=0.9),
+    ),
+    row=1, col=2,
+)
+x_grid = np.linspace(-4.5, 6.0, 50)
+y_pre_fit = sm.OLS(dpre["d_way_bps"].to_numpy(), sm.add_constant(dpre["usdidr_20d_chg_pct"].to_numpy())).fit()
+y_26_fit = sm.OLS(d26["d_way_bps"].to_numpy(), sm.add_constant(d26["usdidr_20d_chg_pct"].to_numpy())).fit()
+fig5.add_trace(
+    go.Scatter(
+        x=x_grid.tolist(),
+        y=(y_pre_fit.params[0] + y_pre_fit.params[1] * x_grid).tolist(),
+        mode="lines",
+        name="2023–2025 OLS",
+        line=dict(color=GREY, width=1.8, dash="dash"),
+    ),
+    row=1, col=2,
+)
+fig5.add_trace(
+    go.Scatter(
+        x=x_grid.tolist(),
+        y=(y_26_fit.params[0] + y_26_fit.params[1] * x_grid).tolist(),
+        mode="lines",
+        name="2026 OLS",
+        line=dict(color=GOLD, width=2.5),
+    ),
+    row=1, col=2,
+)
+fig5.update_yaxes(title_text="USD/IDR", row=1, col=1, secondary_y=False)
+fig5.update_yaxes(title_text="12M SRBI WAY (%)", row=1, col=1, secondary_y=True)
+fig5.update_xaxes(title_text="Trailing 20d USD/IDR change (%)", row=1, col=2)
+fig5.update_yaxes(title_text="Auction-to-auction ΔWAY (bps)", row=1, col=2)
+fig5.update_layout(height=430, margin=dict(l=55, r=55, t=75, b=95))
+apply_theme(
+    fig5,
+    title="Rupiah moves vs 12M SRBI yield repricing (Sep 2023 – Nov 2026)",
+    source=SRC_FX,
+    cutoff=CUTOFF,
+).show()
+```
+
+## Results
+
+```{python}
+#| echo: false
+Markdown(f"""
+| Test / Regression | Sample | $n$ | Correlation $r$ | Slope $\\hat{{\\beta}}$ (HC3 SE) | $t$-stat | $p$-value |
+|---|---|---:|---:|---:|---:|---:|
+| H2: Quarterly BOP CB flow (`$M`) vs `SRBI−BI Rate` (bps) | `2024-Q3`–`2026-Q3` | {q_valid.height} | {r_q_bi:+.3f} | — | — | {p_q_bi:.3f} |
+| H2: Monthly Private BI paper (`Rp T`) vs `SRBI−BI Rate` (bps) | `2025-10`–`2026-10` | {m_priv.height} | {r_m_bi:+.3f} | — | — | {p_m_bi:.5f} |
+| H2: Monthly Private BI paper (`Rp T`) vs `SRBI−SBN 2Y` (bps) | `2025-10`–`2026-10` | {m_priv.height} | {r_m_s2:+.3f} | — | — | {p_m_s2:.4f} |
+| H3: $\\Delta\\text{{WAY}}_{{12\\text{{M}}}}$ vs trailing 5d `USD/IDR %` | `2023-09`–`2026-11` | {reg_5d['n']} | {reg_5d['r']:+.3f} | {reg_5d['beta']:+.2f} bps/1% ({reg_5d['se']:.2f}) | {reg_5d['t']:.2f} | {reg_5d['p']:.4f} |
+| H3: $\\Delta\\text{{WAY}}_{{12\\text{{M}}}}$ vs trailing 20d `USD/IDR %` | `2023-09`–`2026-11` | {reg_all_20d['n']} | {reg_all_20d['r']:+.3f} | {reg_all_20d['beta']:+.2f} bps/1% ({reg_all_20d['se']:.2f}) | {reg_all_20d['t']:.2f} | {reg_all_20d['p']:.6f} |
+| H3 (strict lag): $\\Delta\\text{{WAY}}_{{12\\text{{M}},t}}$ vs `FX 20d` at $t-1$ | `2023-09`–`2026-11` | {reg_lag_20d['n']} | {reg_lag_20d['r']:+.3f} | {reg_lag_20d['beta']:+.2f} bps/1% ({reg_lag_20d['se']:.2f}) | {reg_lag_20d['t']:.2f} | {reg_lag_20d['p']:.6f} |
+| H3 sub-sample: $\\Delta\\text{{WAY}}_{{12\\text{{M}}}}$ vs trailing 20d `USD/IDR %` | `2023`–`2025` | {reg_pre26['n']} | {reg_pre26['r']:+.3f} | {reg_pre26['beta']:+.2f} bps/1% ({reg_pre26['se']:.2f}) | {reg_pre26['t']:.2f} | {reg_pre26['p']:.4f} |
+| H3 sub-sample: $\\Delta\\text{{WAY}}_{{12\\text{{M}}}}$ vs trailing 20d `USD/IDR %` | `2026` only | {reg_2026['n']} | {reg_2026['r']:+.3f} | {reg_2026['beta']:+.2f} bps/1% ({reg_2026['se']:.2f}) | {reg_2026['t']:.2f} | {reg_2026['p']:.5f} |
+""")
+```
+
+Three operational takeaways emerge from the panel:
+
+1. **SRBI leads policy rate moves, then mean-reverts via supply throttling:** Both the 2025 easing drop (to `4.66%`) and the 2026 tightening spike (to `7.74%`) occurred ahead of, or well beyond, headline BI Rate steps. When BI subsequently cut auction frequency from 19/quarter in H1 2026 to 4 in Oct–Nov 2026, the `SRBI − 2Y SBN` spread collapsed by **66.9 bps** (`+57.4 bps → −9.5 bps`) even as BI hiked BI Rate to **6.00%**.
+2. **Carry surges draw concentrated hot-money waves, not steady-state allocation:** Foreign inflows into Central Bank debt securities jumped to **+\$8.51B** in Q2 2026 when the spread reopened, after bleeding **−\$6.04B** in Q3 2025 when it closed. Yet domestic non-bank private holdings (`Rp 58.3 T` peak in July 2026) tracked the monthly spread even more closely ($r = 0.953$).
+3. **FX depreciation is priced aggressively into SRBI cut-offs:** A 1% depreciation in USD/IDR over the preceding 20 trading days raised the next auction's 12M clearing yield by **+6.37 bps** in 2026 (versus **+2.33 bps** in 2023–2025).
+
+## Implications
+
+- **Watch auction cadence and `SRBI − 2Y SBN` spreads as liquidity-regime gauges:** A shift from bi-weekly back to twice-weekly auctions combined with a positive `SRBI − 2Y SBN` spread signals active liquidity withdrawal and bank crowding-out risk on short-to-belly SBN tenders.
+- **Separate IDR carry from hedged USD carry:** Even at **7.74%** in June 2026, FX depreciation eroded unhedged USD returns whenever rolling 12-month rupiah weakness exceeded **+7.74%** (which occurred in **`{python} f"{pct_worse_peak:.1f}%"`** of rolling 12-month windows in the 2023–2026 sample, versus **`{python} f"{pct_worse_nov:.1f}%"`** at November 2026's **6.84%** clearing yield; see the [interactive simulator](simulator.qmd)). Treasury desks funding in USD should benchmark against DNDF/swap-implied hedged yields rather than headline auction WAY.
+- **Monitor `bid-to-cover` at the aggregate level, not single-tenor outliers:** When BI caps `6M` or `9M` yields by awarding Rp 5–50 billion token sizes, single-tenor bid-to-cover prints artificially high ratios; aggregate auction bid-to-cover and total awarded volume (`Rp T`) give a cleaner read of genuine bank demand.
+
+## Limitations
+
+1. **2Y SBSN benchmark fallback instead of daily 1Y zero-coupon SBN:** Because PHEI's public portal only exposes today/yesterday IGSYC snapshots and AsianBondsOnline restricts historical Bloomberg downloads, historical spreads are measured against DJPPR's shortest daily sovereign series (`2Y SBSN`: `PBS036`/`PBS032`/`PBS003`/`PBS030`). Because the `2Y−1Y` curve slope averaged ~23–25 bps in AsianBondsOnline's End-2025 and Nov-2026 snapshots, true `12M SRBI − 1Y SBN` spreads were roughly 20–25 bps *more positive* than `SRBI − 2Y SBN`.
+2. **Quarterly BOP vs auction-frequency mismatch for foreign SRBI flows:** BI publishes non-resident Central Bank debt portfolio flows quarterly in SEKI Table V.7 (`2023`–`2026-Q3`, $n = 9$ clean quarters), rather than daily or auction-by-auction. That leaves quarterly flow regressions statistically underpowered ($p = 0.230$) and excludes Oct–Nov 2026 Q4 flows.
+3. **ECB reference FX fallback vs onshore JISDOR:** Daily USD/IDR uses Frankfurter/ECB reference rates rather than full multi-year BI JISDOR fixings. Spot checks at the Nov 2026 cutoff match within 3 IDR (`18,395` vs `18,392`, `0.016%`), though intraday Jakarta timing differences can slightly blur 5-day auction-day alignment.
+4. **Gross auction yield vs secondary-market mark-to-market:** Our yield comparison uses primary auction weighted-average clearing yields rather than secondary-market SRBI trades, and does not capture secondary capital gains or losses on SBN duration.
+
+## What would change my view
+
+- **Daily non-resident SRBI custody series:** If BI or KSEI released a daily foreign-vs-bank SRBI ownership breakdown (like DJPPR's SBN table), we could test whether offshore funds chase auctions with a 1-to-2 week lag or exit ahead of FX spikes.
+- **Historical 1Y IGSYC curve series:** Access to multi-year daily PHEI 1Y zero-coupon yields would eliminate the ~23–25 bps `2Y−1Y` maturity basis and allow exact duration-matched spread decomposition.
+- **A sustained rupiah-appreciation cycle:** Our entire sample (`Sep 2023 – Nov 2026`) occurred in a strong-dollar environment (`Rp 15,368 → Rp 18,395`). In a multi-quarter rupiah rally, the asymmetric FX-to-SRBI yield beta (`+6.37 bps` per 1% depreciation in 2026) could flatten or turn symmetric.
+
+## Appendix
+
+```{python}
+#| echo: false
+q_tbl = (
+    a12.with_columns(
+        (pl.col("auction_date").dt.year().cast(pl.String) + "-Q" + (((pl.col("auction_date").dt.month() - 1) // 3 + 1).cast(pl.String))).alias("quarter")
+    )
+    .group_by("quarter")
+    .agg(
+        pl.len().alias("Auctions"),
+        pl.col("awarded_way_pct").mean().round(2).alias("12M WAY (%)"),
+        pl.col("sbn_2y_yield_pct").mean().round(2).alias("2Y SBN (%)"),
+        pl.col("spread_vs_bi_rate_bps").mean().round(1).alias("vs BI (bps)"),
+        pl.col("spread_vs_sbn2y_bps").mean().round(1).alias("vs 2Y SBN (bps)"),
+        pl.col("total_awarded_idr_t").sum().round(1).alias("Total Awarded (Rp T)"),
+    )
+    .sort("quarter")
+)
+lines = ["| Quarter | Auctions | 12M WAY (%) | 2Y SBN (%) | vs BI Rate (bps) | vs 2Y SBN (bps) | Total Awarded (Rp T) |", "|---|---:|---:|---:|---:|---:|---:|"]
+for r in q_tbl.iter_rows(named=True):
+    lines.append(f"| {r['quarter']} | {r['Auctions']} | {r['12M WAY (%)']:.2f}% | {r['2Y SBN (%)']:.2f}% | {r['vs BI (bps)']:+.1f} | {r['vs 2Y SBN (bps)']:+.1f} | Rp {r['Total Awarded (Rp T)']:.1f} T |")
+Markdown("\n".join(lines))
+```
+
+[▶ Simulator](simulator.qmd) · [Story](story.qmd) · [← Study home](index.qmd)
+
+{{< include /_partials/disclaimer.md >}}

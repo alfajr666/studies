@@ -1,0 +1,251 @@
+scheme,symbol,composite_z,readiness_score,rank,tier,baseline_rank,baseline_tier,rank_delta,tier_changed
+Baseline,ETHUSDT,1.7062,84.12,1,Ready,1,Ready,0,false
+Baseline,BTCUSDT,1.6089,82.18,2,Ready,2,Ready,0,false
+Baseline,DOGEUSDT,1.1807,73.61,3,Ready,3,Ready,0,false
+Baseline,SOLUSDT,1.1667,73.33,4,Ready,4,Ready,0,false
+Baseline,BNBUSDT,0.7062,64.12,5,Ready,5,Ready,0,false
+Baseline,TRXUSDT,0.6652,63.3,6,Ready,6,Ready,0,false
+Baseline,BCHUSDT,0.5301,60.6,7,Ready,7,Ready,0,false
+Baseline,1000SHIBUSDT,0.3996,57.99,8,Conditional,8,Conditional,0,false
+Baseline,APTUSDT,0.3606,57.21,9,Conditional,9,Conditional,0,false
+Baseline,NEARUSDT,0.3484,56.97,10,Conditional,10,Conditional,0,false
+Baseline,LINKUSDT,0.2849,55.7,11,Conditional,11,Conditional,0,false
+Baseline,AVAXUSDT,0.2684,55.37,12,Conditional,12,Conditional,0,false
+Baseline,DOTUSDT,0.2643,55.29,13,Conditional,13,Conditional,0,false
+Baseline,UNIUSDT,0.2609,55.22,14,Conditional,14,Conditional,0,false
+Baseline,AAVEUSDT,0.234,54.68,15,Conditional,15,Conditional,0,false
+Baseline,ADAUSDT,0.1749,53.5,16,Conditional,16,Conditional,0,false
+Baseline,FILUSDT,0.1681,53.36,17,Conditional,17,Conditional,0,false
+Baseline,SUIUSDT,0.1339,52.68,18,Conditional,18,Conditional,0,false
+Baseline,TAOUSDT,0.1264,52.53,19,Conditional,19,Conditional,0,false
+Baseline,1000PEPEUSDT,0.0995,51.99,20,Conditional,20,Conditional,0,false
+Baseline,ETCUSDT,0.0955,51.91,21,Conditional,21,Conditional,0,false
+Baseline,SANDUSDT,0.0612,51.22,22,Conditional,22,Conditional,0,false
+Baseline,ENAUSDT,0.051,51.02,23,Conditional,23,Conditional,0,false
+Baseline,WLDUSDT,0.0503,51.01,24,Conditional,24,Conditional,0,false
+Baseline,ARBUSDT,0.0392,50.78,25,Conditional,25,Conditional,0,false
+Baseline,HBARUSDT,0.0026,50.05,26,Conditional,26,Conditional,0,false
+Baseline,1000FLOKIUSDT,-0.1064,47.87,27,Not ready,27,Not ready,0,false
+Baseline,TIAUSDT,-0.1456,47.09,28,Conditional,28,Conditional,0,false
+Baseline,WIFUSDT,-0.1883,46.23,29,Conditional,29,Conditional,0,false
+Baseline,ATOMUSDT,-0.2389,45.22,30,Conditional,30,Conditional,0,false
+Baseline,CRVUSDT,-0.2642,44.72,31,Conditional,31,Conditional,0,false
+Baseline,ENSUSDT,-0.2673,44.65,32,Not ready,32,Not ready,0,false
+Baseline,CHZUSDT,-0.2765,44.47,33,Not ready,33,Not ready,0,false
+Baseline,1000BONKUSDT,-0.3454,43.09,34,Conditional,34,Conditional,0,false
+Baseline,STRKUSDT,-0.3769,42.46,35,Conditional,35,Conditional,0,false
+Baseline,AXSUSDT,-0.396,42.08,36,Not ready,36,Not ready,0,false
+Baseline,JUPUSDT,-0.4002,42.0,37,Not ready,37,Not ready,0,false
+Baseline,RENDERUSDT,-0.4049,41.9,38,Not ready,38,Not ready,0,false
+Baseline,ALGOUSDT,-0.4142,41.72,39,Not ready,39,Not ready,0,false
+Baseline,INJUSDT,-0.4235,41.53,40,Not ready,40,Not ready,0,false
+Baseline,PENDLEUSDT,-0.5012,39.98,41,Not ready,41,Not ready,0,false
+Baseline,DYDXUSDT,-0.5089,39.82,42,Not ready,42,Not ready,0,false
+Baseline,FETUSDT,-0.518,39.64,43,Not ready,43,Not ready,0,false
+Baseline,LDOUSDT,-0.568,38.64,44,Not ready,44,Not ready,0,false
+Baseline,ICPUSDT,-0.5923,38.15,45,Not ready,45,Not ready,0,false
+Baseline,STXUSDT,-0.6441,37.12,46,Not ready,46,Not ready,0,false
+Baseline,CAKEUSDT,-0.6482,37.04,47,Not ready,47,Not ready,0,false
+Baseline,ORDIUSDT,-0.8187,33.63,48,Not ready,48,Not ready,0,false
+Baseline,GALAUSDT,-0.8269,33.46,49,Not ready,49,Not ready,0,false
+Baseline,GRTUSDT,-1.1131,27.74,50,Not ready,50,Not ready,0,false
+Depth-Heavy,ETHUSDT,2.0406,90.81,1,Ready,1,Ready,0,false
+Depth-Heavy,BTCUSDT,2.0066,90.13,2,Ready,2,Ready,0,false
+Depth-Heavy,SOLUSDT,1.3805,77.61,3,Ready,4,Ready,-1,false
+Depth-Heavy,DOGEUSDT,1.2231,74.46,4,Ready,3,Ready,1,false
+Depth-Heavy,BNBUSDT,0.8149,66.3,5,Ready,5,Ready,0,false
+Depth-Heavy,TRXUSDT,0.6498,63.0,6,Ready,6,Ready,0,false
+Depth-Heavy,BCHUSDT,0.5534,61.07,7,Ready,7,Ready,0,false
+Depth-Heavy,ADAUSDT,0.4456,58.91,8,Ready,16,Conditional,-8,true
+Depth-Heavy,LINKUSDT,0.4224,58.45,9,Ready,11,Conditional,-2,true
+Depth-Heavy,NEARUSDT,0.4208,58.42,10,Ready,10,Conditional,0,true
+Depth-Heavy,1000SHIBUSDT,0.4049,58.1,11,Ready,8,Conditional,3,true
+Depth-Heavy,UNIUSDT,0.3924,57.85,12,Conditional,14,Conditional,-2,false
+Depth-Heavy,SUIUSDT,0.3704,57.41,13,Conditional,18,Conditional,-5,false
+Depth-Heavy,AVAXUSDT,0.3471,56.94,14,Conditional,12,Conditional,2,false
+Depth-Heavy,DOTUSDT,0.3249,56.5,15,Conditional,13,Conditional,2,false
+Depth-Heavy,AAVEUSDT,0.3217,56.43,16,Conditional,15,Conditional,1,false
+Depth-Heavy,APTUSDT,0.226,54.52,17,Conditional,9,Conditional,8,false
+Depth-Heavy,1000PEPEUSDT,0.2019,54.04,18,Conditional,20,Conditional,-2,false
+Depth-Heavy,TAOUSDT,0.1847,53.69,19,Conditional,19,Conditional,0,false
+Depth-Heavy,HBARUSDT,0.1385,52.77,20,Conditional,26,Conditional,-6,false
+Depth-Heavy,WLDUSDT,0.138,52.76,21,Conditional,24,Conditional,-3,false
+Depth-Heavy,ENAUSDT,0.1232,52.46,22,Conditional,23,Conditional,-1,false
+Depth-Heavy,FILUSDT,0.1072,52.14,23,Conditional,17,Conditional,6,false
+Depth-Heavy,ARBUSDT,0.0913,51.83,24,Conditional,25,Conditional,-1,false
+Depth-Heavy,ETCUSDT,0.0672,51.34,25,Conditional,21,Conditional,4,false
+Depth-Heavy,TIAUSDT,-0.1574,46.85,26,Conditional,28,Conditional,-2,false
+Depth-Heavy,SANDUSDT,-0.1855,46.29,27,Conditional,22,Conditional,5,false
+Depth-Heavy,CRVUSDT,-0.257,44.86,28,Conditional,31,Conditional,-3,false
+Depth-Heavy,ATOMUSDT,-0.3076,43.85,29,Conditional,30,Conditional,-1,false
+Depth-Heavy,INJUSDT,-0.3343,43.31,30,Conditional,40,Not ready,-10,true
+Depth-Heavy,WIFUSDT,-0.3554,42.89,31,Conditional,29,Conditional,2,false
+Depth-Heavy,1000FLOKIUSDT,-0.3782,42.44,32,Not ready,27,Not ready,5,false
+Depth-Heavy,1000BONKUSDT,-0.4496,41.01,33,Not ready,34,Conditional,-1,true
+Depth-Heavy,ALGOUSDT,-0.4583,40.83,34,Not ready,39,Not ready,-5,false
+Depth-Heavy,STRKUSDT,-0.4764,40.47,35,Not ready,35,Conditional,0,true
+Depth-Heavy,RENDERUSDT,-0.4861,40.28,36,Not ready,38,Not ready,-2,false
+Depth-Heavy,JUPUSDT,-0.501,39.98,37,Not ready,37,Not ready,0,false
+Depth-Heavy,ENSUSDT,-0.5099,39.8,38,Not ready,32,Not ready,6,false
+Depth-Heavy,FETUSDT,-0.5283,39.43,39,Not ready,43,Not ready,-4,false
+Depth-Heavy,ICPUSDT,-0.5321,39.36,40,Not ready,45,Not ready,-5,false
+Depth-Heavy,PENDLEUSDT,-0.5362,39.28,41,Not ready,41,Not ready,0,false
+Depth-Heavy,CHZUSDT,-0.5498,39.0,42,Not ready,33,Not ready,9,false
+Depth-Heavy,CAKEUSDT,-0.6366,37.27,43,Not ready,47,Not ready,-4,false
+Depth-Heavy,LDOUSDT,-0.6417,37.17,44,Not ready,44,Not ready,0,false
+Depth-Heavy,AXSUSDT,-0.6541,36.92,45,Not ready,36,Not ready,9,false
+Depth-Heavy,GALAUSDT,-0.7618,34.76,46,Not ready,49,Not ready,-3,false
+Depth-Heavy,DYDXUSDT,-0.7966,34.07,47,Not ready,42,Not ready,5,false
+Depth-Heavy,STXUSDT,-0.8276,33.45,48,Not ready,46,Not ready,2,false
+Depth-Heavy,ORDIUSDT,-0.9286,31.43,49,Not ready,48,Not ready,1,false
+Depth-Heavy,GRTUSDT,-1.1473,27.05,50,Not ready,50,Not ready,0,false
+Equal,ETHUSDT,1.0861,71.72,1,Ready,1,Ready,0,false
+Equal,DOGEUSDT,1.0302,70.6,2,Ready,3,Ready,-1,false
+Equal,BTCUSDT,1.0096,70.19,3,Ready,2,Ready,1,false
+Equal,SOLUSDT,0.7244,64.49,4,Ready,4,Ready,0,false
+Equal,TRXUSDT,0.724,64.48,5,Ready,6,Ready,-1,false
+Equal,BCHUSDT,0.5152,60.3,6,Ready,7,Ready,-1,false
+Equal,APTUSDT,0.4612,59.22,7,Ready,9,Conditional,-2,true
+Equal,BNBUSDT,0.4595,59.19,8,Ready,5,Ready,3,false
+Equal,1000SHIBUSDT,0.4532,59.06,9,Ready,8,Conditional,1,true
+Equal,DOTUSDT,0.3078,56.16,10,Conditional,13,Conditional,-3,false
+Equal,SANDUSDT,0.2494,54.99,11,Conditional,22,Conditional,-11,false
+Equal,1000FLOKIUSDT,0.2471,54.94,12,Not ready,27,Not ready,-15,false
+Equal,UNIUSDT,0.2133,54.27,13,Conditional,14,Conditional,-1,false
+Equal,AVAXUSDT,0.2007,54.01,14,Conditional,12,Conditional,2,false
+Equal,ETCUSDT,0.1884,53.77,15,Conditional,21,Conditional,-6,false
+Equal,AAVEUSDT,0.1501,53.0,16,Conditional,15,Conditional,1,false
+Equal,LINKUSDT,0.1433,52.87,17,Conditional,11,Conditional,6,false
+Equal,ENSUSDT,0.0794,51.59,18,Not ready,32,Not ready,-14,false
+Equal,HBARUSDT,0.0781,51.56,19,Conditional,26,Conditional,-7,false
+Equal,TAOUSDT,0.0634,51.27,20,Conditional,19,Conditional,1,false
+Equal,CHZUSDT,0.0537,51.07,21,Not ready,33,Not ready,-12,false
+Equal,ARBUSDT,0.0367,50.73,22,Conditional,25,Conditional,-3,false
+Equal,FILUSDT,0.024,50.48,23,Conditional,17,Conditional,6,false
+Equal,NEARUSDT,0.0203,50.41,24,Conditional,10,Conditional,14,false
+Equal,ADAUSDT,-0.0112,49.78,25,Conditional,16,Conditional,9,false
+Equal,SUIUSDT,-0.0373,49.25,26,Conditional,18,Conditional,8,false
+Equal,TIAUSDT,-0.0772,48.46,27,Conditional,28,Conditional,-1,false
+Equal,WIFUSDT,-0.1077,47.85,28,Conditional,29,Conditional,-1,false
+Equal,WLDUSDT,-0.1263,47.47,29,Conditional,24,Conditional,5,false
+Equal,ATOMUSDT,-0.1416,47.17,30,Conditional,30,Conditional,0,false
+Equal,ALGOUSDT,-0.154,46.92,31,Conditional,39,Not ready,-8,true
+Equal,AXSUSDT,-0.1876,46.25,32,Not ready,36,Not ready,-4,false
+Equal,ENAUSDT,-0.192,46.16,33,Conditional,23,Conditional,10,false
+Equal,1000PEPEUSDT,-0.1991,46.02,34,Conditional,20,Conditional,14,false
+Equal,DYDXUSDT,-0.2117,45.77,35,Not ready,42,Not ready,-7,false
+Equal,PENDLEUSDT,-0.2182,45.64,36,Not ready,41,Not ready,-5,false
+Equal,CRVUSDT,-0.2219,45.56,37,Conditional,31,Conditional,6,false
+Equal,STRKUSDT,-0.28,44.4,38,Conditional,35,Conditional,3,false
+Equal,RENDERUSDT,-0.2994,44.01,39,Conditional,38,Not ready,1,true
+Equal,1000BONKUSDT,-0.3034,43.93,40,Conditional,34,Conditional,6,false
+Equal,JUPUSDT,-0.3376,43.25,41,Conditional,37,Not ready,4,true
+Equal,CAKEUSDT,-0.4701,40.6,42,Not ready,47,Not ready,-5,false
+Equal,STXUSDT,-0.4799,40.4,43,Not ready,46,Not ready,-3,false
+Equal,LDOUSDT,-0.4903,40.19,44,Not ready,44,Not ready,0,false
+Equal,FETUSDT,-0.5479,39.04,45,Not ready,43,Not ready,2,false
+Equal,ICPUSDT,-0.5775,38.45,46,Not ready,45,Not ready,1,false
+Equal,INJUSDT,-0.5868,38.26,47,Not ready,40,Not ready,7,false
+Equal,GALAUSDT,-0.6691,36.62,48,Not ready,49,Not ready,-1,false
+Equal,ORDIUSDT,-0.6851,36.3,49,Not ready,48,Not ready,1,false
+Equal,GRTUSDT,-0.9063,31.87,50,Not ready,50,Not ready,0,false
+Execution-Heavy,ETHUSDT,2.0005,90.01,1,Ready,1,Ready,0,false
+Execution-Heavy,BTCUSDT,1.9411,88.82,2,Ready,2,Ready,0,false
+Execution-Heavy,SOLUSDT,1.365,77.3,3,Ready,4,Ready,-1,false
+Execution-Heavy,DOGEUSDT,1.2011,74.02,4,Ready,3,Ready,1,false
+Execution-Heavy,BNBUSDT,0.8513,67.03,5,Ready,5,Ready,0,false
+Execution-Heavy,TRXUSDT,0.6331,62.66,6,Ready,6,Ready,0,false
+Execution-Heavy,BCHUSDT,0.4899,59.8,7,Ready,7,Ready,0,false
+Execution-Heavy,NEARUSDT,0.4143,58.29,8,Ready,10,Conditional,-2,true
+Execution-Heavy,1000SHIBUSDT,0.3835,57.67,9,Conditional,8,Conditional,1,false
+Execution-Heavy,LINKUSDT,0.3556,57.11,10,Conditional,11,Conditional,-1,false
+Execution-Heavy,ADAUSDT,0.3362,56.72,11,Conditional,16,Conditional,-5,false
+Execution-Heavy,SUIUSDT,0.33,56.6,12,Conditional,18,Conditional,-6,false
+Execution-Heavy,AVAXUSDT,0.2873,55.75,13,Conditional,12,Conditional,1,false
+Execution-Heavy,UNIUSDT,0.2859,55.72,14,Conditional,14,Conditional,0,false
+Execution-Heavy,DOTUSDT,0.266,55.32,15,Conditional,13,Conditional,2,false
+Execution-Heavy,AAVEUSDT,0.2449,54.9,16,Conditional,15,Conditional,1,false
+Execution-Heavy,APTUSDT,0.2198,54.4,17,Conditional,9,Conditional,8,false
+Execution-Heavy,FILUSDT,0.2045,54.09,18,Conditional,17,Conditional,1,false
+Execution-Heavy,TAOUSDT,0.1694,53.39,19,Conditional,19,Conditional,0,false
+Execution-Heavy,WLDUSDT,0.1244,52.49,20,Conditional,24,Conditional,-4,false
+Execution-Heavy,1000PEPEUSDT,0.1093,52.19,21,Conditional,20,Conditional,1,false
+Execution-Heavy,ETCUSDT,0.0971,51.94,22,Conditional,21,Conditional,1,false
+Execution-Heavy,ENAUSDT,0.0952,51.9,23,Conditional,23,Conditional,0,false
+Execution-Heavy,HBARUSDT,0.067,51.34,24,Conditional,26,Conditional,-2,false
+Execution-Heavy,ARBUSDT,0.0443,50.89,25,Conditional,25,Conditional,0,false
+Execution-Heavy,SANDUSDT,-0.0592,48.82,26,Conditional,22,Conditional,4,false
+Execution-Heavy,TIAUSDT,-0.1812,46.38,27,Conditional,28,Conditional,-1,false
+Execution-Heavy,CRVUSDT,-0.2424,45.15,28,Conditional,31,Conditional,-3,false
+Execution-Heavy,1000FLOKIUSDT,-0.2668,44.66,29,Not ready,27,Not ready,2,false
+Execution-Heavy,WIFUSDT,-0.2759,44.48,30,Conditional,29,Conditional,1,false
+Execution-Heavy,ATOMUSDT,-0.301,43.98,31,Conditional,30,Conditional,1,false
+Execution-Heavy,1000BONKUSDT,-0.3762,42.48,32,Conditional,34,Conditional,-2,false
+Execution-Heavy,INJUSDT,-0.3826,42.35,33,Conditional,40,Not ready,-7,true
+Execution-Heavy,ENSUSDT,-0.4119,41.76,34,Not ready,32,Not ready,2,false
+Execution-Heavy,STRKUSDT,-0.4384,41.23,35,Not ready,35,Conditional,0,true
+Execution-Heavy,CHZUSDT,-0.451,40.98,36,Not ready,33,Not ready,3,false
+Execution-Heavy,RENDERUSDT,-0.4598,40.8,37,Not ready,38,Not ready,-1,false
+Execution-Heavy,JUPUSDT,-0.4682,40.64,38,Not ready,37,Not ready,1,false
+Execution-Heavy,AXSUSDT,-0.5053,39.89,39,Not ready,36,Not ready,3,false
+Execution-Heavy,ALGOUSDT,-0.5069,39.86,40,Not ready,39,Not ready,1,false
+Execution-Heavy,FETUSDT,-0.5355,39.29,41,Not ready,43,Not ready,-2,false
+Execution-Heavy,ICPUSDT,-0.5728,38.54,42,Not ready,45,Not ready,-3,false
+Execution-Heavy,PENDLEUSDT,-0.5825,38.35,43,Not ready,41,Not ready,2,false
+Execution-Heavy,LDOUSDT,-0.5977,38.05,44,Not ready,44,Not ready,0,false
+Execution-Heavy,CAKEUSDT,-0.6224,37.55,45,Not ready,47,Not ready,-2,false
+Execution-Heavy,DYDXUSDT,-0.7033,35.93,46,Not ready,42,Not ready,4,false
+Execution-Heavy,STXUSDT,-0.7791,34.42,47,Not ready,46,Not ready,1,false
+Execution-Heavy,GALAUSDT,-0.7986,34.03,48,Not ready,49,Not ready,-1,false
+Execution-Heavy,ORDIUSDT,-0.8394,33.21,49,Not ready,48,Not ready,1,false
+Execution-Heavy,GRTUSDT,-1.1589,26.82,50,Not ready,50,Not ready,0,false
+Resilience-Heavy,ETHUSDT,1.0522,71.04,1,Ready,1,Ready,0,false
+Resilience-Heavy,DOGEUSDT,1.0473,70.95,2,Ready,3,Ready,-1,false
+Resilience-Heavy,BTCUSDT,0.8636,67.27,3,Ready,2,Ready,1,false
+Resilience-Heavy,SOLUSDT,0.7128,64.26,4,Ready,4,Ready,0,false
+Resilience-Heavy,APTUSDT,0.5837,61.67,5,Ready,9,Conditional,-4,true
+Resilience-Heavy,TRXUSDT,0.578,61.56,6,Ready,6,Ready,0,false
+Resilience-Heavy,BNBUSDT,0.4648,59.3,7,Ready,5,Ready,2,false
+Resilience-Heavy,SANDUSDT,0.4059,58.12,8,Conditional,22,Conditional,-14,false
+Resilience-Heavy,BCHUSDT,0.3915,57.83,9,Conditional,7,Ready,2,true
+Resilience-Heavy,1000FLOKIUSDT,0.3749,57.5,10,Not ready,27,Not ready,-17,false
+Resilience-Heavy,UNIUSDT,0.3322,56.64,11,Conditional,14,Conditional,-3,false
+Resilience-Heavy,1000SHIBUSDT,0.2403,54.81,12,Conditional,8,Conditional,4,false
+Resilience-Heavy,CHZUSDT,0.2228,54.46,13,Not ready,33,Not ready,-20,false
+Resilience-Heavy,NEARUSDT,0.1517,53.03,14,Conditional,10,Conditional,4,false
+Resilience-Heavy,AVAXUSDT,0.1417,52.83,15,Conditional,12,Conditional,3,false
+Resilience-Heavy,DOTUSDT,0.1184,52.37,16,Conditional,13,Conditional,3,false
+Resilience-Heavy,AAVEUSDT,0.1042,52.08,17,Conditional,15,Conditional,2,false
+Resilience-Heavy,TAOUSDT,0.104,52.08,18,Conditional,19,Conditional,-1,false
+Resilience-Heavy,FILUSDT,0.1039,52.08,19,Conditional,17,Conditional,2,false
+Resilience-Heavy,ENSUSDT,0.0945,51.89,20,Not ready,32,Not ready,-12,false
+Resilience-Heavy,WIFUSDT,0.0607,51.21,21,Conditional,29,Conditional,-8,false
+Resilience-Heavy,ARBUSDT,0.0341,50.68,22,Conditional,25,Conditional,-3,false
+Resilience-Heavy,ETCUSDT,0.0255,50.51,23,Conditional,21,Conditional,2,false
+Resilience-Heavy,LINKUSDT,0.012,50.24,24,Conditional,11,Conditional,13,false
+Resilience-Heavy,ALGOUSDT,-0.0389,49.22,25,Conditional,39,Not ready,-14,true
+Resilience-Heavy,DYDXUSDT,-0.0575,48.85,26,Not ready,42,Not ready,-16,false
+Resilience-Heavy,STRKUSDT,-0.0652,48.7,27,Conditional,35,Conditional,-8,false
+Resilience-Heavy,1000PEPEUSDT,-0.0835,48.33,28,Conditional,20,Conditional,8,false
+Resilience-Heavy,AXSUSDT,-0.0995,48.01,29,Not ready,36,Not ready,-7,false
+Resilience-Heavy,TIAUSDT,-0.1034,47.93,30,Conditional,28,Conditional,2,false
+Resilience-Heavy,ATOMUSDT,-0.115,47.7,31,Conditional,30,Conditional,1,false
+Resilience-Heavy,JUPUSDT,-0.1337,47.33,32,Conditional,37,Not ready,-5,true
+Resilience-Heavy,ENAUSDT,-0.1414,47.17,33,Conditional,23,Conditional,10,false
+Resilience-Heavy,PENDLEUSDT,-0.1695,46.61,34,Not ready,41,Not ready,-7,false
+Resilience-Heavy,HBARUSDT,-0.1958,46.08,35,Conditional,26,Conditional,9,false
+Resilience-Heavy,RENDERUSDT,-0.2083,45.83,36,Conditional,38,Not ready,-2,true
+Resilience-Heavy,WLDUSDT,-0.2095,45.81,37,Conditional,24,Conditional,13,false
+Resilience-Heavy,1000BONKUSDT,-0.2274,45.45,38,Conditional,34,Conditional,4,false
+Resilience-Heavy,STXUSDT,-0.2517,44.97,39,Not ready,46,Not ready,-7,false
+Resilience-Heavy,SUIUSDT,-0.2543,44.91,40,Conditional,18,Conditional,22,false
+Resilience-Heavy,CRVUSDT,-0.3185,43.63,41,Conditional,31,Conditional,10,false
+Resilience-Heavy,ADAUSDT,-0.3224,43.55,42,Conditional,16,Conditional,26,false
+Resilience-Heavy,FETUSDT,-0.4213,41.57,43,Not ready,43,Not ready,0,false
+Resilience-Heavy,INJUSDT,-0.5011,39.98,44,Not ready,40,Not ready,4,false
+Resilience-Heavy,LDOUSDT,-0.5025,39.95,45,Not ready,44,Not ready,1,false
+Resilience-Heavy,ICPUSDT,-0.5607,38.79,46,Not ready,45,Not ready,1,false
+Resilience-Heavy,CAKEUSDT,-0.7062,35.88,47,Not ready,47,Not ready,0,false
+Resilience-Heavy,ORDIUSDT,-0.7204,35.59,48,Not ready,48,Not ready,0,false
+Resilience-Heavy,GALAUSDT,-0.8106,33.79,49,Not ready,49,Not ready,0,false
+Resilience-Heavy,GRTUSDT,-1.0023,29.95,50,Not ready,50,Not ready,0,false

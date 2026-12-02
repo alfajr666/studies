@@ -1,0 +1,36 @@
+---
+title: "Proof of Reserves & Withdrawal Stress"
+subtitle: "Given publicly visible on-chain reserve snapshots, how well could major centralized exchanges cover a 10%, 20%, or 30% same-day client outflow from haircut, non-native liquid assets?"
+date: 2027-01-16
+categories: [crypto]
+description: "Liquidity Coverage Ratio (LCR) stress test across 12 major centralized crypto exchanges ($220.64B in tracked reserves), with an interactive bank-run simulator."
+image: figures/hero.png
+toc: false
+params:
+  cutoff: "2026-11-30"
+  window: "2025-12-01 → 2026-11-30"
+---
+
+<span class="cutoff-badge">Data as of {{< meta params.cutoff >}} · Window {{< meta params.window >}}</span>
+
+::: {.key-finding}
+**In one line:** Across 12 major centralized exchanges holding **`$220.64B`** in publicly visible on-chain reserves (`2026-11-30` UTC), **`$30.97B` (`14.0%`)** sits in exchange-native tokens; under Base haircut and outflow assumptions, non-native usable liquidity compresses to a **`82.0%`** median (`60.5%–92.7%`)—clearing `3.03×–4.63×` broad LCR at a 20% outflow, though narrowing to **`Stablecoins + BTC + ETH`** exposes asset concentration (`0.75×` on HTX) alongside `0.0/6` to `6.0/6` divergence in PoR verification standards.
+:::
+
+::: {.study-links}
+[**▶ Simulator**Dial outflow shock %, bucket haircuts, and own-token exclusion live.](simulator.qmd)
+[**Story**What happens if 20% of customers withdraw on the same day?](story.qmd)
+[**Case study**An exchange liquidity coverage ratio built from public reserve data.](case-study.qmd)
+[**Data & code**Frozen Parquet/CSV files, manifest and scripts.](https://github.com/alfajr666/studies/tree/main/studies/2027-01-16-por-withdrawal-stress)
+:::
+
+## Reproduce
+
+```bash
+git clone https://github.com/alfajr666/studies && cd studies
+uv sync
+just check 2027-01-16-por-withdrawal-stress        # verify frozen data hashes
+QUARTO_PYTHON=.venv/bin/python quarto render studies/2027-01-16-por-withdrawal-stress
+```
+
+{{< include /_partials/disclaimer.md >}}

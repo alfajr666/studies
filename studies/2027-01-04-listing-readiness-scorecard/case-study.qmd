@@ -1,0 +1,528 @@
+---
+title: "Case study · A Depth-Based Listing Framework with Published Thresholds"
+subtitle: "Using 2.02 million historical orderbook snapshots across 50 Binance USDⓈ-M perpetuals, how do tokens score on depth, slippage, stability, and shock resilience—and how sensitive are tiers to scorecard weights?"
+date: 2027-01-06
+categories: [crypto, case-study]
+description: "Practitioner listing-readiness framework across 50 USDT perpetuals: piecewise-linear slippage, UTC session heatmaps, shock resilience, and 5-scheme weight sensitivity."
+image: figures/hero.png
+params:
+  cutoff: "2026-11-30"
+  window: "2026-11-17 → 2026-11-30"
+---
+
+<span class="piece-tag">Case study</span><span class="cutoff-badge">Data as of {{< meta params.cutoff >}} · Window {{< meta params.window >}}</span>
+
+```{python}
+#| include: false
+import numpy as np
+import polars as pl
+import plotly.graph_objects as go
+from plotly.subplots import make_subplots
+from scipy import stats
+from IPython.display import Markdown
+from qlib.charts import apply_theme, GOLD, TEAL, GREY, GREY_DARK, RED
+
+CUTOFF = "2026-11-30"
+SOURCE = "Binance Vision USDⓈ-M bookDepth & 1h klines; Bybit v5 ticker snapshot"
+
+sc = pl.read_parquet("data/frozen/token_scorecard.parquet")
+slip = pl.read_parquet("data/frozen/slippage_curves.parquet")
+hm = pl.read_parquet("data/frozen/hourly_depth_heatmap.parquet")
+sens = pl.read_parquet("data/frozen/weight_sensitivity.parquet")
+daily = pl.read_parquet("data/frozen/daily_depth_panel.parquet")
+
+by_sym = {r["symbol"]: r for r in sc.to_dicts()}
+total_snaps = int(sc["snapshots"].sum())
+n_ready = sc.filter(pl.col("tier") == "Ready").height
+n_cond = sc.filter(pl.col("tier") == "Conditional").height
+n_not = sc.filter(pl.col("tier") == "Not ready").height
+
+med_vtd = float(sc["vol_to_depth_2pct"].median())
+min_vtd = float(sc["vol_to_depth_2pct"].min())
+max_vtd = float(sc["vol_to_depth_2pct"].max())
+
+# Log-log OLS all 50 vs ex-top-10 volume
+lv = np.log10(sc["mean_daily_vol_usd"].to_numpy())
+ld = np.log10(sc["depth_2pct_median_usd"].to_numpy())
+r_all, _ = stats.pearsonr(lv, ld)
+r2_all = r_all**2
+
+sc_ex10 = sc.sort("mean_daily_vol_usd", descending=True).slice(10, 40)
+r_ex10, _ = stats.pearsonr(
+    np.log10(sc_ex10["mean_daily_vol_usd"].to_numpy()),
+    np.log10(sc_ex10["depth_2pct_median_usd"].to_numpy()),
+)
+r2_ex10 = r_ex10**2
+
+# Stability vs score correlation
+r_cv, p_cv = stats.pearsonr(sc["depth_2pct_cv"].to_numpy(), sc["readiness_score"].to_numpy())
+rho_cv, _ = stats.spearmanr(sc["depth_2pct_cv"].to_numpy(), sc["readiness_score"].to_numpy())
+
+# Slippage & exhaustion summary
+med_slip_250k = float(sc["slip_250k_bps"].median())
+med_slip_1m = float(sc["slip_1m_bps"].median())
+ex_1m_50 = sc.filter(pl.col("exhaust_5pct_at_1m_pct") > 50).height
+ex_5m_50 = sc.filter(pl.col("exhaust_5pct_at_5m_pct") > 50).height
+
+# Shock stats
+n_neg_shock = sc.filter(pl.col("shock_depth_change_pct") < 0).height
+med_shock = float(sc["shock_depth_change_pct"].median())
+med_trough = float(sc["shock_trough_change_pct"].median())
+med_swing = float(sc["session_swing_pct"].median())
+
+# Bybit context
+byb = sc.filter(pl.col("bybit_vol_24h_snap_usd").is_not_null())
+byb_n = byb.height
+byb_ratio_med = float(byb["bybit_to_binance_vol_ratio"].median())
+byb_bbo_med = float(byb["bybit_bbo_spread_bps"].median())
+
+# Score >= 42 yet Not ready
+fail_guard_only = sc.filter((pl.col("readiness_score") >= 42.0) & (pl.col("tier") == "Not ready"))
+```
+
+::: {.key-finding}
+**Summary**
+
+- **Only `{python} f"{n_ready}"` of 50 active perpetuals pass all `Ready` listing thresholds:** Across `{python} f"{total_snaps:,}"` orderbook snapshots (`2026-11-17` → `2026-11-30` UTC), **`{python} f"{n_ready}"`** contracts qualify as `Ready` (`score ≥ 60`, thinner-side `±2%` depth `≥ $1.5M`, `$250k` slippage `≤ 25 bps`), **`{python} f"{n_cond}"`** are `Conditional`, and **`{python} f"{n_not}"`** are `Not ready`—including five names near or above the `42.0` score floor that fail hard physical book guardrails.
+- **Volume-to-depth ratios span `{python} f"{min_vtd:.1f}×"` to `{python} f"{max_vtd:.1f}×"`:** Log-log daily volume tracks `±2%` depth closely across the full four-order-of-magnitude span ($R^2 = `{python} f"{r2_all:.3f}"`$, or $`{python} f"{r2_ex10:.3f}"`$ excluding the top 10 by volume), yet mid-cap turnover diverges sharply from resting inventory (`NEARUSDT` `$330.4M`/day vs `#10 Conditional`; `INJUSDT` `$77.0M`/day vs `#40 Not ready`).
+- **Stress thinning and execution cliffs separate tiers cleanly:** Universe median slippage jumps from **`{python} f"{med_slip_250k:.2f} bps"`** at `$250k` to **`{python} f"{med_slip_1m:.2f} bps"`** at `$1M`, with **`{python} f"{ex_1m_50}"`/50** contracts exhausting the `±5%` book over half the time at `$1M`. During `|1h ret| >= 1%` shocks, 10th-percentile book depth falls **`{python} f"{med_trough:.1f}%"`** below calm medians across all 50 tokens.
+:::
+
+## Context
+
+Exchange listing committees, market-maker business development (BD) desks, and institutional execution teams all face the same underwriting question: *can a token's perpetual contract actually absorb real order flow without breaking?* In practice, screening often defaults to 24-hour reported volume and market capitalization because both are trivial to pull from any public ticker endpoint.
+
+Yet for exchange operations and risk management, **resting orderbook depth, intraday stability, and stress-hour quote persistence**—not gross turnover—govern whether a `$250k` or `$1M` clip clears cleanly, whether liquidations cascade through thin air pockets, and whether market makers deserve fee rebates or require tighter quoting Service-Level Agreements (SLAs). This study builds and stress-tests an auditable, depth-based Listing Readiness Scorecard using 14 days of high-frequency historical Binance USDⓈ-M orderbook data, supplemented with cross-venue Bybit context.
+
+## Problem
+
+Evaluating a perpetual market on 24-hour volume alone introduces three concrete failure modes:
+
+1. **H1 (Turnover ≠ Resting Capacity):** Volume-to-depth ratios vary widely across contracts; high-turnover alts can display deep-looking ticker volume atop thin `±2%` books.
+2. **H2 (Session Concentration):** Market-maker inventory fluctuates predictably across UTC trading sessions, opening thin-book windows during Asia/US handoffs.
+3. **H3 (Quote Pull-Back Under Stress):** During sharp hourly price moves (`|1h return| >= 1.0%`), passive liquidity providers widen or pull resting quotes, shrinking available depth precisely when traders need to exit.
+
+To turn these checks into an operational gate rather than a qualitative opinion, a committee needs explicit metrics, published tier thresholds, hard physical guardrails, and an empirical check on how sensitive classifications are to subjective weight choices.
+
+## Data
+
+All primary series were pulled once and frozen offline under SHA-256 checksums in [`data/frozen/`](https://github.com/alfajr666/studies/tree/main/studies/2027-01-04-listing-readiness-scorecard/data/frozen) (`manifest.json`), covering **`2026-11-17` → `2026-11-30` UTC** (14 full UTC days; cutoff `2026-11-30`).
+
+| Source | Endpoint / Archive | Coverage | Notes |
+|---|---|---|---|
+| Binance Vision `bookDepth` | `/data/futures/um/daily/bookDepth/` | 50 symbols × 14 days | ~30s snapshots (`40,320`/symbol = `2,016,000` total); `100.0%` coverage |
+| Binance Vision `1h` Klines | `/data/futures/um/monthly/klines/` | 50 symbols × 336 hours | Hourly OHLCV, quote volume, realized vol, `|1h ret| >= 1%` shocks |
+| Binance USDⓈ-M Exchange Info & Ticker | `/fapi/v1/exchangeInfo`, `/ticker/24hr` | Snapshot (`2026-12-02` UTC) | Active `TRADING` USDT `PERPETUAL` contract verification |
+| Bybit v5 Linear Tickers | `/v5/market/tickers?category=linear` | 48 / 50 overlap | Point-in-time cross-venue 24h volume & BBO spread context |
+
+**Universe & exclusions:** Starting from a 62-symbol curated candidate pool across six sectors (`L1/Infra`: 16, `DeFi/L2`: 12, `AI/Modular`: 7, `Meme`: 7, `Major`: 4, `Gaming/Alt`: 4), `pull.py` verified active `TRADING` status on Binance USDⓈ-M and complete `bookDepth` + `1h` kline archive availability on `data.binance.vision`, capping the frozen universe at the first **50 verified contracts** (12 candidates excluded for incomplete check-date coverage or cap cut-off; `1000SHIBUSDT` and `FETUSDT` lack matching exact symbols in the Bybit point-in-time ticker snapshot, leaving `48/50` cross-venue overlap).
+
+## Approach
+
+For each contract, we aggregate all `40,320` snapshots across six cumulative resting book shells (`±0.2%`, `±1%`, `±2%`, `±3%`, `±4%`, `±5%`) on both bid and ask sides, compute thinner-side depth ($\min(\text{bid}_{2\%}, \text{ask}_{2\%})$), estimate one-sided VWAP market-order slippage across four clip sizes (`$50k`, `$250k`, `$1M`, `$5M`), measure 14-day depth stability ($\text{CV}$), profile relative depth across all 24 UTC hours, and test depth contraction during `|1h return| >= 1.0%` shock hours versus calm hours.
+
+Every metric is standardized cross-sectionally with **winsorized z-scores** (mean `0`, SD `1`, clipped at `±3.0`), combined under the Baseline weights (`30%` thinner `±2%` depth, `25%` `$250k` execution, `20%` stability, `15%` shock resilience, `10%` volume/depth sanity), and tested against **four alternative weighting schemes** (`Equal`, `Depth-Heavy`, `Resilience-Heavy`, `Execution-Heavy`).
+
+::: {.callout-note collapse="true"}
+## Method details: slippage model, composite scoring, and published thresholds
+
+- **Piecewise-linear slippage:** Each snapshot supplies cumulative USD notional $C_k$ at shells $p_k \in \{20, 100, 200, 300, 400, 500\}\text{ bps}$ from mid. Incremental shell capacity $\Delta C_k = C_k - C_{k-1}$ fills at average impact $p_{k-1} + \frac{1}{2}(p_k - p_{k-1})(\text{fill}_k / \Delta C_k)$. Unfilled overflow past `±5%` extrapolates at marginal outer-shell density and caps at `1,000 bps`. Reported slippage averages bid-side and ask-side VWAP impact across all 40,320 snapshots.
+- **Composite score & z-scores:**
+  - $z_{\text{depth}} = z\!\left(\log_{10}(\text{median thinner }\pm 2\%\text{ depth})\right)$
+  - $z_{\text{exec}} = -z\!\left(\log_{10}(\text{median }\$250\text{k slippage bps})\right)$
+  - $z_{\text{stability}} = -z(\text{CV}_{2\%})$, where $\text{CV}_{2\%} = \sigma(\text{depth}_{2\%}) / \mu(\text{depth}_{2\%})$
+  - $z_{\text{resilience}} = z(\Delta\%\text{ median }\pm 2\%\text{ depth during }|r_{1\text{h}}| \ge 1\%\text{ vs calm hours})$
+  - $z_{\text{vol/depth}} = -z\!\left(\log_{10}(\text{mean daily volume} / \text{median }\pm 2\%\text{ depth})\right)$
+  - $\text{Score} = \text{clip}(50 + 20 \sum_k w_k z_k,\; 0,\; 100)$.
+- **Published committee thresholds (Baseline + hard guardrails):**
+  - **Ready:** `Score ≥ 60.0` AND `thinner ±2% depth ≥ $1.50M` AND `$250k slippage ≤ 25.0 bps`.
+  - **Conditional:** Not `Ready`, AND `Score ≥ 42.0` AND `thinner ±2% depth ≥ $0.40M` AND `$250k slippage ≤ 75.0 bps`.
+  - **Not ready:** Fails any `Conditional` gate.
+- **Alternative weight schemes (`depth / execution / stability / resilience / vol_depth`):** `Baseline` (`30/25/20/15/10`), `Equal` (`20/20/20/20/20`), `Depth-Heavy` (`50/20/10/10/10`), `Resilience-Heavy` (`15/15/30/30/10`), `Execution-Heavy` (`20/45/15/10/10`).
+:::
+
+## Analysis
+
+### 1. Composite readiness leaderboard and tier gates
+
+Applying the published Baseline weights and hard guardrails splits the 50-contract universe cleanly into **`{python} f"{n_ready}"` Ready**, **`{python} f"{n_cond}"` Conditional**, and **`{python} f"{n_not}"` Not ready** contracts.
+
+```{python}
+#| label: fig-cs-1
+#| fig-cap: "Only 7 of 50 active USDT perpetuals satisfy all Ready thresholds; five contracts score near or above 42.0 yet drop to Not ready because they fail physical thinner-side depth or $250k slippage caps."
+sc_asc = sc.sort("readiness_score", descending=False)
+tier_colors = {"Ready": GOLD, "Conditional": TEAL, "Not ready": RED}
+fig = go.Figure()
+for tname, col in [("Ready", GOLD), ("Conditional", TEAL), ("Not ready", RED)]:
+    sub = sc_asc.filter(pl.col("tier") == tname)
+    fig.add_bar(
+        y=sub["symbol"].to_list(),
+        x=sub["readiness_score"].to_list(),
+        orientation="h",
+        name=f"{tname} ({sub.height})",
+        marker_color=col,
+        customdata=np.stack([sub["rank"], sub["depth_2pct_thinner_usd"] / 1e6, sub["slip_250k_bps"], sub["vol_to_depth_2pct"]], axis=1),
+        hovertemplate="<b>#%{customdata[0]:.0f} %{y}</b><br>Score: %{x:.2f}<br>Thinner ±2%: $%{customdata[1]:.2f}M<br>$250k Slip: %{customdata[2]:.2f} bps<br>Vol/Depth: %{customdata[3]:.1f}×<extra></extra>",
+    )
+
+fig.add_vline(x=42.0, line=dict(color=TEAL, dash="dash", width=1.2), annotation_text="Conditional (42)", annotation_font_color=TEAL)
+fig.add_vline(x=60.0, line=dict(color=GOLD, dash="dash", width=1.2), annotation_text="Ready (60)", annotation_font_color=GOLD)
+fig.update_layout(
+    barmode="stack",
+    height=920,
+    xaxis_title="Composite Listing Readiness Score (0–100)",
+    yaxis=dict(categoryorder="array", categoryarray=sc_asc["symbol"].to_list(), tickfont=dict(size=10)),
+    margin=dict(l=115, r=24, t=60, b=85),
+)
+apply_theme(fig, title="Listing Readiness Scorecard: All 50 Binance USDⓈ-M Perpetuals", source=SOURCE, cutoff=CUTOFF).show()
+```
+
+Two features of @fig-cs-1 matter for committee governance:
+
+1. **Hard guardrails catch false positives:** Four contracts—`1000FLOKIUSDT` (`47.87`), `ENSUSDT` (`44.65`), `CHZUSDT` (`44.47`), and `AXSUSDT` (`42.08`)—clear the `42.0` composite score floor thanks to steady books or low turnover ratios, yet fail the physical `Conditional` guardrails (`thinner ±2% depth < $400k`, and for `ENS`/`CHZ`/`AXS`, `$250k` slippage of `76.6`–`86.0 bps` above the `75 bps` cap). A fifth, `JUPUSDT`, sits right on the boundary (`composite_z = -0.4002`, score `42.00` rounded, `41.996` exact) and misses `42.0`.
+2. **Majors dominate `Ready`, joined by high-inventory legacy alts:** Behind `ETHUSDT` (`84.12`), `BTCUSDT` (`82.18`), `DOGEUSDT` (`73.61`), `SOLUSDT` (`73.33`), and `BNBUSDT` (`64.12`), only `TRXUSDT` (`63.30`) and `BCHUSDT` (`60.60`) clear all three `Ready` gates—each holding roughly `$4.0M` on the thinner side of `±2%` with tight `CV ≤ 0.067` and `vol/depth ≤ 5.9×`.
+
+@tbl-cs-1 summarizes median market-quality metrics by readiness tier alongside top and bottom examples.
+
+```{python}
+#| label: tbl-cs-1
+#| tbl-cap: "Tier medians across the 50-contract universe plus representative contracts across Ready, Conditional, and Not ready tiers."
+tier_rows = (
+    sc.group_by("tier")
+    .agg(
+        pl.len().alias("N"),
+        pl.col("readiness_score").median().alias("med_score"),
+        pl.col("mean_daily_vol_usd").median().alias("med_vol"),
+        pl.col("depth_2pct_median_usd").median().alias("med_d2"),
+        pl.col("depth_2pct_thinner_usd").median().alias("med_thin"),
+        pl.col("vol_to_depth_2pct").median().alias("med_vtd"),
+        pl.col("slip_250k_bps").median().alias("med_s250"),
+        pl.col("slip_1m_bps").median().alias("med_s1m"),
+        pl.col("depth_2pct_cv").median().alias("med_cv"),
+        pl.col("shock_trough_change_pct").median().alias("med_trough"),
+    )
+    .with_columns(
+        pl.col("tier").replace_strict({"Ready": 0, "Conditional": 1, "Not ready": 2}).alias("_ord")
+    )
+    .sort("_ord")
+    .drop("_ord")
+)
+
+lines = [
+    "| Tier | N | Med Score | Med 24h Vol | Med ±2% Depth | Med Thinner ±2% | Med Vol/Depth | Med $250k Slip | Med $1M Slip | Med CV | Shock Trough Δ |",
+    "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|",
+]
+for r in tier_rows.iter_rows(named=True):
+    lines.append(
+        f"| **{r['tier']}** | {r['N']} | {r['med_score']:.1f} | ${r['med_vol']/1e6:.1f}M | ${r['med_d2']/1e6:.2f}M | "
+        f"${r['med_thin']/1e6:.2f}M | {r['med_vtd']:.1f}× | {r['med_s250']:.2f} bps | {r['med_s1m']:.1f} bps | "
+        f"{r['med_cv']:.3f} | {r['med_trough']:+.1f}% |"
+    )
+Markdown("\n".join(lines))
+```
+
+### 2. Headline 24h volume vs resting ±2% depth (H1)
+
+Across all 50 contracts spanning four orders of magnitude, log-log OLS regression gives $r = `{python} f"{r_all:.3f}"`$ ($R^2 = `{python} f"{r2_all:.3f}"`$, Spearman $\rho = 0.958$), dropping to $R^2 = `{python} f"{r2_ex10:.3f}"`$ once the top 10 volume leaders are removed. Yet high $R^2$ across scale masks large vertical dispersion at any given turnover tier.
+
+```{python}
+#| label: fig-cs-2
+#| fig-cap: "Log-log volume vs ±2% depth (R² = 0.934 across all 50 contracts; R² = 0.834 outside top 10 volume): at $25M–$330M daily volume, volume-to-depth ratios span 4.0× to 29.1×."
+x_fit = np.geomspace(2e6, 2e10, 80)
+slope, intercept = np.polyfit(lv, ld, 1)
+y_fit = 10 ** (slope * np.log10(x_fit) + intercept)
+
+fig = go.Figure()
+fig.add_scatter(x=x_fit, y=y_fit, mode="lines", name=f"OLS fit (R²={r2_all:.3f})", line=dict(color=GREY, width=1.5))
+fig.add_scatter(x=np.array([2e6, 2e10]), y=np.array([2e6, 2e10]) / 10.0, mode="lines", name="10× Vol/Depth", line=dict(color="#55555f", dash="dash", width=1.1))
+fig.add_scatter(x=np.array([2e6, 2e10]), y=np.array([2e6, 2e10]) / 25.0, mode="lines", name="25× Vol/Depth", line=dict(color="#55555f", dash="dot", width=1.1))
+
+lbl_set = {"BTCUSDT", "ETHUSDT", "SOLUSDT", "DOGEUSDT", "NEARUSDT", "1000PEPEUSDT", "TRXUSDT", "1000SHIBUSDT", "INJUSDT", "FETUSDT", "ENSUSDT", "DYDXUSDT", "GRTUSDT"}
+for tname, col in [("Ready", GOLD), ("Conditional", TEAL), ("Not ready", RED)]:
+    sub = sc.filter(pl.col("tier") == tname)
+    fig.add_scatter(
+        x=sub["mean_daily_vol_usd"].to_list(),
+        y=sub["depth_2pct_median_usd"].to_list(),
+        mode="markers+text",
+        name=tname,
+        text=[s.replace("USDT", "") if s in lbl_set else "" for s in sub["symbol"].to_list()],
+        textposition="top center",
+        textfont=dict(size=10, color="#e6e6e6"),
+        marker=dict(color=col, size=9, line=dict(width=1, color="#0e0e10")),
+        customdata=np.stack([sub["symbol"], sub["vol_to_depth_2pct"], sub["readiness_score"]], axis=1),
+        hovertemplate="<b>%{customdata[0]}</b><br>24h Vol: $%{x:,.0f}<br>±2% Depth: $%{y:,.0f}<br>Vol/Depth: %{customdata[1]:.1f}×<br>Score: %{customdata[2]:.1f}<extra></extra>",
+    )
+
+fig.update_xaxes(type="log", title="Mean daily 24h volume (USD, log scale)")
+fig.update_yaxes(type="log", title="Median ±2% book depth (USD, log scale)")
+fig.update_layout(height=470, margin=dict(l=68, r=24, t=60, b=95))
+apply_theme(fig, title="24h Volume vs ±2% Orderbook Depth (Log-Log)", source=SOURCE, cutoff=CUTOFF).show()
+```
+
+Look closely at the mid-cap band (`$20M–$330M`/day) in @fig-cs-2:
+
+- `NEARUSDT` (`$330.4M`/day) sits at **`29.1×` volume-to-depth** (`$11.35M` `±2%` depth), while `DOGEUSDT` (`$260.6M`/day) sits at **`8.8×`** (`$29.57M`) and `1000PEPEUSDT` (`$250.4M`/day) at **`27.6×`** (`$9.07M`).
+- `INJUSDT` (`$77.0M`/day) runs at **`26.8×`** (`$2.87M` depth, `Not ready`), whereas `TRXUSDT` (`$38.3M`/day) runs at **`4.4×`** (`$8.73M` depth, `Ready`)—half the headline turnover yet **3.0×** the resting inventory.
+
+### 3. Market-order slippage curves across clip sizes
+
+Piecewise-linear execution curves (@fig-cs-3) translate book thickness directly into basis points of expected impact across `$50k`, `$250k`, `$1M`, and `$5M` one-sided market orders.
+
+```{python}
+#| label: fig-cs-3
+#| fig-cap: "Ready contracts keep $250k market-order slippage below 12.1 bps, whereas 18 of 50 contracts exhaust the entire ±5% book over half the time once order size reaches $1M."
+sel_syms = [
+    ("BTCUSDT", GOLD),
+    ("ETHUSDT", GOLD),
+    ("DOGEUSDT", GOLD),
+    ("TRXUSDT", GOLD),
+    ("NEARUSDT", TEAL),
+    ("1000PEPEUSDT", TEAL),
+    ("INJUSDT", RED),
+    ("JUPUSDT", RED),
+    ("GRTUSDT", RED),
+]
+fig = go.Figure()
+for sym, col in sel_syms:
+    sub = slip.filter(pl.col("symbol") == sym).sort("order_size_usd")
+    fig.add_scatter(
+        x=[f"${int(q/1000)}k" if q < 1_000_000 else f"${int(q/1e6)}M" for q in sub["order_size_usd"].to_list()],
+        y=sub["median_slip_bps"].to_list(),
+        mode="lines+markers",
+        name=sym.replace("USDT", ""),
+        line=dict(color=col, width=2.2),
+        marker=dict(size=7),
+        customdata=np.stack([sub["p95_slip_bps"], sub["exhaust_5pct_share"]], axis=1),
+        hovertemplate=f"<b>{sym}</b><br>Order: %{{x}}<br>Median slip: %{{y:.2f}} bps<br>p95 slip: %{{customdata[0]:.2f}} bps<br>Exhaust ±5%: %{{customdata[1]:.1f}}%<extra></extra>",
+    )
+
+fig.add_hline(y=25.0, line=dict(color=GOLD, dash="dash", width=1.2), annotation_text="Ready $250k cap (25 bps)", annotation_font_color=GOLD)
+fig.add_hline(y=75.0, line=dict(color=TEAL, dash="dot", width=1.2), annotation_text="Conditional $250k cap (75 bps)", annotation_font_color=TEAL)
+fig.update_yaxes(type="log", title="Median VWAP slippage (bps, log scale)")
+fig.update_xaxes(title="One-sided market order size (USD)")
+fig.update_layout(height=470, margin=dict(l=65, r=24, t=60, b=95))
+apply_theme(fig, title="Piecewise-Linear Market-Order Slippage Curves (Selected Contracts, Log Scale)", source=SOURCE, cutoff=CUTOFF).show()
+```
+
+In `Ready`, median slippage runs **`0.08–12.06 bps`** at `$250k` and **`0.31–40.23 bps`** at `$1M`. In `Conditional`, medians climb to **`11.02 bps`** at `$250k` and **`41.16 bps`** at `$1M`. In `Not ready`, median slippage hits **`54.71 bps`** at `$250k` and **`306.41 bps`** at `$1M`—and **`{python} f"{ex_1m_50}"` of 50** contracts exhaust the entire `±5%` orderbook on more than half of snapshots at `$1M` (`{python} f"{ex_5m_50}"` of 50 at `$5M`).
+
+### 4. UTC session depth heatmap (H2)
+
+Intraday book thickness follows a consistent global rhythm across the 24-hour UTC clock (@fig-cs-4). Across all 50 contracts, median relative depth dips at **`03:00` UTC (`-1.63%`)** and **`22:00` UTC (`-2.08%`)**—corresponding to late US/early Asia transitions—and peaks during **`10:00–11:00` UTC (`+1.34%` to `+1.54%`)** and **`18:00–20:00` UTC (`+0.71%` to `+1.27%`)**.
+
+```{python}
+#| label: fig-cs-4
+#| fig-cap: "Resting ±2% depth thins systematically around 03:00 and 22:00 UTC and swells during Europe/US overlaps (10:00–11:00 and 18:00–20:00 UTC); intraday swings reach 16%–18% on thinner alts."
+order_syms = sc.sort("session_swing_pct")["symbol"].to_list()
+piv = (
+    hm.pivot(on="utc_hour", index="symbol", values="rel_depth_pct")
+    .with_columns(pl.col("symbol").replace_strict({s: i for i, s in enumerate(order_syms)}).alias("_ord"))
+    .sort("_ord")
+    .drop("_ord")
+)
+hours = [str(h) for h in range(24)]
+z_mat = piv.select(hours).to_numpy()
+
+fig = go.Figure(
+    go.Heatmap(
+        z=z_mat,
+        x=[f"{h:02d}" for h in range(24)],
+        y=[s.replace("USDT", "") for s in piv["symbol"].to_list()],
+        zmid=0.0,
+        zmin=-10.0,
+        zmax=10.0,
+        colorscale=[[0.0, RED], [0.5, "#1a1a20"], [1.0, GOLD]],
+        colorbar=dict(title="% vs med", thickness=14),
+        hovertemplate="<b>%{y}</b> · %{x}:00 UTC<br>Rel depth: %{z:+.2f}%<extra></extra>",
+    )
+)
+fig.update_layout(
+    height=900,
+    xaxis_title="Hour of day (UTC)",
+    yaxis=dict(tickfont=dict(size=10)),
+    margin=dict(l=95, r=30, t=60, b=85),
+)
+apply_theme(fig, title="Intraday ±2% Depth Deviation from 14-Day Median by UTC Hour (Sorted by Swing)", source=SOURCE, cutoff=CUTOFF).show()
+```
+
+Intraday swings average **`8.78%`** (median **`{python} f"{med_swing:.2f}%"`**), ranging from rock-steady `TRXUSDT` (`2.92%` peak-to-trough) and `AXSUSDT` (`4.83%`) up to `CAKEUSDT` (`18.11%`), `ORDIUSDT` (`17.85%`), `1000BONKUSDT` (`16.12%`), and `ALGOUSDT` (`16.09%`). Noticeable vertical cool stripes at `03:00` and `22:00` UTC confirm H2: off-peak execution carries a measurable liquidity penalty even when 24h metrics look unchanged.
+
+### 5. Depth stability and shock resilience (H3)
+
+How steady is resting liquidity over time, and how do books react when price jumps `≥ 1%` inside an hour?
+
+```{python}
+#| label: fig-cs-5
+#| fig-cap: "Lower depth instability (CV) correlates strongly with higher readiness scores (r = −0.563, Spearman ρ = −0.621); Ready contracts cluster below CV = 0.11 while Not ready books swing up to CV = 0.189."
+fig = go.Figure()
+cv_x = sc["depth_2pct_cv"].to_numpy()
+sc_y = sc["readiness_score"].to_numpy()
+m_cv, b_cv = np.polyfit(cv_x, sc_y, 1)
+x_line = np.linspace(cv_x.min(), cv_x.max(), 40)
+fig.add_scatter(x=x_line, y=m_cv * x_line + b_cv, mode="lines", name=f"OLS trend (r={r_cv:.2f})", line=dict(color=GREY, dash="dash", width=1.3))
+
+lbl_cv = {"ETHUSDT", "BTCUSDT", "DOGEUSDT", "TRXUSDT", "UNIUSDT", "INJUSDT", "ALGOUSDT", "PENDLEUSDT", "GALAUSDT", "GRTUSDT"}
+for tname, col in [("Ready", GOLD), ("Conditional", TEAL), ("Not ready", RED)]:
+    sub = sc.filter(pl.col("tier") == tname)
+    fig.add_scatter(
+        x=sub["depth_2pct_cv"].to_list(),
+        y=sub["readiness_score"].to_list(),
+        mode="markers+text",
+        name=tname,
+        text=[s.replace("USDT", "") if s in lbl_cv else "" for s in sub["symbol"].to_list()],
+        textposition="top center",
+        textfont=dict(size=10, color="#e6e6e6"),
+        marker=dict(color=col, size=np.clip(-sub["shock_trough_change_pct"].to_numpy() * 1.1, 7, 16), line=dict(width=1, color="#0e0e10")),
+        customdata=np.stack([sub["symbol"], sub["shock_depth_change_pct"], sub["shock_trough_change_pct"]], axis=1),
+        hovertemplate="<b>%{customdata[0]}</b><br>Depth CV: %{x:.4f}<br>Score: %{y:.2f}<br>Shock med Δ: %{customdata[1]:+.2f}%<br>Shock p10 trough Δ: %{customdata[2]:+.2f}%<extra></extra>",
+    )
+
+fig.add_hline(y=60.0, line=dict(color=GOLD, dash="dot", width=1.1))
+fig.add_hline(y=42.0, line=dict(color=TEAL, dash="dot", width=1.1))
+fig.update_xaxes(title="14-day ±2% depth Coefficient of Variation (CV, lower = steadier)")
+fig.update_yaxes(title="Composite Readiness Score (0–100)")
+fig.update_layout(height=460, margin=dict(l=65, r=24, t=60, b=95))
+apply_theme(fig, title="Depth Stability (CV) vs Composite Score (Bubble Size = |Shock Trough Δ|)", source=SOURCE, cutoff=CUTOFF).show()
+```
+
+Two empirical nuances emerge on H3:
+
+- **Stability separates tiers cleanly:** `Ready` contracts post a median `CV` of **`0.088`** (every `Ready` contract sits below `0.108`), `Conditional` **`0.111`**, and `Not ready` **`0.137`** (up to `0.189` on `ALGOUSDT`, `0.184` on `PENDLEUSDT`, `0.183` on `GALAUSDT`).
+- **Hour-level median vs intraday shock trough:** Across `2` to `109` shock hours per token (median `56` hours with `|1h return| >= 1%`), **`{python} f"{n_neg_shock}"`/50** contracts register lower *median* shock-hour depth (overall median **`{python} f"{med_shock:+.2f}%"`**), while **`50/50`** experience negative 10th-percentile shock-hour troughs (median **`{python} f"{med_trough:.2f}%"`**). Notably, `Ready` (`-1.75%` median shock change, `-6.63%` trough) and `Conditional` (`-2.48%` median, `-7.95%` trough) actually show slightly larger *median* percentage contraction than `Not ready` (`-0.60%` median, `-7.97%` trough)—because thin `Not ready` books already sit closer to floor inventory in calm hours and a handful of mid-caps (`UNIUSDT +9.8%`, `ALGOUSDT +5.4%`, `PENDLEUSDT +4.2%`) see outer-band (`±2%`) resting orders accumulate during directional swings even as inner spreads widen (`post_shock_change_pct` median `-0.53%`).
+
+### 6. Weight sensitivity and cross-venue check
+
+How sensitive is the leaderboard to our `30/25/20/15/10` Baseline weights? @tbl-cs-2 and @fig-cs-6 test four alternative committee preferences across all 50 contracts.
+
+```{python}
+#| label: tbl-cs-2
+#| tbl-cap: "Tier counts, tier flips vs Baseline, Spearman rank correlation, and maximum rank shifts across five weighting schemes."
+scheme_order = ["Baseline", "Execution-Heavy", "Depth-Heavy", "Equal", "Resilience-Heavy"]
+s_lines = [
+    "| Scheme | Weights (D/E/S/R/V) | Ready | Conditional | Not ready | Tier Flips | Spearman ρ | Med |ΔRank| | Max |ΔRank| |",
+    "|---|---|---:|---:|---:|---:|---:|---:|---:|",
+]
+w_str = {
+    "Baseline": "30 / 25 / 20 / 15 / 10",
+    "Execution-Heavy": "20 / 45 / 15 / 10 / 10",
+    "Depth-Heavy": "50 / 20 / 10 / 10 / 10",
+    "Equal": "20 / 20 / 20 / 20 / 20",
+    "Resilience-Heavy": "15 / 15 / 30 / 30 / 10",
+}
+for sch in scheme_order:
+    sub = sens.filter(pl.col("scheme") == sch)
+    nr = sub.filter(pl.col("tier") == "Ready").height
+    nc = sub.filter(pl.col("tier") == "Conditional").height
+    nn = sub.filter(pl.col("tier") == "Not ready").height
+    nchg = sub.filter(pl.col("tier_changed")).height
+    rho, _ = stats.spearmanr(sub["baseline_rank"].to_numpy(), sub["rank"].to_numpy())
+    med_d = float(sub["rank_delta"].abs().median())
+    max_d = int(sub["rank_delta"].abs().max())
+    s_lines.append(f"| **{sch}** | {w_str[sch]} | {nr} | {nc} | {nn} | {nchg} | {rho:.3f} | {med_d:.1f} | {max_d} |")
+Markdown("\n".join(s_lines))
+```
+
+```{python}
+#| label: fig-cs-6
+#| fig-cap: "Execution-Heavy (ρ = 0.985) and Depth-Heavy (ρ = 0.963) preserve almost the entire Baseline ordering, while Resilience-Heavy (ρ = 0.819) swings mid-tier rankings by up to 26 spots—highlighting why hard guardrails anchor tier integrity."
+movers = (
+    sens.filter(pl.col("scheme") != "Baseline")
+    .group_by("symbol")
+    .agg(pl.col("rank_delta").abs().max().alias("max_abs"))
+    .sort("max_abs", descending=True)
+    .head(12)["symbol"]
+    .to_list()
+)
+# Plot baseline_rank - scheme_rank so positive = climbed up in rank, negative = dropped
+fig = make_subplots(
+    rows=1,
+    cols=2,
+    column_widths=[0.58, 0.42],
+    subplot_titles=("Rank shift vs Baseline for top 12 weight-sensitive tokens", "Tier counts across schemes"),
+    horizontal_spacing=0.14,
+)
+
+scheme_cols = [
+    ("Execution-Heavy", TEAL),
+    ("Depth-Heavy", GOLD),
+    ("Equal", GREY),
+    ("Resilience-Heavy", RED),
+]
+for sch, col in scheme_cols:
+    sub = sens.filter((pl.col("scheme") == sch) & (pl.col("symbol").is_in(movers)))
+    sub_map = {r["symbol"]: int(r["baseline_rank"] - r["rank"]) for r in sub.to_dicts()}
+    fig.add_bar(
+        y=[s.replace("USDT", "") for s in movers],
+        x=[sub_map[s] for s in movers],
+        orientation="h",
+        name=sch,
+        marker_color=col,
+        row=1,
+        col=1,
+    )
+
+for tname, col in [("Ready", GOLD), ("Conditional", TEAL), ("Not ready", RED)]:
+    counts = [sens.filter((pl.col("scheme") == sch) & (pl.col("tier") == tname)).height for sch in scheme_order]
+    fig.add_bar(
+        x=scheme_order,
+        y=counts,
+        name=tname,
+        marker_color=col,
+        row=1,
+        col=2,
+    )
+
+fig.add_vline(x=0, line=dict(color=GREY_DARK, width=1), row=1, col=1)
+fig.update_xaxes(title_text="Rank change vs Baseline (+ = moved higher)", row=1, col=1)
+fig.update_yaxes(autorange="reversed", row=1, col=1)
+fig.update_yaxes(title_text="Number of contracts (out of 50)", row=1, col=2)
+fig.update_layout(barmode="group", height=480, margin=dict(l=90, r=24, t=65, b=105))
+apply_theme(fig, title="Weight Sensitivity: Rank Shifts and Tier Stability across 5 Schemes", source=SOURCE, cutoff=CUTOFF).show()
+```
+
+Hard guardrails do the heavy lifting under weight perturbations:
+
+- **`Execution-Heavy` and `Depth-Heavy` stay closely aligned** ($\rho = 0.985$ and $0.963$). Under `Depth-Heavy`, four deep `Conditional` names (`1000SHIBUSDT`, `NEARUSDT`, `LINKUSDT`, `ADAUSDT`) cross the `60` score bar into `Ready` (raising `Ready` from `7` to `11`), while `INJUSDT` moves up 10 spots from `Not ready` into `Conditional`.
+- **`Resilience-Heavy` shakes up ranks ($\rho = 0.819$), not the `Ready` gate:** Putting `60%` combined weight on stability and shock change drops `ADAUSDT` (`+26` rank delta, down from `#16` to `#42`) and `SUIUSDT` (`+22` delta, `#18` to `#40`) while lifting steady/non-contracting small books like `CHZUSDT` (`-20` delta, `#33` to `#13`) and `1000FLOKIUSDT` (`-17` delta). Yet hard depth and slippage guardrails keep `CHZUSDT` and `1000FLOKIUSDT` firmly in `Not ready`, while `Ready` holds steady at `7` names (`APTUSDT` replaces `BCHUSDT`).
+
+**Cross-venue Bybit check:** Across the **`{python} f"{byb_n}"`/50** contracts matched on Bybit's point-in-time linear ticker snapshot (`2026-12-02` UTC), Bybit 24h turnover averaged a median **`{python} f"{byb_ratio_med:.3f}×"`** (`6.6%` to `52.5%`) of Binance's 24h turnover, with Bybit top-of-book spreads ranging from `0.02 bps` to `11.88 bps` (median **`{python} f"{byb_bbo_med:.2f} bps"`**). Even where secondary-venue volume is half of Binance's, Binance remains the primary liquidity anchor for sizing exchange-wide perp depth.
+
+## Results
+
+- **H1 (Turnover ≠ depth) — Nuanced support:** While log-log $R^2$ is high across four orders of magnitude ($`{python} f"{r2_all:.3f}"`$), daily volume-to-depth ratios vary **`7.3×`** (`4.0×` to `29.1×`), causing high-volume alts like `NEARUSDT` (`Conditional`) and `INJUSDT` (`Not ready`) to trail quieter, deeper books like `TRXUSDT` (`Ready`).
+- **H2 (Session concentration) — Supported:** Resting `±2%` depth exhibits systematic global troughs at `03:00` UTC (`-1.63%`) and `22:00` UTC (`-2.08%`), with individual mid-caps swinging `15%–18%` peak-to-trough across the 24-hour cycle.
+- **H3 (Stress pull-back) — Supported on tail troughs:** All `50/50` contracts post negative 10th-percentile depth troughs during `|1h return| >= 1.0%` hours (median `-7.95%`, down to `-14.34%`), while `Ready` contracts stand apart via sub-`0.11` 14-day depth `CV`.
+
+## Implications
+
+1. **Exchange Listings & BD Committees:** Replace volume-only listing gates with a two-part filter: a composite readiness score (`≥ 60` `Ready`, `≥ 42` `Conditional`) paired with **non-negotiable physical floors** (`thinner ±2% depth ≥ $1.5M` / `$0.4M` and `$250k slippage ≤ 25 / 75 bps`). Hard guardrails prevent weight gaming or unusually quiet small books from slipping past the gate.
+2. **Market-Maker Onboarding & SLA Design:** Treat the `25 Conditional` names (`$400k–$1.5M` thinner depth, `25–75 bps` slippage) as the active MM SLA target group—linking fee rebates explicitly to uptime during `03:00`/`22:00` UTC transitions and `|1h ret| >= 1%` windows rather than raw maker volume.
+3. **Execution & Risk Desks:** Size liquidation engines, collateral haircuts, and TWAP child slices to **thinner-side depth and `$250k`/`$1M` impact curves** rather than 24h volume; `18` of `50` major perpetuals already exhaust `±5%` on a single `$1M` sweep more than half the time.
+
+## Limitations
+
+1. **14-day single-regime window:** Snapshots span `2026-11-17` → `2026-11-30` UTC; sustained bull-market leverage or extreme systemic crashes can shift resting MM inventory across tiers.
+2. **~30-second snapshot cadence & aggregated shells:** Binance Vision `bookDepth` records cumulative bands (`±0.2%` to `±5%`) roughly every 30 seconds, missing sub-second quote flicker, top-of-book spread ticks inside `±0.2%`, and hidden iceberg orders.
+3. **Single-venue orderbook depth:** Slippage and stability are measured on Binance USDⓈ-M only; Bybit serves as a point-in-time volume/BBO cross-check rather than a multi-venue consolidated book.
+4. **Piecewise-linear uniform shell fill:** Assuming uniform liquidity inside each `100 bps` outer shell (`1%–2%`, `2%–3%`, etc.) approximates true level-by-level L2 tick granularity, and `1,000 bps` capping bounds overflow tail estimates.
+5. **Judgment-based weights and cohort z-scores:** Composite z-scores normalize within these 50 active perpetuals; adding illiquid newly listed tokens would shift the cross-sectional mean and standard deviation unless anchored to fixed reference parameters.
+
+## What would change my view
+
+- **Broad multi-venue L2 depth showing ≥2× aggregate capacity on mid-caps:** If consolidated Bybit + OKX + Binance L2 snapshots cut `$250k` slippage on `Not ready` alts below `25 bps` simultaneously, single-venue gating would understate true market capacity.
+- **Persistent `Ready` qualification on newer `AI/DeFi` perpetuals over a 90-day window:** Seeing contracts like `INJUSDT`, `JUPUSDT`, or `FETUSDT` sustain `<0.10` depth CV and `>$1.5M` thinner-side `±2%` depth across full quarterly cycles would move them out of `Not ready`.
+- **Sub-second quote-pullback divergence during liquidations:** Tick-level L2 captures showing `Ready` mid-caps like `TRXUSDT` or `BCHUSDT` pulling >50% of quotes at 1-second horizons during cascade events would warrant tightening the shock-resilience penalty and lowering their tier.
+
+## Reproduce this
+
+```bash
+git clone https://github.com/alfajr666/studies && cd studies
+uv sync
+just check 2027-01-04-listing-readiness-scorecard    # verify frozen SHA-256 hashes & cutoff
+just build 2027-01-04-listing-readiness-scorecard    # rebuild offline from data/raw/
+QUARTO_PYTHON=.venv/bin/python quarto render studies/2027-01-04-listing-readiness-scorecard
+```
+
+[▶ Simulator](simulator.qmd) · [Story](story.qmd) · [← Study home](index.qmd)
+
+{{< include /_partials/disclaimer.md >}}

@@ -1,6 +1,6 @@
 ---
-title: "Simulator · Free Float at IPO (Stage 1: KSEI Backfill)"
-subtitle: "Filter 260 IDX equity new entrants (2021–2026) by first-month KSEI scripless ratio, size tier and listing year to inspect post-listing drift and drawdowns."
+title: "Simulator · Free Float at IPO (Stage 1.5: Daily OHLCV + KSEI)"
+subtitle: "Explore 260 IDX equity entrants (2021–2026) across 0–180 trading-day BHAR paths, Amihud illiquidity, ARA/ARB proxy streaks, and peak-to-180d drawdowns."
 date: 2026-12-15
 categories: [stocks, simulator]
 toc: false
@@ -8,23 +8,25 @@ params:
   cutoff: "2026-11-30"
 ---
 
-<span class="piece-tag">Simulator · Stage 1</span><span class="cutoff-badge">KSEI backfill · Data as of {{< meta params.cutoff >}}</span>
+<span class="piece-tag">Simulator · Stage 1.5</span><span class="cutoff-badge">KSEI + Yahoo Daily (.JK) · Data as of {{< meta params.cutoff >}}</span>
 
 ::: {.callout-warning}
-**Stage 1: KSEI backfill ready — awaiting IDX daily OHLCV & prospectus float % drop-in.**
-This interactive explorer runs live in your browser on the frozen **KSEI monthly ownership** datasets (`ksei_new_entrants.csv` and `ksei_entrant_paths.csv`, `260` IDX entrants from `2021-01-01 → 2026-05-31`). Day-1 return vs offer price, consecutive ARA streak distributions, listing-board splits, and the lock-up window slider will activate automatically once Stage 2 manual IDX/prospectus files are merged.
+**Stage 1.5: Daily `.JK` OHLCV + KSEI ownership live (`260/260` entrants).**
+Every calculation runs locally in your browser on the frozen daily-enriched tables (`ksei_new_entrants.csv` and `daily_bhar_paths.csv`, `2021-01-01 → 2026-05-31` cohort). Note that **KSEI `scripless_pct_m0` is a Stage 1.5 proxy** (founders also dematerialize shares on ~22% of IPOs), and **ARA/ARB counts use Main/Development daily price-limit bands** pending board/FCA flags. `[STAGE 2 PENDING: PROSPECTUS FLOAT %, OFFER PRICE, LOCK-UP, UMA]`
 :::
 
-Filter the KSEI new-entrant universe below. Every calculation runs locally in your browser on frozen CSVs; nothing is sent to a server.
+Filter the universe by Stage 1.5 KSEI scripless proxy bucket, listing year, implied first-month market-cap tier, and Day `t+1` ARA proxy streak.
 
 ```{ojs}
 //| echo: false
 entrants = FileAttachment("data/frozen/ksei_new_entrants.csv").csv({typed: true})
-paths = FileAttachment("data/frozen/ksei_entrant_paths.csv").csv({typed: true})
+dailyPaths = FileAttachment("data/frozen/daily_bhar_paths.csv").csv({typed: true})
 
 gold = "#d4a843"
 teal = "#4fb3bf"
 red = "#d9534f"
+purple = "#b07cc6"
+green = "#7fb069"
 grey = "#8a8a93"
 grid = "#24242a"
 
@@ -41,10 +43,12 @@ bucketOrder = [
 ::: {.sim-panel}
 ```{ojs}
 //| echo: false
-viewof bucket = Inputs.select(bucketOrder, {value: "All buckets", label: "KSEI scripless ratio (m0)"})
+viewof bucket = Inputs.select(bucketOrder, {value: "All buckets", label: "KSEI scripless proxy (m0)"})
 viewof year = Inputs.select(["All (2021–2026)", "2021", "2022", "2023", "2024", "2025", "2026"], {value: "All (2021–2026)", label: "Listing year"})
 viewof sizeTier = Inputs.radio(["All sizes", "< Rp 0.5 T", "Rp 0.5–2.0 T", "≥ Rp 2.0 T"], {value: "All sizes", label: "Implied mcap at m0"})
-viewof horizon = Inputs.range([3, 12], {value: 6, step: 1, label: "Path horizon (months post-m0)"})
+viewof araFilter = Inputs.radio(["All entrants", "0 ARA (t+1)", "1–2 ARA (t+1)", "3+ ARA (t+1)"], {value: "All entrants", label: "Day t+1 ARA proxy streak"})
+viewof dailyHorizon = Inputs.range([30, 180], {value: 180, step: 15, label: "Daily path horizon (trading days)"})
+viewof pathMetric = Inputs.radio(["BHAR vs IHSG (%)", "Median Drawdown from Peak (%)"], {value: "BHAR vs IHSG (%)", label: "Daily path curve"})
 ```
 :::
 
@@ -58,13 +62,20 @@ function inSizeTier(mcapT, tier) {
   return mcapT >= 2.0;
 }
 
+function inAraTier(ara, tier) {
+  if (tier === "All entrants") return true;
+  const v = ara == null ? 0 : ara;
+  if (tier === "0 ARA (t+1)") return v === 0;
+  if (tier === "1–2 ARA (t+1)") return v >= 1 && v <= 2;
+  return v >= 3;
+}
+
 filtered = entrants.filter(d =>
   (bucket === "All buckets" || d.scripless_bucket === bucket) &&
   (year === "All (2021–2026)" || String(d.listing_year) === year) &&
-  inSizeTier(d.implied_mcap_m0_t, sizeTier)
+  inSizeTier(d.implied_mcap_m0_t, sizeTier) &&
+  inAraTier(d.consec_ara_from_t1, araFilter)
 )
-
-filteredCodes = new Set(filtered.map(d => d.code))
 
 function quantile(arr, q) {
   const vals = arr.filter(v => v != null && !Number.isNaN(v)).sort((a, b) => a - b);
@@ -76,104 +87,241 @@ function quantile(arr, q) {
 
 summary = {
   const n = filtered.length;
+  const n180 = filtered.filter(d => d.bhar_180d_pct != null && !Number.isNaN(d.bhar_180d_pct)).length;
   const medScrip = quantile(filtered.map(d => d.scripless_pct_m0), 0.5);
-  const medRetail = quantile(filtered.map(d => d.local_id_pct_m0), 0.5);
-  const medRet6 = quantile(filtered.map(d => d.ret_6m_pct), 0.5);
-  const medExcess6 = quantile(filtered.map(d => d.excess_ret_6m_vs_ihsg_pct), 0.5);
-  const medMdd6 = quantile(filtered.map(d => d.max_drawdown_6m_pct), 0.5);
-  const below = filtered.filter(d => d.below_m0_at_6m === true || d.below_m0_at_6m === "true").length;
+  const medBhar30 = quantile(filtered.map(d => d.bhar_30d_pct), 0.5);
+  const medBhar90 = quantile(filtered.map(d => d.bhar_90d_pct), 0.5);
+  const medBhar180 = quantile(filtered.map(d => d.bhar_180d_pct), 0.5);
+  const medPeakGain = quantile(filtered.map(d => d.peak_gain_180d_pct), 0.5);
+  const medPeakTo180DD = quantile(filtered.map(d => d.peak_to_180d_drawdown_pct), 0.5);
+  const medMaxDD = quantile(filtered.map(d => d.max_drawdown_180d_pct), 0.5);
+  const medAmihud = quantile(filtered.map(d => d.amihud_post30), 0.5);
+  const medValM = quantile(filtered.map(d => d.median_daily_val_post30_m), 0.5);
+  const medZeroVol = quantile(filtered.map(d => d.zero_vol_day_share_post30_pct), 0.5);
+  const medArb180 = quantile(filtered.map(d => d.arb_days_180d), 0.5);
+  const belowD0 = filtered.filter(d => d.below_d0_close_at_180d === true || d.below_d0_close_at_180d === "true").length;
+  const ara1Plus = filtered.filter(d => (d.consec_ara_from_t1 ?? 0) >= 1).length;
   return {
     n,
+    n180,
     medScrip,
-    medRetail,
-    medRet6,
-    medExcess6,
-    medMdd6,
-    pctBelow: n > 0 ? (100 * below / n) : null
+    medBhar30,
+    medBhar90,
+    medBhar180,
+    medPeakGain,
+    medPeakTo180DD,
+    medMaxDD,
+    medAmihud,
+    medValM,
+    medZeroVol,
+    medArb180,
+    pctBelowD0: n180 > 0 ? (100 * belowD0 / n180) : null,
+    pctAra1: n > 0 ? (100 * ara1Plus / n) : null
   };
 }
 
-pathSummary = {
-  const rows = [];
-  for (let m = 0; m <= horizon; m++) {
-    const slice = paths.filter(p => p.month_idx === m && filteredCodes.has(p.code));
-    if (slice.length === 0) continue;
-    rows.push({
-      month_idx: m,
-      n: slice.length,
-      p25: quantile(slice.map(d => d.rel_price), 0.25),
-      med: quantile(slice.map(d => d.rel_price), 0.5),
-      p75: quantile(slice.map(d => d.rel_price), 0.75),
-      ihsg_med: quantile(slice.map(d => d.ihsg_rel), 0.5)
-    });
-  }
-  return rows;
-}
+bucketCurve = dailyPaths.filter(d => d.scripless_bucket === bucket && d.t <= dailyHorizon)
+allCurve = dailyPaths.filter(d => d.scripless_bucket === "All buckets" && d.t <= dailyHorizon)
 ```
 
 ::: {.sim-readout}
 ```{ojs}
 //| echo: false
-fmt = (v, suffix = "%") => v == null ? "—" : `${v.toFixed(1)}${suffix}`
+fmt = (v, suffix = "%", dec = 1) => v == null ? "—" : `${v.toFixed(dec)}${suffix}`
+fmtSign = (v, suffix = "%", dec = 1) => v == null ? "—" : `${v >= 0 ? "+" : ""}${v.toFixed(dec)}${suffix}`
 summary.n === 0
-  ? md`**No entrants match the current filters.** Broaden the scripless bucket, year or market-cap filter.`
-  : md`**Cohort:** **${summary.n}** IDX entrants · median KSEI scripless **${fmt(summary.medScrip)}** · median Local Individual **${fmt(summary.medRetail)}** · median 6m return from m0 **${fmt(summary.medRet6)}** (**${fmt(summary.medExcess6)}** vs IHSG) · median 6m max drawdown **${fmt(summary.medMdd6)}** · **${fmt(summary.pctBelow)}** below m0 price at month 6`
+  ? md`**No entrants match the current filters.** Broaden the scripless proxy bucket, year, market-cap tier, or ARA filter.`
+  : md`**Cohort:** **${summary.n}** IDX entrants (${summary.n180} with full 180 trading days) · median scripless **${fmt(summary.medScrip)}** · **${fmt(summary.pctAra1)}** hit ARA proxy on t+1 · median 30d/90d/180d BHAR **${fmtSign(summary.medBhar30)}** / **${fmtSign(summary.medBhar90)}** / **${fmtSign(summary.medBhar180)}** vs IHSG · median peak-to-180d DD **${fmt(summary.medPeakTo180DD)}** · **${fmt(summary.pctBelowD0)}** below Day-0 close at t+180 · post-30d median Amihud **${fmt(summary.medAmihud, "", 4)}** (med daily value **Rp ${fmt(summary.medValM, " M", 0)}**, median ARB days **${fmt(summary.medArb180, "", 0)}**) · \`[STAGE 2 PENDING: PROSPECTUS FLOAT %, OFFER PRICE, LOCK-UP, UMA]\``
 ```
 :::
 
-```{ojs}
-//| echo: false
-pathSummary.length === 0
-  ? html`<p style="color:#8a8a93">No path observations for this filter.</p>`
-  : Plot.plot({
-      title: `Post-listing KSEI month-end price path (m0 = 100 · median & IQR vs IHSG · n = ${summary.n})`,
-      subtitle: "Gold line = cohort median, shaded band = 25th–75th percentile, teal dashed = matched IHSG median",
-      style: {background: "transparent", color: "#e6e6e6", fontFamily: "IBM Plex Mono"},
-      width: 760,
-      height: 340,
-      grid: true,
-      x: {label: "Months after first post-listing KSEI month-end (m0) →", tickFormat: d => `m+${d}`},
-      y: {label: "↑ Indexed price (m0 = 100)"},
-      marks: [
-        Plot.ruleY([100], {stroke: grey, strokeDasharray: "2,2"}),
-        Plot.areaY(pathSummary, {x: "month_idx", y1: "p25", y2: "p75", fill: gold, fillOpacity: 0.16}),
-        Plot.line(pathSummary, {x: "month_idx", y: "ihsg_med", stroke: teal, strokeWidth: 2, strokeDasharray: "5,4"}),
-        Plot.line(pathSummary, {x: "month_idx", y: "med", stroke: gold, strokeWidth: 2.5}),
-        Plot.dot(pathSummary, {x: "month_idx", y: "med", fill: gold, r: 3.5, tip: true})
-      ]
-    })
-```
+### 1. Daily 0–180 trading-day BHAR & drawdown path by scripless proxy bucket
 
 ```{ojs}
 //| echo: false
-filtered.length === 0
-  ? html``
-  : Plot.plot({
-      title: "6-month KSEI max drawdown vs first-month scripless ratio (%)",
-      subtitle: "Each dot is one IDX equity entrant (2021-01 → 2026-05). Red = ended below m0 at month 6; teal = at or above m0.",
+curveNote = (year !== "All (2021–2026)" || sizeTier !== "All sizes" || araFilter !== "All entrants")
+  ? " (Note: daily path curve aggregates across the selected scripless proxy bucket for all years/sizes; scatter, distributions, and table below reflect all active filters.)"
+  : ""
+
+pathMetric === "BHAR vs IHSG (%)"
+  ? Plot.plot({
+      title: `Daily BHAR vs IHSG (^JKSE) over trading days t=0..${dailyHorizon} — ${bucket}`,
+      subtitle: `Gold = selected bucket median (n=${bucketCurve.at(-1)?.n ?? 0} at t+${dailyHorizon}), shaded band = 25th–75th pct, teal dashed = All buckets median${curveNote}`,
       style: {background: "transparent", color: "#e6e6e6", fontFamily: "IBM Plex Mono"},
-      width: 760,
+      width: 780,
       height: 360,
       grid: true,
-      x: {label: "First post-listing KSEI scripless ratio (%) →", domain: [0, 102]},
-      y: {label: "↑ 6-month peak-to-trough drawdown (%)", domain: [-100, 5]},
+      x: {label: "Trading days after listing (t=0 is Day-0 close) →", tickFormat: d => `t+${d}`},
+      y: {label: "↑ Buy-and-Hold Abnormal Return vs IHSG (%)"},
+      marks: [
+        Plot.ruleY([0], {stroke: grey, strokeDasharray: "3,3"}),
+        Plot.areaY(bucketCurve, {x: "t", y1: "bhar_p25_pct", y2: "bhar_p75_pct", fill: gold, fillOpacity: 0.16}),
+        bucket !== "All buckets" ? Plot.line(allCurve, {x: "t", y: "bhar_median_pct", stroke: teal, strokeWidth: 2, strokeDasharray: "5,4"}) : null,
+        Plot.line(bucketCurve, {x: "t", y: "bhar_median_pct", stroke: gold, strokeWidth: 2.6}),
+        Plot.tip(bucketCurve, Plot.pointerX({
+          x: "t",
+          y: "bhar_median_pct",
+          title: d => `Day t+${d.t} (${d.scripless_bucket}, n=${d.n})\nMedian BHAR: ${d.bhar_median_pct >= 0 ? "+" : ""}${d.bhar_median_pct?.toFixed(1)}%\nIQR: ${d.bhar_p25_pct?.toFixed(1)}% to ${d.bhar_p75_pct?.toFixed(1)}%\nMedian peak DD: ${d.dd_median_pct?.toFixed(1)}%`
+        }))
+      ].filter(Boolean)
+    })
+  : Plot.plot({
+      title: `Daily median running drawdown from post-listing peak (t=0..${dailyHorizon}) — ${bucket}`,
+      subtitle: `Gold = selected bucket median running peak-to-t drawdown; teal dashed = All buckets median${curveNote}`,
+      style: {background: "transparent", color: "#e6e6e6", fontFamily: "IBM Plex Mono"},
+      width: 780,
+      height: 360,
+      grid: true,
+      x: {label: "Trading days after listing →", tickFormat: d => `t+${d}`},
+      y: {label: "↑ Running drawdown from peak (%)", domain: [-70, 5]},
+      marks: [
+        Plot.ruleY([0], {stroke: grey, strokeDasharray: "3,3"}),
+        bucket !== "All buckets" ? Plot.line(allCurve, {x: "t", y: "dd_median_pct", stroke: teal, strokeWidth: 2, strokeDasharray: "5,4"}) : null,
+        Plot.line(bucketCurve, {x: "t", y: "dd_median_pct", stroke: red, strokeWidth: 2.6}),
+        Plot.tip(bucketCurve, Plot.pointerX({
+          x: "t",
+          y: "dd_median_pct",
+          title: d => `Day t+${d.t} (${d.scripless_bucket}, n=${d.n})\nMedian running DD: ${d.dd_median_pct?.toFixed(1)}%\nMedian BHAR: ${d.bhar_median_pct >= 0 ? "+" : ""}${d.bhar_median_pct?.toFixed(1)}%`
+        }))
+      ].filter(Boolean)
+    })
+```
+
+### 2. Peak-to-180d drawdown vs KSEI scripless proxy & post-30d Amihud illiquidity
+
+```{ojs}
+//| echo: false
+filtered180 = filtered.filter(d => d.peak_to_180d_drawdown_pct != null && !Number.isNaN(d.peak_to_180d_drawdown_pct))
+
+filtered180.length === 0
+  ? html`<p style="color:#8a8a93">No entrants with full 180 trading-day follow-up match the current filter.</p>`
+  : Plot.plot({
+      title: `Peak-to-180d drawdown vs KSEI scripless proxy (n = ${filtered180.length})`,
+      subtitle: "Red = closed below Day-0 close at t+180; teal = at or above Day-0 close. Vertical gold line = 15% benchmark.",
+      style: {background: "transparent", color: "#e6e6e6", fontFamily: "IBM Plex Mono"},
+      width: 780,
+      height: 350,
+      grid: true,
+      x: {label: "First post-listing KSEI scripless ratio (%, Stage 1.5 proxy) →", domain: [0, 102]},
+      y: {label: "↑ Peak-to-180d drawdown (%)", domain: [-102, 5]},
       marks: [
         Plot.ruleX([15], {stroke: gold, strokeDasharray: "4,3"}),
-        Plot.text([{x: 15, y: 2, label: "15% band"}], {x: "x", y: "y", text: "label", fill: gold, dx: 4, textAnchor: "start", fontSize: 11}),
+        Plot.text([{x: 15, y: 2, label: "15% threshold"}], {x: "x", y: "y", text: "label", fill: gold, dx: 4, textAnchor: "start", fontSize: 11}),
         Plot.ruleY([0], {stroke: grid}),
-        Plot.dot(filtered, {
+        Plot.dot(filtered180, {
           x: "scripless_pct_m0",
-          y: "max_drawdown_6m_pct",
-          r: 4.5,
-          fill: d => (d.below_m0_at_6m === true || d.below_m0_at_6m === "true") ? red : teal,
-          fillOpacity: 0.78,
-          title: d => `${d.code} (${d.listing_date})\nScripless m0: ${d.scripless_pct_m0?.toFixed(1)}% | Local ID: ${d.local_id_pct_m0?.toFixed(1)}%\nPrice m0: Rp ${d.price_m0} -> m6: Rp ${d.price_m6}\n6m return: ${d.ret_6m_pct?.toFixed(1)}% | 6m max DD: ${d.max_drawdown_6m_pct?.toFixed(1)}%`
+          y: "peak_to_180d_drawdown_pct",
+          r: d => Math.min(9, 3.5 + (d.consec_ara_from_t1 ?? 0) * 0.7),
+          fill: d => (d.below_d0_close_at_180d === true || d.below_d0_close_at_180d === "true") ? red : teal,
+          fillOpacity: 0.75,
+          title: d => `${d.code} (${d.listing_date})\nScripless m0: ${d.scripless_pct_m0?.toFixed(1)}% (proxy) | Mcap m0: Rp ${d.implied_mcap_m0_t?.toFixed(2)} T\nARA t+1.. streak: ${d.consec_ara_from_t1}d | ARB days (180d): ${d.arb_days_180d}\nPeak gain: +${d.peak_gain_180d_pct?.toFixed(1)}% (t+${d.peak_day_180d}) | Peak→180d DD: ${d.peak_to_180d_drawdown_pct?.toFixed(1)}%\n180d BHAR vs IHSG: ${d.bhar_180d_pct >= 0 ? "+" : ""}${d.bhar_180d_pct?.toFixed(1)}% | Amihud: ${d.amihud_post30?.toFixed(4)}`
         })
       ]
     })
 ```
 
-### Filtered entrants table
+```{ojs}
+//| echo: false
+filteredAmi = filtered.filter(d => d.amihud_post30 != null && d.amihud_post30 > 0 && d.median_daily_val_post30_m != null && d.median_daily_val_post30_m > 0)
+
+filteredAmi.length === 0
+  ? html``
+  : Plot.plot({
+      title: `Post-day-30 Amihud illiquidity vs median daily traded value (t=31..180, n = ${filteredAmi.length})`,
+      subtitle: "Log-log scale. Amihud = mean(|r_t| / value_IDR_t) × 10⁹. Dot color = scripless bucket; size = Day t+1 ARA streak.",
+      style: {background: "transparent", color: "#e6e6e6", fontFamily: "IBM Plex Mono"},
+      width: 780,
+      height: 350,
+      grid: true,
+      x: {type: "log", label: "Median daily traded value post-day-30 (Rp Millions, log scale) →"},
+      y: {type: "log", label: "↑ Post-day-30 Amihud illiquidity (×10⁹, log scale)"},
+      color: {
+        domain: ["<15%", "15–20%", "20–30%", "30–50%", "≥50% (incl. 100% scripless)"],
+        range: [red, purple, teal, green, grey],
+        legend: true
+      },
+      marks: [
+        Plot.dot(filteredAmi, {
+          x: "median_daily_val_post30_m",
+          y: "amihud_post30",
+          fill: "scripless_bucket",
+          r: d => Math.min(9, 3.5 + (d.consec_ara_from_t1 ?? 0) * 0.7),
+          fillOpacity: 0.78,
+          title: d => `${d.code} (${d.listing_date}) · ${d.scripless_bucket}\nMed daily value: Rp ${d.median_daily_val_post30_m?.toFixed(1)} M | Zero-vol days: ${d.zero_vol_day_share_post30_pct?.toFixed(1)}%\nAmihud (×10⁹): ${d.amihud_post30?.toFixed(4)} | BHAR 180d: ${d.bhar_180d_pct != null ? (d.bhar_180d_pct >= 0 ? "+" : "") + d.bhar_180d_pct.toFixed(1) + "%" : "censored"}`
+        })
+      ]
+    })
+```
+
+### 3. IDX limit-hit proxy streaks (`ARA` & `ARB`) & peak-to-180d drawdown distribution
+
+```{ojs}
+//| echo: false
+araDist = {
+  const counts = new Map();
+  for (const d of filtered) {
+    const k = Math.min(6, d.consec_ara_from_t1 ?? 0);
+    counts.set(k, (counts.get(k) ?? 0) + 1);
+  }
+  return [0, 1, 2, 3, 4, 5, 6].map(k => ({
+    streak: k === 6 ? "6+ d" : `${k} d`,
+    count: counts.get(k) ?? 0,
+    pct: filtered.length > 0 ? 100 * (counts.get(k) ?? 0) / filtered.length : 0
+  }));
+}
+
+filtered.length === 0
+  ? html``
+  : Plot.plot({
+      title: `Consecutive ARA proxy streak from t=1 (Main/Dev bands · n = ${filtered.length})`,
+      subtitle: "Share of filtered entrants locking limit-up consecutively starting on Day t+1 (6+ d capped).",
+      style: {background: "transparent", color: "#e6e6e6", fontFamily: "IBM Plex Mono"},
+      width: 780,
+      height: 260,
+      grid: true,
+      x: {label: "Consecutive ARA proxy days from t=1 →", domain: ["0 d", "1 d", "2 d", "3 d", "4 d", "5 d", "6+ d"]},
+      y: {label: "↑ Share of cohort (%)"},
+      marks: [
+        Plot.barY(araDist, {
+          x: "streak",
+          y: "pct",
+          fill: d => d.streak === "0 d" ? grey : gold,
+          title: d => `${d.streak}: ${d.count} entrants (${d.pct.toFixed(1)}%)`
+        }),
+        Plot.text(araDist, {
+          x: "streak",
+          y: "pct",
+          text: d => `${d.count} (${d.pct.toFixed(0)}%)`,
+          dy: -8,
+          fill: "#e6e6e6",
+          fontSize: 11
+        })
+      ]
+    })
+```
+
+```{ojs}
+//| echo: false
+filtered180.length === 0
+  ? html``
+  : Plot.plot({
+      title: `Peak-to-180d drawdown & 180d ARB proxy day counts (n = ${filtered180.length})`,
+      subtitle: "Distribution of peak-to-180d drawdowns across filtered entrants; vertical dashed line marks cohort median.",
+      style: {background: "transparent", color: "#e6e6e6", fontFamily: "IBM Plex Mono"},
+      width: 780,
+      height: 260,
+      grid: true,
+      x: {label: "Peak-to-180d drawdown (%) →", domain: [-100, 0]},
+      y: {label: "↑ Number of entrants"},
+      marks: [
+        Plot.rectY(filtered180, Plot.binX({y: "count"}, {x: "peak_to_180d_drawdown_pct", thresholds: 20, fill: red, fillOpacity: 0.78})),
+        summary.medPeakTo180DD != null ? Plot.ruleX([summary.medPeakTo180DD], {stroke: gold, strokeWidth: 2, strokeDasharray: "4,3"}) : null,
+        summary.medPeakTo180DD != null ? Plot.text([{x: summary.medPeakTo180DD, y: 0, label: `Median ${summary.medPeakTo180DD.toFixed(1)}%`}], {x: "x", y: 2, text: "label", fill: gold, dx: 6, textAnchor: "start", fontSize: 11}) : null
+      ].filter(Boolean)
+    })
+```
+
+### 4. Filtered entrants table (Stage 1.5 daily metrics)
 
 ```{ojs}
 //| echo: false
@@ -182,28 +330,32 @@ Inputs.table(
     Code: d.code,
     Listed: d.listing_date,
     "Scripless %": d.scripless_pct_m0 != null ? Number(d.scripless_pct_m0.toFixed(1)) : null,
-    "Local ID %": d.local_id_pct_m0 != null ? Number(d.local_id_pct_m0.toFixed(1)) : null,
-    "Foreign %": d.foreign_pct_m0 != null ? Number(d.foreign_pct_m0.toFixed(1)) : null,
     "Mcap m0 (Rp T)": d.implied_mcap_m0_t != null ? Number(d.implied_mcap_m0_t.toFixed(2)) : null,
-    "Ret 3m (%)": d.ret_3m_pct != null ? Number(d.ret_3m_pct.toFixed(1)) : null,
-    "Ret 6m (%)": d.ret_6m_pct != null ? Number(d.ret_6m_pct.toFixed(1)) : null,
-    "Max DD 6m (%)": d.max_drawdown_6m_pct != null ? Number(d.max_drawdown_6m_pct.toFixed(1)) : null
+    "BHAR 30d (%)": d.bhar_30d_pct != null ? Number(d.bhar_30d_pct.toFixed(1)) : null,
+    "BHAR 180d (%)": d.bhar_180d_pct != null ? Number(d.bhar_180d_pct.toFixed(1)) : null,
+    "Peak→180d DD (%)": d.peak_to_180d_drawdown_pct != null ? Number(d.peak_to_180d_drawdown_pct.toFixed(1)) : null,
+    "ARA t+1..": d.consec_ara_from_t1,
+    "ARB 180d": d.arb_days_180d,
+    "Amihud (×10⁹)": d.amihud_post30 != null ? Number(d.amihud_post30.toFixed(4)) : null,
+    "Med Val (Rp M)": d.median_daily_val_post30_m != null ? Number(d.median_daily_val_post30_m.toFixed(1)) : null,
+    "Zero-Vol %": d.zero_vol_day_share_post30_pct != null ? Number(d.zero_vol_day_share_post30_pct.toFixed(1)) : null
   })),
-  {rows: 12, sort: "Max DD 6m (%)", reverse: false}
+  {rows: 14, sort: "BHAR 180d (%)", reverse: false}
 )
 ```
 
-## How the Stage 1 model works
+## How the Stage 1.5 metrics are computed
 
-1. **Universe:** Every IDX equity (`Type == "EQUITY"`, `Stock Exchange == "IDX"`) in KSEI's monthly `StatisEfek` & `BalanceposEfek` archives whose official listing date lies in `2021-01-01 → 2026-05-31` (`260` names; 6 later Jul 2026 listings are excluded because they have fewer than 6 months before the `2026-11-30` cutoff).
-2. **Baseline (`m0`):** The first KSEI month-end **on or after** `listing_date`. Nine issuers that listed on the 1st–4th trading day of a month appeared in the prior month-end KSEI file with a pre-listing placeholder price of `Rp 1`; those pre-listing rows are excluded.
-3. **KSEI scripless ratio (`scripless_pct_m0`):** `(local_total + foreign_total) / sec_num × 100` at `m0`.
-4. **Post-listing drift & drawdown:** Indexed monthly price `100 × price(m+k) / price(m0)` and running peak-to-trough drawdown across KSEI month-ends `m0..m6`, benchmarked against IHSG (`^JKSE`) matched to the same KSEI publication dates.
+1. **Universe (`260/260` daily coverage):** Every IDX equity (`Type == "EQUITY"`, `Stock Exchange == "IDX"`) in KSEI's monthly `StatisEfek` & `BalanceposEfek` archives with official listing date in `2021-01-01 → 2026-05-31`, matched 100% (`260/260`) to Yahoo Finance daily `{CODE}.JK` OHLCV and IHSG (`^JKSE`) up to `2026-11-30`. Only `WBSA` (`2026-04-10`, `158` trading days observed) is right-censored before `t+180`.
+2. **Daily BHAR (`bhar_30d_pct`, `bhar_90d_pct`, `bhar_180d_pct`):** Split- and dividend-adjusted return from Day-0 close (`t=0`) minus matched IHSG (`^JKSE`) cumulative return over `[0, k]` trading days.
+3. **Post-day-30 Amihud illiquidity (`amihud_post30`):** $\frac{1}{N}\sum_{t=31}^{T} \frac{|r_t|}{\text{close}_t \times \text{volume}_t} \times 10^9$ over trading days `t = 31..min(180, T)`. Because Yahoo Finance adjusts close and volume inversely on splits, `close * volume` equals true daily IDR traded value.
+4. **IDX ARA / ARB proxy streaks:** Regime-aware daily limit-hit flags computed from split-unadjusted nominal closes starting at `t = 1` (since exact IPO offer prices are pending Stage 2): COVID-era 7% asymmetric ARB (`< 2023-06-05`), Phase 1 15% ARB (`2023-06-05 → 2023-09-03`), Phase 2 symmetric 35%/25%/20% ARB (`2023-09-04 → 2025-04-07`), and April 2025 15% ARB (`≥ 2025-04-08`).
 
-## Limits of this Stage 1 simulator
+## Limits of this Stage 1.5 simulator
 
-- **KSEI scripless ratio ≠ prospectus free float %.** On many IDX IPOs, pre-IPO founders keep their shares in scrip (certificate) form at listing so the scripless ratio closely tracks public shares; however, on roughly one-fifth of IPOs (e.g., `DCII`, `AADI`, `COIN`), founders also hold shares in scripless form, pushing `scripless_pct_m0` to ~100% despite much smaller public floats. Stage 2 replaces this proxy with exact prospectus `prospectus_float_pct`.
-- **Month-end KSEI prices miss the IPO day-1 pop and intra-month ARA/ARB streaks.** Because `m0` is the first month-end *after* listing, any first-week limit-up surge and partial fade within the listing month is already baked into `price_m0`.
-- **No offer price, listing board, lock-up expiry, or UMA/Special Monitoring Board flags yet.** All four require manual IDX/e-IPO/prospectus drop-in (`data/raw/manual_ipo_register.csv`, `manual_events.csv`, and `idx_daily/`).
+- **KSEI scripless ratio ≠ prospectus free float %.** Roughly one-fifth of 2021–2026 entrants (`56/260`) report `≥50%` scripless at `m0` because pre-IPO founders also hold dematerialized shares in KSEI.
+- **No offer price yet (`[STAGE 2 PENDING: OFFER PRICE]`).** `day1_intraday_ret_pct` measures Day-0 `open → close`, not Day-0 `close vs offer_price`. Consequently, Day-0 ARA hits at the opening bell cannot be counted until `manual_ipo_register.csv` supplies `offer_price_idr`.
+- **Main/Development price-limit bands only (`[STAGE 2 PENDING: BOARD & UMA]`).** Acceleration Board (`10%` symmetric) and *Papan Pemantauan Khusus* / FCA (`10%`) listings cannot be separated until Stage 2 merges listing board and surveillance dates, which undercounts ARB limit hits on deep-drawdown Acceleration names (e.g., `LMAX`, `WIDI`, `RELF`).
+- **Lock-up expiry CAR (`H5`) and UMA/PPK logistic regressions (`H4`)** remain `[STAGE 2 PENDING: PROSPECTUS FLOAT %, OFFER PRICE, LOCK-UP, UMA]`.
 
-[← Back to the study](index.qmd) · [Story (Draft)](story.qmd) · [Case study (Draft)](case-study.qmd)
+[← Back to the study](index.qmd) · [Story (Stage 1.5)](story.qmd) · [Case study (Stage 1.5)](case-study.qmd)
