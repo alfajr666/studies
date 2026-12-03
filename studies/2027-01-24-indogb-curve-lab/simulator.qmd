@@ -17,7 +17,7 @@ Pick any trading date from the frozen DJPPR benchmark panel (`2022-01-07` → `2
 curveDaily = FileAttachment("data/frozen/curve_daily.csv").csv({typed: true})
 nsFactors = FileAttachment("data/frozen/ns_factors_daily.csv").csv({typed: true})
 
-gold = "#d4a843"; teal = "#4fb3bf"; grey = "#8a8a93"; red = "#d9534f"; grid = "#24242a"
+gold = "var(--accent)"; teal = "var(--chart-teal)"; grey = "var(--muted)"; red = "var(--error)"; grid = "var(--line)"
 
 milestones = new Map([
   ["2026-11-27", "Nov 2026 Cutoff"],
@@ -287,7 +287,7 @@ Portfolio (**Rp ${notionalRpB} B**): Yield **${sim.portYieldBase.toFixed(2)}% �
 Plot.plot({
   title: `Baseline vs shocked INDOGB Nelson-Siegel curve (${selectedDate})`,
   subtitle: "Teal = baseline NS curve (dots = DJPPR benchmark quotes) · Gold = shocked NS curve",
-  style: {background: "transparent", color: "#e6e6e6", fontFamily: "IBM Plex Mono"},
+  style: {background: "transparent", color: "var(--ink)", fontFamily: "Satoshi, Arial, sans-serif"},
   width: 780,
   height: 330,
   grid: true,
@@ -306,7 +306,7 @@ Plot.plot({
 Plot.plot({
   title: `Parallel shock P&L profile: Duration linear vs Duration + Convexity (${portfolioMix})`,
   subtitle: "Gold = full Duration + Convexity return (%) · Grey dashed = 1st-order Duration tangent · Red dot = current portfolio shock",
-  style: {background: "transparent", color: "#e6e6e6", fontFamily: "IBM Plex Mono"},
+  style: {background: "transparent", color: "var(--ink)", fontFamily: "Satoshi, Arial, sans-serif"},
   width: 780,
   height: 290,
   grid: true,

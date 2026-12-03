@@ -20,7 +20,7 @@ import plotly.graph_objects as go
 from plotly.subplots import make_subplots
 from scipy import stats
 from IPython.display import Markdown
-from qlib.charts import apply_theme, GOLD, TEAL, GREY, GREY_DARK, RED
+from qlib.charts import apply_theme, GOLD, TEAL, GREY, GREY_DARK, RED, BG, PANEL, TEXT
 
 CUTOFF = "2026-11-30"
 SOURCE = "Binance Vision USDⓈ-M bookDepth & 1h klines; Bybit v5 ticker snapshot"
@@ -234,8 +234,8 @@ y_fit = 10 ** (slope * np.log10(x_fit) + intercept)
 
 fig = go.Figure()
 fig.add_scatter(x=x_fit, y=y_fit, mode="lines", name=f"OLS fit (R²={r2_all:.3f})", line=dict(color=GREY, width=1.5))
-fig.add_scatter(x=np.array([2e6, 2e10]), y=np.array([2e6, 2e10]) / 10.0, mode="lines", name="10× Vol/Depth", line=dict(color="#55555f", dash="dash", width=1.1))
-fig.add_scatter(x=np.array([2e6, 2e10]), y=np.array([2e6, 2e10]) / 25.0, mode="lines", name="25× Vol/Depth", line=dict(color="#55555f", dash="dot", width=1.1))
+fig.add_scatter(x=np.array([2e6, 2e10]), y=np.array([2e6, 2e10]) / 10.0, mode="lines", name="10× Vol/Depth", line=dict(color=GREY_DARK, dash="dash", width=1.1))
+fig.add_scatter(x=np.array([2e6, 2e10]), y=np.array([2e6, 2e10]) / 25.0, mode="lines", name="25× Vol/Depth", line=dict(color=GREY_DARK, dash="dot", width=1.1))
 
 lbl_set = {"BTCUSDT", "ETHUSDT", "SOLUSDT", "DOGEUSDT", "NEARUSDT", "1000PEPEUSDT", "TRXUSDT", "1000SHIBUSDT", "INJUSDT", "FETUSDT", "ENSUSDT", "DYDXUSDT", "GRTUSDT"}
 for tname, col in [("Ready", GOLD), ("Conditional", TEAL), ("Not ready", RED)]:
@@ -247,8 +247,8 @@ for tname, col in [("Ready", GOLD), ("Conditional", TEAL), ("Not ready", RED)]:
         name=tname,
         text=[s.replace("USDT", "") if s in lbl_set else "" for s in sub["symbol"].to_list()],
         textposition="top center",
-        textfont=dict(size=10, color="#e6e6e6"),
-        marker=dict(color=col, size=9, line=dict(width=1, color="#0e0e10")),
+        textfont=dict(size=10, color=TEXT),
+        marker=dict(color=col, size=9, line=dict(width=1, color=BG)),
         customdata=np.stack([sub["symbol"], sub["vol_to_depth_2pct"], sub["readiness_score"]], axis=1),
         hovertemplate="<b>%{customdata[0]}</b><br>24h Vol: $%{x:,.0f}<br>±2% Depth: $%{y:,.0f}<br>Vol/Depth: %{customdata[1]:.1f}×<br>Score: %{customdata[2]:.1f}<extra></extra>",
     )
@@ -331,7 +331,7 @@ fig = go.Figure(
         zmid=0.0,
         zmin=-10.0,
         zmax=10.0,
-        colorscale=[[0.0, RED], [0.5, "#1a1a20"], [1.0, GOLD]],
+        colorscale=[[0.0, RED], [0.5, PANEL], [1.0, GOLD]],
         colorbar=dict(title="% vs med", thickness=14),
         hovertemplate="<b>%{y}</b> · %{x}:00 UTC<br>Rel depth: %{z:+.2f}%<extra></extra>",
     )
@@ -371,8 +371,8 @@ for tname, col in [("Ready", GOLD), ("Conditional", TEAL), ("Not ready", RED)]:
         name=tname,
         text=[s.replace("USDT", "") if s in lbl_cv else "" for s in sub["symbol"].to_list()],
         textposition="top center",
-        textfont=dict(size=10, color="#e6e6e6"),
-        marker=dict(color=col, size=np.clip(-sub["shock_trough_change_pct"].to_numpy() * 1.1, 7, 16), line=dict(width=1, color="#0e0e10")),
+        textfont=dict(size=10, color=TEXT),
+        marker=dict(color=col, size=np.clip(-sub["shock_trough_change_pct"].to_numpy() * 1.1, 7, 16), line=dict(width=1, color=BG)),
         customdata=np.stack([sub["symbol"], sub["shock_depth_change_pct"], sub["shock_trough_change_pct"]], axis=1),
         hovertemplate="<b>%{customdata[0]}</b><br>Depth CV: %{x:.4f}<br>Score: %{y:.2f}<br>Shock med Δ: %{customdata[1]:+.2f}%<br>Shock p10 trough Δ: %{customdata[2]:+.2f}%<extra></extra>",
     )

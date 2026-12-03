@@ -16,7 +16,7 @@ params:
 #| include: false
 import polars as pl
 import plotly.graph_objects as go
-from qlib.charts import apply_theme, GOLD, TEAL, GREY, GREY_DARK, RED
+from qlib.charts import apply_theme, GOLD, TEAL, GREY, GREY_DARK, RED, TEXT
 
 CUTOFF = "2026-11-30"
 SOURCE = "DefiLlama CEX Transparency & public exchange PoR disclosures"
@@ -184,7 +184,7 @@ fig.add_scatter(
     marker=dict(
         size=[max(12, min(46, (v / 1e9) ** 0.45 * 6)) for v in joined["total_reserves_usd"].to_list()],
         color=[GOLD if s >= 4.5 else (TEAL if s >= 2.5 else RED) for s in joined["methodology_score"].to_list()],
-        line=dict(color="#e6e6e6", width=1),
+        line=dict(color=TEXT, width=1),
     ),
     hovertemplate="%{text}<br>Method Score: %{x:.1f}/6<br>Base Non-Native Ratio: %{y:.1f}%<extra></extra>",
     showlegend=False,

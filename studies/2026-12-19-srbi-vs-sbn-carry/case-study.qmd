@@ -21,7 +21,7 @@ from plotly.subplots import make_subplots
 from scipy import stats as sp_stats
 import statsmodels.api as sm
 from IPython.display import Markdown
-from qlib.charts import apply_theme, annotate_event, shade_period, GOLD, TEAL, GREY, GREY_DARK, RED
+from qlib.charts import apply_theme, annotate_event, shade_period, GOLD, TEAL, GREY, GREY_DARK, RED, TEXT
 
 CUTOFF = "2026-11-30"
 SRC_BI = "Bank Indonesia SRBI Auctions & Monetary Operations Position"
@@ -295,7 +295,7 @@ fig3.add_trace(
         x=monthly["year_month"].to_list(),
         y=monthly["agg_bid_to_cover"].to_list(),
         name="Aggregate bid-to-cover (×)",
-        line=dict(color="#e6e6e6", width=2.0),
+        line=dict(color=TEXT, width=2.0),
         mode="lines+markers",
     ),
     secondary_y=True,

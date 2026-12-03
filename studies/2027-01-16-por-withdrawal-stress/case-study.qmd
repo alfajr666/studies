@@ -18,7 +18,7 @@ import polars as pl
 import plotly.graph_objects as go
 from plotly.subplots import make_subplots
 from IPython.display import Markdown
-from qlib.charts import apply_theme, GOLD, TEAL, GREY, GREY_DARK, RED
+from qlib.charts import apply_theme, GOLD, TEAL, GREY, GREY_DARK, RED, GRID, TEXT
 
 CUTOFF = "2026-11-30"
 SOURCE = "DefiLlama CEX Transparency & public exchange PoR disclosures"
@@ -269,7 +269,7 @@ fig.add_scatter(
     y=_vals_for(20, "cash_major_coverage"),
     name="20% outflow (Stablecoins + BTC + ETH only)",
     mode="lines+markers",
-    line=dict(color="#e6e6e6", width=2, dash="dot"),
+    line=dict(color=TEXT, width=2, dash="dot"),
     marker=dict(size=9, color=RED),
 )
 fig.add_hline(y=1.0, line=dict(color=RED, dash="dash", width=1.5), annotation_text="1.0× coverage floor", annotation_font_color=RED)
@@ -317,7 +317,7 @@ fig = go.Figure(
         y=y_lbls,
         text=txt_mat,
         texttemplate="%{text}",
-        colorscale=[[0.0, "#24242a"], [0.5, TEAL], [1.0, GOLD]],
+        colorscale=[[0.0, GRID], [0.5, TEAL], [1.0, GOLD]],
         zmin=0,
         zmax=1,
         showscale=False,
@@ -385,7 +385,7 @@ fig.update_xaxes(title_text="Non-native haircut ratio (%)", range=[50, 98], row=
 drift_venues = [
     ("okx", "OKX", TEAL),
     ("bybit", "Bybit", GOLD),
-    ("binance-cex", "Binance", "#e6e6e6"),
+    ("binance-cex", "Binance", TEXT),
     ("bitfinex", "Bitfinex", "#b07cc6"),
     ("htx", "HTX", RED),
 ]

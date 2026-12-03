@@ -18,7 +18,7 @@ import math
 import numpy as np
 import polars as pl
 import plotly.graph_objects as go
-from qlib.charts import apply_theme, GOLD, TEAL, GREY, RED
+from qlib.charts import apply_theme, GOLD, TEAL, GREY, GREY_DARK, RED, BG, TEXT
 
 CUTOFF = "2026-11-30"
 SOURCE = "Binance Vision USDⓈ-M bookDepth & 1h klines (2026-11-17 → 2026-11-30 UTC)"
@@ -86,7 +86,7 @@ fig.add_scatter(
 )
 fig.add_scatter(
     x=x_ref, y=x_ref / 25.0, mode="lines",
-    name="25× Vol / Depth", line=dict(color="#55555f", dash="dot", width=1.2),
+    name="25× Vol / Depth", line=dict(color=GREY_DARK, dash="dot", width=1.2),
     hoverinfo="skip",
 )
 
@@ -100,8 +100,8 @@ for tname, col, sz in tier_style:
         name=f"{tname} ({sub.height})",
         text=lbls,
         textposition="top center",
-        textfont=dict(size=10, color="#e6e6e6"),
-        marker=dict(color=col, size=sz, line=dict(width=1, color="#0e0e10")),
+        textfont=dict(size=10, color=TEXT),
+        marker=dict(color=col, size=sz, line=dict(width=1, color=BG)),
         customdata=np.stack([sub["symbol"], sub["vol_to_depth_2pct"], sub["slip_250k_bps"], sub["readiness_score"]], axis=1),
         hovertemplate="<b>%{customdata[0]}</b><br>24h Vol: $%{x:,.0f}<br>±2% Depth: $%{y:,.0f}<br>Vol/Depth: %{customdata[1]:.1f}×<br>$250k Slip: %{customdata[2]:.2f} bps<br>Score: %{customdata[3]:.1f}<extra></extra>",
     )
@@ -165,8 +165,8 @@ for tname, col in [("Ready", GOLD), ("Conditional", TEAL), ("Not ready", RED)]:
         name=tname,
         text=[s.replace("USDT", "") if s in {"BTCUSDT", "ETHUSDT", "TRXUSDT", "UNIUSDT", "INJUSDT", "ETCUSDT", "LDOUSDT", "ALGOUSDT", "GRTUSDT"} else "" for s in sub["symbol"].to_list()],
         textposition="bottom center",
-        textfont=dict(size=10, color="#e6e6e6"),
-        marker=dict(color=col, size=9, line=dict(width=1, color="#0e0e10")),
+        textfont=dict(size=10, color=TEXT),
+        marker=dict(color=col, size=9, line=dict(width=1, color=BG)),
         customdata=np.stack([sub["symbol"], sub["shock_depth_change_pct"], sub["readiness_score"]], axis=1),
         hovertemplate="<b>%{customdata[0]}</b><br>Depth CV: %{x:.3f}<br>Shock trough Δ: %{y:.1f}%<br>Shock median Δ: %{customdata[1]:+.1f}%<br>Score: %{customdata[2]:.1f}<extra></extra>",
     )

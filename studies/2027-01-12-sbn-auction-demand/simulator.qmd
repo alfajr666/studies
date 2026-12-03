@@ -18,7 +18,7 @@ auctions = FileAttachment("data/frozen/auctions_summary.csv").csv({typed: true})
 monthly = FileAttachment("data/frozen/auctions_monthly.csv").csv({typed: true})
 worstAll = FileAttachment("data/frozen/worst_auctions.csv").csv({typed: true})
 
-gold = "#d4a843"; teal = "#4fb3bf"; grey = "#8a8a93"; red = "#d9534f"; grid = "#24242a"
+gold = "var(--accent)"; teal = "var(--chart-teal)"; grey = "var(--muted)"; red = "var(--error)"; grid = "var(--line)"
 ```
 
 ::: {.sim-panel}
@@ -156,7 +156,7 @@ Median BTC **${sim.medBtc.toFixed(2)}x** · Median Awarded/Target **${sim.medAwT
 Plot.plot({
   title: `Bid-to-Cover timeline (${period} · ${instFilter})`,
   subtitle: `Red points breach your stress dial (BTC < ${btcFloor.toFixed(2)}x, Aw/Tgt < ${awFloor.toFixed(2)}x, or Tail > +${tailCeiling.toFixed(1)} bps) · Gold = SUN · Teal = SBSN`,
-  style: {background: "transparent", color: "#e6e6e6", fontFamily: "IBM Plex Mono"},
+  style: {background: "transparent", color: "var(--ink)", fontFamily: "Satoshi, Arial, sans-serif"},
   width: 780,
   height: 310,
   grid: true,
@@ -171,7 +171,7 @@ Plot.plot({
       y: "bid_to_cover",
       fill: d => d.isStressed ? red : (d.instrument === "SUN" ? gold : teal),
       r: d => d.isStressed ? 5.5 : 3.5,
-      stroke: d => d.isStressed ? "#ffffff" : "none",
+      stroke: d => d.isStressed ? "var(--ink)" : "none",
       tip: true,
       title: d => `${d.auction_date} (${d.instrument})\nBTC: ${d.bid_to_cover?.toFixed(2)}x\nAw/Tgt: ${d.awarded_to_target?.toFixed(2)}x (Rp ${d.awarded_idr_t?.toFixed(1)}T / ${d.indicative_target_idr_t?.toFixed(1)}T)\nTail: ${d.weighted_tail_bps != null ? (d.weighted_tail_bps >= 0 ? "+" : "") + d.weighted_tail_bps.toFixed(2) + " bps" : "N/A"}\nFlag: ${d.reasonStr}`
     })
@@ -184,7 +184,7 @@ Plot.plot({
 Plot.plot({
   title: `Auction Tail (bps) vs Bid-to-Cover (${period} · ${instFilter})`,
   subtitle: "Positive tail = clearing WAY above interpolated DJPPR secondary benchmark · Red = breached your stress dial",
-  style: {background: "transparent", color: "#e6e6e6", fontFamily: "IBM Plex Mono"},
+  style: {background: "transparent", color: "var(--ink)", fontFamily: "Satoshi, Arial, sans-serif"},
   width: 780,
   height: 300,
   grid: true,
@@ -199,7 +199,7 @@ Plot.plot({
       y: "weighted_tail_bps",
       fill: d => d.isStressed ? red : (d.instrument === "SUN" ? gold : teal),
       r: d => d.isStressed ? 5.5 : 4,
-      stroke: d => d.isStressed ? "#ffffff" : "none",
+      stroke: d => d.isStressed ? "var(--ink)" : "none",
       tip: true,
       title: d => `${d.auction_date} (${d.instrument})\nBTC: ${d.bid_to_cover?.toFixed(2)}x\nTail: ${(d.weighted_tail_bps >= 0 ? "+" : "") + d.weighted_tail_bps.toFixed(2)} bps\nAw/Tgt: ${d.awarded_to_target?.toFixed(2)}x`
     })

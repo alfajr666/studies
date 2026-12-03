@@ -18,7 +18,7 @@ Set the weight on each liquidity dimension, choose a target market-order clip (`
 //| echo: false
 scorecardRaw = FileAttachment("data/frozen/token_scorecard.csv").csv({typed: true})
 slippageRaw = FileAttachment("data/frozen/slippage_curves.csv").csv({typed: true})
-gold = "#d4a843"; teal = "#4fb3bf"; grey = "#8a8a93"; red = "#d9534f"; grid = "#24242a"
+gold = "var(--accent)"; teal = "var(--chart-teal)"; grey = "var(--muted)"; red = "var(--error)"; grid = "var(--line)"
 
 orderMap = new Map([
   ["$50,000", {size: 50000, zCol: "z_exec_50k", slipCol: "slip_50k_bps", label: "$50k"}],
@@ -51,7 +51,7 @@ viewof sectorFilter = Inputs.select(["All sectors", "Major", "L1/Infra", "DeFi/L
   label: "Filter table by sector"
 })
 ```
-<small style="color:#8a8a93; font-family: 'IBM Plex Mono', monospace;">Weights are normalized automatically to 100%. Published baseline: <strong>30 / 25 / 20 / 15 / 10</strong> · Order size <strong>$250,000</strong> · Ready <strong>score ≥ 60, thinner ±2% depth ≥ $1.5M, slip ≤ 25 bps</strong> · Conditional <strong>score ≥ 42, thinner ±2% depth ≥ $0.4M, slip ≤ 3× Ready cap (75 bps)</strong>.</small>
+<small class="sim-note">Weights are normalized automatically to 100%. Published baseline: <strong>30 / 25 / 20 / 15 / 10</strong> · Order size <strong>$250,000</strong> · Ready <strong>score ≥ 60, thinner ±2% depth ≥ $1.5M, slip ≤ 25 bps</strong> · Conditional <strong>score ≥ 42, thinner ±2% depth ≥ $0.4M, slip ≤ 3× Ready cap (75 bps)</strong>.</small>
 :::
 
 ```{ojs}
@@ -157,7 +157,7 @@ md`**Tier counts:** **${sim.nReady} Ready** · **${sim.nCond} Conditional** · *
 //| echo: false
 Plot.plot({
   title: `Live Readiness Score Leaderboard (50 USDT Perps · ${ordSpec.label} execution basis)`,
-  style: {background: "transparent", color: "#e6e6e6", fontFamily: "IBM Plex Mono", fontSize: "11px"},
+  style: {background: "transparent", color: "var(--ink)", fontFamily: "Satoshi, Arial, sans-serif", fontSize: "11px"},
   width: 820,
   height: 820,
   marginLeft: 105,
@@ -183,7 +183,7 @@ Plot.plot({
   ]
 })
 ```
-<small style="color:#8a8a93; font-family: 'IBM Plex Mono', monospace;">Dashed lines show the active Conditional (`{ojs} sim.effCondScore`) and Ready (`{ojs} readyScoreMin`) score cutoffs. Tokens above a score line can still drop a tier when hard depth or slippage guardrails are active.</small>
+<small class="sim-note">Dashed lines show the active Conditional (`{ojs} sim.effCondScore`) and Ready (`{ojs} readyScoreMin`) score cutoffs. Tokens above a score line can still drop a tier when hard depth or slippage guardrails are active.</small>
 
 ```{ojs}
 //| echo: false
@@ -198,7 +198,7 @@ refLines = [10, 25].flatMap(ratio => {
 
 Plot.plot({
   title: `24h Volume vs ±2% Orderbook Depth (Log-Log) colored by live tier`,
-  style: {background: "transparent", color: "#e6e6e6", fontFamily: "IBM Plex Mono"},
+  style: {background: "transparent", color: "var(--ink)", fontFamily: "Satoshi, Arial, sans-serif"},
   width: 820,
   height: 430,
   marginLeft: 68,
@@ -211,13 +211,13 @@ Plot.plot({
     legend: true
   },
   marks: [
-    Plot.line(refLines.filter(d => d.ratio === "10× Vol/Depth"), {x: "x", y: "y", stroke: "#55555f", strokeDasharray: "4,4"}),
-    Plot.line(refLines.filter(d => d.ratio === "25× Vol/Depth"), {x: "x", y: "y", stroke: "#55555f", strokeDasharray: "2,4"}),
+    Plot.line(refLines.filter(d => d.ratio === "10× Vol/Depth"), {x: "x", y: "y", stroke: grey, strokeDasharray: "4,4"}),
+    Plot.line(refLines.filter(d => d.ratio === "25× Vol/Depth"), {x: "x", y: "y", stroke: grey, strokeDasharray: "2,4"}),
     Plot.dot(sim.scored, {
       x: "mean_daily_vol_usd",
       y: "depth_2pct_median_usd",
       fill: "liveTier",
-      stroke: "#0e0e10",
+      stroke: "var(--bg)",
       r: 5.5,
       tip: true,
       title: d => `${d.symbol} (#${d.liveRank} · ${d.liveTier})\n24h Vol: $${(d.mean_daily_vol_usd / 1e6).toFixed(1)}M\n±2% Depth: $${(d.depth_2pct_median_usd / 1e6).toFixed(2)}M\nVol/Depth: ${d.vol_to_depth_2pct.toFixed(1)}×\n${ordSpec.label} slip: ${d.selectedSlipBps.toFixed(1)} bps`
@@ -231,14 +231,14 @@ Plot.plot({
         dx: 8,
         dy: -6,
         textAnchor: "start",
-        fill: "#e6e6e6",
+        fill: "var(--ink)",
         fontSize: 10
       }
     )
   ]
 })
 ```
-<small style="color:#8a8a93; font-family: 'IBM Plex Mono', monospace;">Reference lines mark 10× (upper dashed) and 25× (lower dotted) daily volume-to-depth ratios. Source: Binance Vision bookDepth & 1h klines · Data as of {{< meta params.cutoff >}}.</small>
+<small class="sim-note">Reference lines mark 10× (upper dashed) and 25× (lower dotted) daily volume-to-depth ratios. Source: Binance Vision bookDepth & 1h klines · Data as of {{< meta params.cutoff >}}.</small>
 
 ### Live re-ranked scorecard table
 

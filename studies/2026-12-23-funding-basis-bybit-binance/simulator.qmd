@@ -18,7 +18,7 @@ Pick a perpetual contract, your total capital, your round-trip execution cost (f
 //| echo: false
 rawSpreads = FileAttachment("data/frozen/funding_spreads.csv").csv({typed: true})
 summaryRows = FileAttachment("data/frozen/summary_metrics.csv").csv({typed: true})
-gold = "#d4a843"; teal = "#4fb3bf"; grey = "#8a8a93"; red = "#d9534f"; grid = "#24242a"
+gold = "var(--accent)"; teal = "var(--chart-teal)"; grey = "var(--muted)"; red = "var(--error)"; grid = "var(--line)"
 symbols = ["BTCUSDT", "ETHUSDT", "SOLUSDT", "XRPUSDT", "DOGEUSDT", "BNBUSDT", "AVAXUSDT", "LINKUSDT"]
 ```
 
@@ -42,7 +42,7 @@ viewof capitalMode = Inputs.radio(
   {value: "2× capital split (1× per leg = 0.5× notional)", label: "Capital efficiency"}
 )
 ```
-<small style="color:#8a8a93; font-family: 'IBM Plex Mono', monospace;">Reference round-trip costs (4 leg executions): VIP0 Taker + 2 bps/leg slip = <strong>29.0 bps</strong> · VIP0 Maker (0 slip) = <strong>8.0 bps</strong> · Institutional / MM ≈ <strong>2.0 bps</strong>.</small>
+<small class="sim-note">Reference round-trip costs (4 leg executions): VIP0 Taker + 2 bps/leg slip = <strong>29.0 bps</strong> · VIP0 Maker (0 slip) = <strong>8.0 bps</strong> · Institutional / MM ≈ <strong>2.0 bps</strong>.</small>
 :::
 
 ```{ojs}
@@ -170,7 +170,7 @@ seriesLong = sim.path.flatMap(d => [
 
 Plot.plot({
   title: `${symbol}: cumulative gross vs net carry (% of total equity, 12 months)`,
-  style: {background: "transparent", color: "#e6e6e6", fontFamily: "IBM Plex Mono"},
+  style: {background: "transparent", color: "var(--ink)", fontFamily: "Satoshi, Arial, sans-serif"},
   width: 780, height: 340, marginLeft: 55, grid: true,
   x: {label: "Date (UTC)"},
   y: {label: "Cumulative return (% of equity)"},
@@ -180,7 +180,7 @@ Plot.plot({
     legend: true
   },
   marks: [
-    Plot.ruleY([0], {stroke: "#55555f", strokeDasharray: "3,3"}),
+    Plot.ruleY([0], {stroke: grey, strokeDasharray: "3,3"}),
     Plot.line(seriesLong, {x: "ts", y: "val", stroke: "series", strokeWidth: 2, tip: true})
   ]
 })
@@ -190,23 +190,23 @@ Plot.plot({
 //| echo: false
 Plot.plot({
   title: `${symbol}: 8-hour cross-venue funding spread (Bybit − Binance, annualized %)`,
-  style: {background: "transparent", color: "#e6e6e6", fontFamily: "IBM Plex Mono"},
+  style: {background: "transparent", color: "var(--ink)", fontFamily: "Satoshi, Arial, sans-serif"},
   width: 780, height: 260, marginLeft: 55, grid: true,
   x: {label: "Date (UTC)"},
   y: {label: "Spread (ann. %)"},
   marks: [
-    Plot.ruleY([0], {stroke: "#55555f"}),
+    Plot.ruleY([0], {stroke: grey}),
     Plot.ruleY([threshAnn, -threshAnn], {stroke: gold, strokeDasharray: "4,4", strokeOpacity: 0.7}),
     Plot.barY(sim.path, {
       x: "ts",
       y: "spreadAnn",
-      fill: d => d.pos !== 0 ? gold : "#3a3a44",
+      fill: d => d.pos !== 0 ? gold : grid,
       fillOpacity: d => d.pos !== 0 ? 0.9 : 0.45
     })
   ]
 })
 ```
-<small style="color:#8a8a93; font-family: 'IBM Plex Mono', monospace;">Gold bars indicate 8-hour settlements where the strategy holds an active hedged position; dashed gold lines show ±entry threshold. Source: Bybit v5 & Binance USDⓈ-M · Data as of {{< meta params.cutoff >}}.</small>
+<small class="sim-note">Gold bars indicate 8-hour settlements where the strategy holds an active hedged position; dashed gold lines show ±entry threshold. Source: Bybit v5 & Binance USDⓈ-M · Data as of {{< meta params.cutoff >}}.</small>
 
 ## How the model works
 

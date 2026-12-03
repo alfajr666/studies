@@ -1,7 +1,16 @@
 ---
-title: "Method & About"
+pagetitle: "Method & About — Delomite Research"
+description: "Who runs Delomite Research, how every three-piece study is structured, and the snapshot data verification standard."
 toc: true
 ---
+
+::: {.page-intro}
+[Method & About / Delomite Research]{.eyebrow}
+
+# Show the work.<br>*Freeze the evidence.*
+
+How every study on `research.delomite.com` is scoped, frozen, modeled, and published.
+:::
 
 ## Who
 

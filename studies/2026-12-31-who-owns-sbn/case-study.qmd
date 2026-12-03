@@ -21,7 +21,7 @@ from plotly.subplots import make_subplots
 from scipy import stats as sp_stats
 import statsmodels.api as sm
 from IPython.display import Markdown
-from qlib.charts import apply_theme, annotate_event, GOLD, TEAL, GREY, GREY_DARK, RED
+from qlib.charts import apply_theme, annotate_event, GOLD, TEAL, GREY, GREY_DARK, RED, GRID
 
 CUTOFF = "2026-11-30"
 SRC_DJPPR = "DJPPR Ministry of Finance (daily SBN ownership, nominal par value)"
@@ -247,7 +247,7 @@ cum_cols = ["bi_net", "insurance_pension", "banks", "others", "individuals", "mu
 cum_vals = [last[c] - first[c] for c in cum_cols]
 net_tot = last["total"] - first["total"]
 cum_pcts = [v / net_tot * 100.0 for v in cum_vals]
-colors = [TEAL, "#b07cc6", GREY, "#585863", "#7fb069", GREY_DARK, GOLD]
+colors = [TEAL, "#b07cc6", GREY, GREY_DARK, "#7fb069", GREY_DARK, GOLD]
 
 fig = go.Figure(
     go.Bar(
@@ -290,7 +290,7 @@ mat_spec = [
     ("tenor_1_2y_pct", ">1–2Y", GOLD),
     ("tenor_2_5y_pct", ">2–5Y", TEAL),
     ("tenor_5_10y_pct", ">5–10Y", "#7b8a99"),
-    ("tenor_gt10y_pct", ">10Y", "#4a4a52"),
+    ("tenor_gt10y_pct", ">10Y", GREY_DARK),
 ]
 for col, name, color in mat_spec:
     fig.add_trace(
@@ -373,8 +373,8 @@ for sub, name, color, sym in [
         )
     )
 
-fig.add_hline(y=0, line=dict(color="#2a2a2e", width=1))
-fig.add_vline(x=0, line=dict(color="#2a2a2e", width=1))
+fig.add_hline(y=0, line=dict(color=GRID, width=1))
+fig.add_vline(x=0, line=dict(color=GRID, width=1))
 fig.add_annotation(x=-121.3, y=13.68, text="Mar 2020 (−Rp 121 T, +13.7%)", showarrow=True, arrowhead=2, ax=70, ay=-10, font=dict(size=10, color=GOLD))
 fig.add_annotation(x=-45.8, y=1.22, text="Sep 2025 (−Rp 46 T, +1.2%)", showarrow=True, arrowhead=2, ax=-40, ay=-35, font=dict(size=10, color=TEAL))
 fig.update_layout(

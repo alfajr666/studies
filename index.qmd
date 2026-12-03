@@ -1,6 +1,7 @@
 ---
-title: "Studies"
-subtitle: "Snapshot research on crypto market structure, Indonesian bonds and IDX equities. Each study comes with an interactive simulator, a story and a case study."
+pagetitle: "Delomite Research — Quantitative Studies"
+description: "Snapshot research on crypto market structure, Indonesian bonds and IDX equities. Each study comes with an interactive simulator, a story and a case study."
+page-layout: full
 toc: false
 listing:
   id: studies
@@ -14,6 +15,61 @@ listing:
   sort-ui: false
   filter-ui: true
 ---
+
+::: {.studio-hero}
+::: {.studio-kicker}
+[Delomite Research · Quantitative Studies]{.eyebrow}
+
+[Jakarta, Indonesia · Frozen Data Snapshots]{.eyebrow}
+:::
+
+# Markets.<br>Liquidity.<br>*Tested in the open.*
+
+::: {.studio-intro}
+Snapshot research on crypto market structure, Indonesian bonds, and IDX equities. Every study starts with a practical question, freezes its source data with verifiable manifests, and ships as a simulator, a story, and a case study.
+
+::: {.actions}
+[Browse writing ↗](writing.qmd){.button}
+[Method & about ↗](about.qmd){.text-link}
+:::
+:::
+:::
+
+::: {.pillar-grid}
+::: {.pillar-card}
+[01 / Simulator]{.eyebrow}
+
+**Interactive Browser Models**
+
+Runs locally in your browser on frozen study CSVs with live parameter controls and Observable Plot diagnostics.
+:::
+
+::: {.pillar-card}
+[02 / Story]{.eyebrow}
+
+**Narrative Findings**
+
+Plain-language walkthroughs of what happened, what the frozen data shows, and why the market mechanics matter.
+:::
+
+::: {.pillar-card}
+[03 / Case Study]{.eyebrow}
+
+**Practitioner Method**
+
+Structured context, estimators, robustness checks, desk implications, and explicit study limitations.
+:::
+:::
+
+::: {.section-heading}
+<div>
+[All studies · Filter by topic or search]{.eyebrow}
+
+## Snapshot investigations.
+</div>
+
+[delomite.com ↗](https://delomite.com){.text-link}
+:::
 
 ::: {#studies}
 :::

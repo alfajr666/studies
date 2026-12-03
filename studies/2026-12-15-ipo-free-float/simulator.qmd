@@ -22,13 +22,13 @@ Filter the universe by Stage 1.5 KSEI scripless proxy bucket, listing year, impl
 entrants = FileAttachment("data/frozen/ksei_new_entrants.csv").csv({typed: true})
 dailyPaths = FileAttachment("data/frozen/daily_bhar_paths.csv").csv({typed: true})
 
-gold = "#d4a843"
-teal = "#4fb3bf"
-red = "#d9534f"
+gold = "var(--accent)"
+teal = "var(--chart-teal)"
+red = "var(--error)"
 purple = "#b07cc6"
-green = "#7fb069"
-grey = "#8a8a93"
-grid = "#24242a"
+green = "var(--chart-positive)"
+grey = "var(--muted)"
+grid = "var(--line)"
 
 bucketOrder = [
   "All buckets",
@@ -147,7 +147,7 @@ pathMetric === "BHAR vs IHSG (%)"
   ? Plot.plot({
       title: `Daily BHAR vs IHSG (^JKSE) over trading days t=0..${dailyHorizon} — ${bucket}`,
       subtitle: `Gold = selected bucket median (n=${bucketCurve.at(-1)?.n ?? 0} at t+${dailyHorizon}), shaded band = 25th–75th pct, teal dashed = All buckets median${curveNote}`,
-      style: {background: "transparent", color: "#e6e6e6", fontFamily: "IBM Plex Mono"},
+      style: {background: "transparent", color: "var(--ink)", fontFamily: "Satoshi, Arial, sans-serif"},
       width: 780,
       height: 360,
       grid: true,
@@ -168,7 +168,7 @@ pathMetric === "BHAR vs IHSG (%)"
   : Plot.plot({
       title: `Daily median running drawdown from post-listing peak (t=0..${dailyHorizon}) — ${bucket}`,
       subtitle: `Gold = selected bucket median running peak-to-t drawdown; teal dashed = All buckets median${curveNote}`,
-      style: {background: "transparent", color: "#e6e6e6", fontFamily: "IBM Plex Mono"},
+      style: {background: "transparent", color: "var(--ink)", fontFamily: "Satoshi, Arial, sans-serif"},
       width: 780,
       height: 360,
       grid: true,
@@ -194,11 +194,11 @@ pathMetric === "BHAR vs IHSG (%)"
 filtered180 = filtered.filter(d => d.peak_to_180d_drawdown_pct != null && !Number.isNaN(d.peak_to_180d_drawdown_pct))
 
 filtered180.length === 0
-  ? html`<p style="color:#8a8a93">No entrants with full 180 trading-day follow-up match the current filter.</p>`
+  ? html`<p style="color:var(--muted)">No entrants with full 180 trading-day follow-up match the current filter.</p>`
   : Plot.plot({
       title: `Peak-to-180d drawdown vs KSEI scripless proxy (n = ${filtered180.length})`,
       subtitle: "Red = closed below Day-0 close at t+180; teal = at or above Day-0 close. Vertical gold line = 15% benchmark.",
-      style: {background: "transparent", color: "#e6e6e6", fontFamily: "IBM Plex Mono"},
+      style: {background: "transparent", color: "var(--ink)", fontFamily: "Satoshi, Arial, sans-serif"},
       width: 780,
       height: 350,
       grid: true,
@@ -229,7 +229,7 @@ filteredAmi.length === 0
   : Plot.plot({
       title: `Post-day-30 Amihud illiquidity vs median daily traded value (t=31..180, n = ${filteredAmi.length})`,
       subtitle: "Log-log scale. Amihud = mean(|r_t| / value_IDR_t) × 10⁹. Dot color = scripless bucket; size = Day t+1 ARA streak.",
-      style: {background: "transparent", color: "#e6e6e6", fontFamily: "IBM Plex Mono"},
+      style: {background: "transparent", color: "var(--ink)", fontFamily: "Satoshi, Arial, sans-serif"},
       width: 780,
       height: 350,
       grid: true,
@@ -275,7 +275,7 @@ filtered.length === 0
   : Plot.plot({
       title: `Consecutive ARA proxy streak from t=1 (Main/Dev bands · n = ${filtered.length})`,
       subtitle: "Share of filtered entrants locking limit-up consecutively starting on Day t+1 (6+ d capped).",
-      style: {background: "transparent", color: "#e6e6e6", fontFamily: "IBM Plex Mono"},
+      style: {background: "transparent", color: "var(--ink)", fontFamily: "Satoshi, Arial, sans-serif"},
       width: 780,
       height: 260,
       grid: true,
@@ -293,7 +293,7 @@ filtered.length === 0
           y: "pct",
           text: d => `${d.count} (${d.pct.toFixed(0)}%)`,
           dy: -8,
-          fill: "#e6e6e6",
+          fill: "var(--ink)",
           fontSize: 11
         })
       ]
@@ -307,7 +307,7 @@ filtered180.length === 0
   : Plot.plot({
       title: `Peak-to-180d drawdown & 180d ARB proxy day counts (n = ${filtered180.length})`,
       subtitle: "Distribution of peak-to-180d drawdowns across filtered entrants; vertical dashed line marks cohort median.",
-      style: {background: "transparent", color: "#e6e6e6", fontFamily: "IBM Plex Mono"},
+      style: {background: "transparent", color: "var(--ink)", fontFamily: "Satoshi, Arial, sans-serif"},
       width: 780,
       height: 260,
       grid: true,

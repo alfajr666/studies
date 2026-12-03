@@ -18,7 +18,7 @@ import polars as pl
 import plotly.graph_objects as go
 from plotly.subplots import make_subplots
 from IPython.display import Markdown
-from qlib.charts import apply_theme, annotate_event, GOLD, TEAL, GREY, GREY_DARK, RED
+from qlib.charts import apply_theme, annotate_event, GOLD, TEAL, GREY, GREY_DARK, RED, TEXT
 
 CUTOFF = "2026-11-30"
 SOURCE = "Bybit v5 & Binance USDⓈ-M public APIs"
@@ -211,7 +211,7 @@ for label, syms, color, opacity in groups:
         marker_color=color,
         opacity=opacity,
     )
-fig.add_vline(x=0, line=dict(color="#e6e6e6", width=1, dash="dot"))
+fig.add_vline(x=0, line=dict(color=TEXT, width=1, dash="dot"))
 fig.add_vline(x=10, line=dict(color=GOLD, width=1, dash="dash"))
 fig.add_vline(x=-10, line=dict(color=GOLD, width=1, dash="dash"))
 fig.update_layout(
@@ -278,7 +278,7 @@ fig.add_bar(
         symmetric=False,
         array=(sm_ord["spread_halflife_hi_h"] - sm_ord["spread_halflife_h"]).to_list(),
         arrayminus=(sm_ord["spread_halflife_h"] - sm_ord["spread_halflife_lo_h"]).to_list(),
-        color="#e6e6e6",
+        color=TEXT,
     ),
 )
 fig.add_hline(y=8.0, line=dict(color=RED, dash="dash", width=1.2), annotation_text="1 funding cycle (8h)", annotation_font_color=RED)

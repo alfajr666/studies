@@ -18,7 +18,7 @@ sbnRows = FileAttachment("data/frozen/retail_sbn_series.csv").csv({typed: true})
 benchRows = FileAttachment("data/frozen/rate_benchmarks.csv").csv({typed: true})
 taxRows = FileAttachment("data/frozen/tax_rules.csv").csv({typed: true})
 
-gold = "#d4a843"; teal = "#4fb3bf"; grey = "#8a8a93"; greyDark = "#4a4a52"; red = "#d9534f"; green = "#7fb069"; grid = "#24242a"
+gold = "var(--accent)"; teal = "var(--chart-teal)"; grey = "var(--muted)"; greyDark = "var(--line)"; red = "var(--error)"; green = "var(--chart-positive)"; grid = "var(--line)"
 
 orderedSbn = [...sbnRows].sort((a, b) => {
   if (a.is_latest_2026 !== b.is_latest_2026) return (a.is_latest_2026 === true || a.is_latest_2026 === "true") ? -1 : 1;
@@ -343,7 +343,7 @@ md`**${sim.isCustom ? "Custom SBN" : sim.row.series}** (${sim.couponType}${sim.i
 
 ```{ojs}
 //| echo: false
-html`<div style="margin: 0.75rem 0 1.25rem 0; padding: 0.65rem 0.9rem; border-left: 3px solid ${sim.lpsInsured ? green : red}; background: #141418; font-family: 'IBM Plex Mono', monospace; font-size: 0.85rem; color: #e6e6e6;">
+html`<div class="sim-callout" style="border-left-color: ${sim.lpsInsured ? green : red};">
   <strong>Liquidity & Risk Profile:</strong> ${
     sim.tradable
       ? "Secondary-market tradable after Minimum Holding Period (1 coupon payment). Subject to mark-to-market price gains/losses if sold prior to maturity."
@@ -361,7 +361,7 @@ Plot.plot({
   marginLeft: 235,
   marginRight: 90,
   height: 290,
-  style: {background: "transparent", color: "#e6e6e6", fontFamily: "IBM Plex Mono", fontSize: "12px"},
+  style: {background: "transparent", color: "var(--ink)", fontFamily: "Satoshi, Arial, sans-serif", fontSize: "12px"},
   x: {label: "Net annualized yield (% p.a.)", grid: true, domain: [0, Math.max(8.5, sim.sbnNetPct + 1.5, sim.depNetPct + 1.5)]},
   y: {label: null, domain: sim.barData.map(d => d.label)},
   marks: [
@@ -380,7 +380,7 @@ Plot.plot({
       text: d => `${d.net.toFixed(2)}%`,
       dx: 6,
       textAnchor: "start",
-      fill: "#e6e6e6"
+      fill: "var(--ink)"
     })
   ]
 })
@@ -394,7 +394,7 @@ Plot.plot({
   title: `Cumulative Net Interest/Coupon Earned (Rp Millions) over ${sim.tenorY} Years`,
   marginLeft: 65,
   height: 300,
-  style: {background: "transparent", color: "#e6e6e6", fontFamily: "IBM Plex Mono", fontSize: "12px"},
+  style: {background: "transparent", color: "var(--ink)", fontFamily: "Satoshi, Arial, sans-serif", fontSize: "12px"},
   x: {label: "Holding month", grid: true},
   y: {label: "Cumulative net profit (Rp M)", grid: true},
   color: {
@@ -421,7 +421,7 @@ Plot.plot({
   title: `BI-Rate Shock Sensitivity (-150 to +150 bps around ${biRateBase.toFixed(2)}%) · ${sim.isFloating ? "Floating-with-Floor Convexity" : "Fixed Coupon vs Deposit"}`,
   marginLeft: 60,
   height: 280,
-  style: {background: "transparent", color: "#e6e6e6", fontFamily: "IBM Plex Mono", fontSize: "12px"},
+  style: {background: "transparent", color: "var(--ink)", fontFamily: "Satoshi, Arial, sans-serif", fontSize: "12px"},
   x: {label: "BI-Rate shock (bps)", grid: true},
   y: {label: "Net after-tax yield (% p.a.)", grid: true},
   color: {

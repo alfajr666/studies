@@ -20,7 +20,7 @@ Select an exchange (or the 12-exchange aggregate), set a same-day withdrawal sho
 //| echo: false
 compRows = FileAttachment("data/frozen/exchange_composition.csv").csv({typed: true})
 methRows = FileAttachment("data/frozen/methodology_matrix.csv").csv({typed: true})
-gold = "#d4a843"; teal = "#4fb3bf"; grey = "#8a8a93"; red = "#d9534f"; grid = "#24242a"
+gold = "var(--accent)"; teal = "var(--chart-teal)"; grey = "var(--muted)"; red = "var(--error)"; grid = "var(--line)"
 exchangeChoices = ["All 12 Exchanges (Aggregate)", ...compRows.map(d => d.exchange)]
 ```
 
@@ -36,7 +36,7 @@ viewof hcOwnToken = Inputs.range([0, 100], {value: 75, step: 1, label: "Haircut 
 viewof hcOtherAlt = Inputs.range([0, 100], {value: 45, step: 1, label: "Haircut · Other Alts (%)"})
 viewof excludeOwnFromLcr = Inputs.toggle({label: "Exclude own tokens from stressed LCR", value: true})
 ```
-<small style="color:#8a8a93; font-family: 'IBM Plex Mono', monospace;">Published study defaults = <strong>Base regime</strong> (Stables 1%, BTC/ETH 7.5%, Large Caps 20%, Own Token 75%, Other Alts 45%) · <strong>Conservative</strong> (0% / 5% / 15% / 50% / 30%) · <strong>Severe</strong> (2% / 15% / 35% / 100% / 65%).</small>
+<small class="sim-note">Published study defaults = <strong>Base regime</strong> (Stables 1%, BTC/ETH 7.5%, Large Caps 20%, Own Token 75%, Other Alts 45%) · <strong>Conservative</strong> (0% / 5% / 15% / 50% / 30%) · <strong>Severe</strong> (2% / 15% / 35% / 100% / 65%).</small>
 :::
 
 ```{ojs}
@@ -158,7 +158,7 @@ Haircut reserve ratio vs 100% headline: **${focusResult.haircutRatioPct.toFixed(
 //| echo: false
 Plot.plot({
   title: `Stressed Liquidity Coverage Ratio (LCR) at ${outflowPct}% outflow (${excludeOwnFromLcr ? "non-native assets only" : "incl. haircut own tokens"})`,
-  style: {background: "transparent", color: "#e6e6e6", fontFamily: "IBM Plex Mono"},
+  style: {background: "transparent", color: "var(--ink)", fontFamily: "Satoshi, Arial, sans-serif"},
   width: 780,
   height: 390,
   marginLeft: 95,
@@ -181,7 +181,7 @@ Plot.plot({
     Plot.tickX(venueResults, {
       y: "exchange",
       x: "cashMajorCov",
-      stroke: "#e6e6e6",
+      stroke: "var(--ink)",
       strokeWidth: 2.5
     }),
     Plot.ruleX([1.0], {stroke: red, strokeDasharray: "4,4", strokeWidth: 1.5}),
@@ -191,13 +191,13 @@ Plot.plot({
       text: d => `${d.lcr.toFixed(2)}×`,
       dx: 6,
       textAnchor: "start",
-      fill: "#e6e6e6",
+      fill: "var(--ink)",
       fontSize: 11
     })
   ]
 })
 ```
-<small style="color:#8a8a93; font-family: 'IBM Plex Mono', monospace;">Bars show broad Stressed LCR; white vertical ticks mark Stablecoins + BTC + ETH coverage only. Red dashed line marks 1.00× full coverage of the selected outflow shock. Source: DefiLlama CEX Transparency · Data as of {{< meta params.cutoff >}} UTC.</small>
+<small class="sim-note">Bars show broad Stressed LCR; white vertical ticks mark Stablecoins + BTC + ETH coverage only. Red dashed line marks 1.00× full coverage of the selected outflow shock. Source: DefiLlama CEX Transparency · Data as of {{< meta params.cutoff >}} UTC.</small>
 
 ```{ojs}
 //| echo: false
@@ -208,7 +208,7 @@ bucketLong = focusResult.buckets.flatMap(d => [
 
 Plot.plot({
   title: `${focusResult.exchange}: Gross vs Post-Haircut Reserves by Asset Bucket ($B)`,
-  style: {background: "transparent", color: "#e6e6e6", fontFamily: "IBM Plex Mono"},
+  style: {background: "transparent", color: "var(--ink)", fontFamily: "Satoshi, Arial, sans-serif"},
   width: 780,
   height: 300,
   marginLeft: 65,
@@ -231,11 +231,11 @@ Plot.plot({
       tip: true
     }),
     Plot.ruleY([focusResult.outflowUsd / 1e9], {stroke: red, strokeDasharray: "4,4", strokeWidth: 1.5}),
-    Plot.ruleY([0], {stroke: "#55555f"})
+    Plot.ruleY([0], {stroke: grey})
   ]
 })
 ```
-<small style="color:#8a8a93; font-family: 'IBM Plex Mono', monospace;">Red dashed line shows the ${outflowPct}% stressed outflow demand (${fmtB(focusResult.outflowUsd)}). When "Exclude own tokens from stressed LCR" is active, the Own Token post-haircut bar drops to $0.00B in the liquidity buffer.</small>
+<small class="sim-note">Red dashed line shows the ${outflowPct}% stressed outflow demand (${fmtB(focusResult.outflowUsd)}). When "Exclude own tokens from stressed LCR" is active, the Own Token post-haircut bar drops to $0.00B in the liquidity buffer.</small>
 
 ## How the model works
 

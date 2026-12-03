@@ -19,7 +19,7 @@ sectorRaw = FileAttachment("data/frozen/sector_paths.csv").csv({typed: true})
 sizeRaw = FileAttachment("data/frozen/size_bucket_paths.csv").csv({typed: true})
 ddSummary = FileAttachment("data/frozen/drawdown_summary.csv").csv({typed: true})
 
-gold = "#d4a843"; teal = "#4fb3bf"; red = "#d9534f"; grey = "#8a8a93"; grid = "#24242a"
+gold = "var(--accent)"; teal = "var(--chart-teal)"; red = "var(--error)"; grey = "var(--muted)"; grid = "var(--line)"
 
 function toDateStr(d) {
   if (d instanceof Date) return d.toISOString().slice(0, 10);
@@ -212,7 +212,7 @@ Return to Nov 30: **${fmtPct(selStats.totalRetPct)}** vs IHSG **${fmtPct(ihsgSta
 Plot.plot({
   title: `${selectedGroup} (${weighting}) vs IHSG (^JKSE) from ${entryDateStr}`,
   subtitle: `Gold = ${selectedGroup}; ${showIhsg ? "Teal dashed = IHSG (^JKSE); " : ""}Grey dotted = 100 entry baseline`,
-  style: {background: "transparent", color: "#e6e6e6", fontFamily: "IBM Plex Mono"},
+  style: {background: "transparent", color: "var(--ink)", fontFamily: "Satoshi, Arial, sans-serif"},
   width: 780,
   height: 360,
   grid: true,
@@ -238,7 +238,7 @@ Plot.plot({
 Plot.plot({
   title: `Peak-to-trough max drawdown from ${entryDateStr} (${weighting})`,
   subtitle: "Gold = selected group · Teal = IHSG (^JKSE) · Grey = other KSEI sectors & size buckets",
-  style: {background: "transparent", color: "#e6e6e6", fontFamily: "IBM Plex Mono"},
+  style: {background: "transparent", color: "var(--ink)", fontFamily: "Satoshi, Arial, sans-serif"},
   width: 780,
   height: 400,
   marginLeft: 195,
@@ -250,7 +250,7 @@ Plot.plot({
     Plot.barX(crossStats, {
       x: "max_dd_pct",
       y: "group",
-      fill: d => d.selected ? gold : (d.group === "IHSG (^JKSE)" ? teal : "#585862"),
+      fill: d => d.selected ? gold : (d.group === "IHSG (^JKSE)" ? teal : grid),
       tip: true,
       title: d => `${d.group}\nMax DD from entry: ${d.max_dd_pct.toFixed(1)}%\nReturn to Nov 30: ${d.ret_pct >= 0 ? "+" : ""}${d.ret_pct.toFixed(1)}%\nTrough date: ${d.trough_date} (${d.days_to_trough} trading days)`
     }),
@@ -260,7 +260,7 @@ Plot.plot({
       text: d => `${d.max_dd_pct.toFixed(1)}%`,
       dx: -6,
       textAnchor: "end",
-      fill: "#e6e6e6",
+      fill: "var(--ink)",
       fontSize: 11
     })
   ]

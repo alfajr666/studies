@@ -44,9 +44,9 @@ md`**Result:** ${result.headline.toFixed(1)}`
 
 ```{ojs}
 //| echo: false
-gold = "#d4a843"; teal = "#4fb3bf"; grid = "#24242a"
+gold = "var(--accent)"; teal = "var(--chart-teal)"; grid = "var(--line)"
 Plot.plot({
-  style: {background: "transparent", color: "#e6e6e6", fontFamily: "IBM Plex Mono"},
+  style: {background: "transparent", color: "var(--ink)", fontFamily: "Satoshi, Arial, sans-serif"},
   grid: true,
   marks: [
     Plot.ruleY([0], {stroke: grid}),

@@ -1,6 +1,7 @@
 ---
-title: "Writing"
-subtitle: "Stories and case studies that accompany each simulator."
+pagetitle: "Writing — Delomite Research"
+description: "Stories and case studies that accompany each interactive simulator across crypto market structure, Indonesian bonds, and IDX equities."
+page-layout: full
 toc: false
 listing:
   id: writing
@@ -12,6 +13,14 @@ listing:
   fields: [date, title, subtitle, categories]
   categories: true
 ---
+
+::: {.page-intro}
+[Writing / Stories & Case Studies]{.eyebrow}
+
+# Follow the money.<br>*Question the story.*
+
+Narrative stories and practitioner case studies that accompany each simulator. Frozen datasets, reproducible builds, and open limitations.
+:::
 
 ::: {#writing}
 :::

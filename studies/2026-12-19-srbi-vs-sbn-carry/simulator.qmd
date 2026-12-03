@@ -18,7 +18,7 @@ benchmarks = FileAttachment("data/frozen/carry_benchmarks.csv").csv({typed: true
 auctions = FileAttachment("data/frozen/srbi_auctions.csv").csv({typed: true})
 daily = FileAttachment("data/frozen/daily_macro.csv").csv({typed: true})
 
-gold = "#d4a843"; teal = "#4fb3bf"; grey = "#8a8a93"; red = "#d9534f"; grid = "#24242a"
+gold = "var(--accent)"; teal = "var(--chart-teal)"; grey = "var(--muted)"; red = "var(--error)"; grid = "var(--line)"
 ```
 
 ::: {.sim-panel}
@@ -180,7 +180,7 @@ Over **${holdMonths}M**: IDR return **+${sim.idrRetPct.toFixed(2)}%** · USD unh
 Plot.plot({
   title: `Breakeven (+${sim.breakevenFxPct.toFixed(2)}%) vs historical ${holdMonths}-month USD/IDR moves (Sep 2023 – Nov 2026)`,
   subtitle: `Gold dashed = zero-USD-return breakeven · Teal solid = your assumed FX move (${fxMovePct >= 0 ? "+" : ""}${fxMovePct.toFixed(2)}%) · Median = ${sim.histMedianFx >= 0 ? "+" : ""}${sim.histMedianFx.toFixed(2)}%`,
-  style: {background: "transparent", color: "#e6e6e6", fontFamily: "IBM Plex Mono"},
+  style: {background: "transparent", color: "var(--ink)", fontFamily: "Satoshi, Arial, sans-serif"},
   width: 780,
   height: 320,
   grid: true,
@@ -190,7 +190,7 @@ Plot.plot({
     Plot.rectY(
       sim.histMoves,
       Plot.binX(
-        {y: "count", fill: d => (d[0].fx_move > sim.breakevenFxPct ? red : "#3a3a44")},
+        {y: "count", fill: d => (d[0].fx_move > sim.breakevenFxPct ? red : grid)},
         {x: "fx_move", thresholds: 28}
       )
     ),
@@ -207,7 +207,7 @@ Plot.plot({
 Plot.plot({
   title: "12M SRBI auction yield vs 2Y SBN benchmark and BI Rate (Sep 2023 – Nov 2026)",
   subtitle: `Selected regime anchor (${sim.picked.as_of_date}) marked in gold · Source: Bank Indonesia & DJPPR`,
-  style: {background: "transparent", color: "#e6e6e6", fontFamily: "IBM Plex Mono"},
+  style: {background: "transparent", color: "var(--ink)", fontFamily: "Satoshi, Arial, sans-serif"},
   width: 780,
   height: 310,
   grid: true,

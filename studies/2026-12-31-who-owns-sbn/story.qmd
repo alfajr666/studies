@@ -16,7 +16,7 @@ params:
 import polars as pl
 import plotly.graph_objects as go
 from plotly.subplots import make_subplots
-from qlib.charts import apply_theme, annotate_event, GOLD, TEAL, GREY, GREY_DARK, RED
+from qlib.charts import apply_theme, annotate_event, GOLD, TEAL, GREY, GREY_DARK, RED, TEXT
 
 CUTOFF = "2026-11-30"
 SOURCE = "DJPPR Ministry of Finance (daily SBN ownership, nominal par value)"
@@ -117,7 +117,7 @@ stack_spec = [
     ("banks_pct", "Commercial Banks", "#7b8a99"),
     ("insurance_pension_pct", "Insurance & Pension", "#b07cc6"),
     ("individuals_pct", "Individuals (Retail)", "#7fb069"),
-    ("others_pct", "Other Domestic", "#585863"),
+    ("others_pct", "Other Domestic", GREY_DARK),
     ("mutual_funds_pct", "Mutual Funds", GREY_DARK),
     ("foreign_pct", "Foreign (Non-Resident)", GOLD),
 ]
@@ -135,8 +135,8 @@ for col, name, color in stack_spec:
             hovertemplate=f"{name}: %{{y:.1f}}%<extra></extra>",
         )
     )
-annotate_event(fig, "2020-03-31", "COVID", color="#e6e6e6")
-annotate_event(fig, "2023-09-29", "SRBI", color="#e6e6e6")
+annotate_event(fig, "2020-03-31", "COVID", color=TEXT)
+annotate_event(fig, "2023-09-29", "SRBI", color=TEXT)
 fig.update_layout(
     height=440,
     yaxis=dict(title="Share of tradable SBN (%)", range=[0, 100]),
@@ -160,7 +160,7 @@ flow_spec = [
     ("d_insurance_pension_idr_t", "Insurance & Pension", "#b07cc6"),
     ("d_individuals_idr_t", "Individuals (Retail)", "#7fb069"),
     ("d_foreign_idr_t", "Foreign (Non-Resident)", GOLD),
-    ("d_others_idr_t", "Other Domestic", "#585863"),
+    ("d_others_idr_t", "Other Domestic", GREY_DARK),
     ("d_mutual_funds_idr_t", "Mutual Funds", GREY_DARK),
 ]
 fig = go.Figure()

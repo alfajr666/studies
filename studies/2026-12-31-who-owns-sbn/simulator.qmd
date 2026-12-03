@@ -16,7 +16,7 @@ Pick a hypothetical foreign SBN outflow size and a domestic absorption rule. The
 //| echo: false
 latest = FileAttachment("data/frozen/ownership_latest.csv").csv({typed: true})
 annual = FileAttachment("data/frozen/annual_flows.csv").csv({typed: true})
-gold = "#d4a843"; teal = "#4fb3bf"; grey = "#8a8a93"; red = "#d9534f"; grid = "#24242a"
+gold = "var(--accent)"; teal = "var(--chart-teal)"; grey = "var(--muted)"; red = "var(--error)"; grid = "var(--line)"
 ```
 
 ::: {.sim-panel}
@@ -135,7 +135,7 @@ md`Foreign exit **Rp ${sim.outflow.toFixed(1)} T** (${sim.outflowMktPct.toFixed(
 Plot.plot({
   title: "SBN ownership share by holder: Baseline (Nov 2026) vs Post-shock (%)",
   subtitle: "Source: DJPPR Ministry of Finance · Data as of 2026-11-30",
-  style: {background: "transparent", color: "#e6e6e6", fontFamily: "IBM Plex Mono"},
+  style: {background: "transparent", color: "var(--ink)", fontFamily: "Satoshi, Arial, sans-serif"},
   width: 780,
   height: 360,
   marginLeft: 185,
@@ -170,7 +170,7 @@ Plot.plot({
 Plot.plot({
   title: "Implied domestic absorption (Rp T) vs historical peak annual net buying (2019–2026)",
   subtitle: "Gold bar = required shock absorption · Teal tick = historical peak single-year net buying (Rp T)",
-  style: {background: "transparent", color: "#e6e6e6", fontFamily: "IBM Plex Mono"},
+  style: {background: "transparent", color: "var(--ink)", fontFamily: "Satoshi, Arial, sans-serif"},
   width: 780,
   height: 300,
   marginLeft: 185,
@@ -182,7 +182,7 @@ Plot.plot({
     Plot.barX(burdenData, {
       x: "peak_annual_idr_t",
       y: "holder_label",
-      fill: "#24242a",
+      fill: grid,
       insetTop: 4,
       insetBottom: 4
     }),
@@ -206,7 +206,7 @@ Plot.plot({
       text: d => `${d.shock_absorption_idr_t.toFixed(0)}T / ${d.peak_annual_idr_t.toFixed(0)}T (${d.pct_of_peak.toFixed(0)}%)`,
       dx: 6,
       textAnchor: "start",
-      fill: "#e6e6e6",
+      fill: "var(--ink)",
       fontSize: 11
     }),
     Plot.ruleX([0], {stroke: grid})

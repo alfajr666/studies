@@ -16,7 +16,7 @@ params:
 #| include: false
 import polars as pl
 import plotly.graph_objects as go
-from qlib.charts import GOLD, TEAL, GREY, GREY_DARK, RED, apply_theme
+from qlib.charts import GOLD, TEAL, GREY, GREY_DARK, RED, TEXT, apply_theme
 
 CUTOFF = "2026-12-01"
 SOURCE = "DJPPR Kemenkeu, LPS (PENG-9/10-DSPB/2026), Bank Indonesia, PP 91/2021 & PP 131/2000"
@@ -200,8 +200,8 @@ fig2.add_trace(
         y=agg_off["short_coupon_pct"].to_list(),
         name="Short-Tranche Initial Coupon (%)",
         mode="lines+markers",
-        line=dict(color="#e6e6e6", width=2),
-        marker=dict(size=7, color="#e6e6e6"),
+        line=dict(color=TEXT, width=2),
+        marker=dict(size=7, color=TEXT),
         yaxis="y2",
         hovertemplate="%{x}<br>Coupon: %{y:.2f}%<extra></extra>",
     )

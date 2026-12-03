@@ -16,7 +16,7 @@ params:
 import polars as pl
 import plotly.graph_objects as go
 from plotly.subplots import make_subplots
-from qlib.charts import apply_theme, annotate_event, shade_period, GOLD, TEAL, GREY, RED
+from qlib.charts import apply_theme, annotate_event, shade_period, GOLD, TEAL, GREY, GREY_DARK, RED, TEXT
 
 CUTOFF = "2026-11-30"
 SRC_DJPPR = "DJPPR Ministry of Finance (Hasil Lelang, Rencana Lelang, Daily Benchmarks)"
@@ -93,7 +93,7 @@ fig1.add_trace(
         y=below_pts["bid_to_cover"].to_list(),
         name="Below indicative target",
         mode="markers",
-        marker=dict(color=RED, size=8, line=dict(color="#ffffff", width=1)),
+        marker=dict(color=RED, size=8, line=dict(color=TEXT, width=1)),
         hovertemplate="%{x|%d %b %Y} %{text}: %{y:.2f}x<extra></extra>",
         text=below_pts["instrument"].to_list(),
     )
@@ -126,7 +126,7 @@ fig2.add_trace(
         x=mon_25_26["year_month"].to_list(),
         y=mon_25_26["total_target_idr_t"].to_list(),
         name="Indicative target (Rp T)",
-        marker_color="#34343e",
+        marker_color=GREY_DARK,
         hovertemplate="%{x} Target: Rp %{y:.1f} T<extra></extra>",
     )
 )

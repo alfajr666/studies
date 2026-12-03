@@ -16,7 +16,7 @@ params:
 #| include: false
 import polars as pl
 import plotly.graph_objects as go
-from qlib.charts import apply_theme, annotate_event, GOLD, TEAL, GREY, RED
+from qlib.charts import apply_theme, annotate_event, GOLD, TEAL, GREY, GREY_DARK, RED
 
 CUTOFF = "2026-11-30"
 SOURCE = "Bybit v5 & Binance USDⓈ-M public APIs"
@@ -99,7 +99,7 @@ btc_ts = (
 fig = go.Figure()
 fig.add_scatter(x=btc_ts["ts"].to_list(), y=btc_ts["byb_7d"].to_list(), name="Bybit BTCUSDT (7d avg)", line=dict(color=GOLD, width=2))
 fig.add_scatter(x=btc_ts["ts"].to_list(), y=btc_ts["bn_7d"].to_list(), name="Binance BTCUSDT (7d avg)", line=dict(color=TEAL, width=2))
-fig.add_hline(y=0, line=dict(color="#4a4a52", dash="dot", width=1))
+fig.add_hline(y=0, line=dict(color=GREY_DARK, dash="dot", width=1))
 annotate_event(fig, "2026-02-07", "Feb sell-off")
 annotate_event(fig, "2026-10-30", "Oct alt stress")
 fig.update_layout(yaxis_title="Annualized funding (%)", xaxis_title="")

@@ -3,6 +3,8 @@ project:
   output-dir: _site
   resources:
     - CNAME
+    - favicon.svg
+    - fonts/Satoshi-Variable.ttf
   render:
     - "*.qmd"
     - "studies/**/*.qmd"
@@ -10,10 +12,16 @@ project:
 
 website:
   title: "Delomite Research"
+  favicon: favicon.svg
   site-url: "https://research.delomite.com"
   repo-url: "https://github.com/alfajr666/studies"
   description: "Snapshot quant studies on crypto market structure, Indonesian bonds and IDX equities — each with a simulator, a story and a case study."
   navbar:
+    title: "Delomite Research"
+    logo: favicon.svg
+    logo-alt: "gf."
+    pinned: false
+    collapse-below: md
     left:
       - href: index.qmd
         text: Studies
@@ -24,30 +32,179 @@ website:
     right:
       - icon: github
         href: https://github.com/alfajr666/studies
-      - text: "delomite.com"
+        aria-label: "GitHub repository"
+      - text: "delomite.com ↗"
         href: https://delomite.com
   page-footer:
+    left: "© 2026 Gilang Fajar Wijayanto · Delomite Research"
     center: "Research and education only — not investment advice. Data frozen at each study's stated cutoff."
+    right:
+      - text: "delomite.com ↗"
+        href: https://delomite.com
+      - text: "GitHub ↗"
+        href: https://github.com/alfajr666/studies
   open-graph: true
   twitter-card: true
 
 format:
   html:
     theme:
-      - darkly
-      - styles/delomite.scss
-    mainfont: "IBM Plex Sans"
-    monofont: "IBM Plex Mono"
+      dark: [darkly, styles/delomite.scss]
+      light: [cosmo, styles/delomite-light.scss, styles/delomite.scss]
+    respect-user-color-scheme: true
+    mainfont: "Satoshi, Arial, sans-serif"
+    monofont: "Consolas, 'IBM Plex Mono', 'Courier New', monospace"
     toc: true
     toc-depth: 2
     code-fold: true
     code-summary: "Show code"
     smooth-scroll: true
-    link-external-newwindow: true
+    link-external-newwindow: false
+    grid:
+      sidebar-width: 220px
+      body-width: 820px
+      margin-width: 240px
+      gutter-width: 1.5rem
     include-in-header:
       text: |
         <link rel="preconnect" href="https://fonts.googleapis.com">
-        <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600&family=IBM+Plex+Sans:wght@400;600&display=swap" rel="stylesheet">
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+    include-after-body:
+      text: |
+        <script>
+        (() => {
+          const DARK_TO_LIGHT = {
+            '#f5a623': '#975300',
+            '#d4a843': '#975300',
+            '#ffd089': '#793f00',
+            '#68a89e': '#2e6e65',
+            '#8cab8c': '#4e7854',
+            '#4fb3bf': '#2e6e65',
+            '#e06c60': '#ae3d32',
+            '#d9534f': '#ae3d32',
+            '#ffb2a7': '#ae3d32',
+            '#e6eceb': '#142128',
+            '#e6e6e6': '#142128',
+            '#ffffff': '#142128',
+            '#a0adb1': '#52656d',
+            '#8a8a93': '#52656d',
+            '#334047': '#c7d2d6',
+            '#182128': '#ffffff',
+            '#10171c': '#f7f9fa'
+          };
+          const LIGHT_TO_DARK = {
+            '#975300': '#f5a623',
+            '#793f00': '#ffd089',
+            '#2e6e65': '#68a89e',
+            '#4e7854': '#8cab8c',
+            '#ae3d32': '#e06c60',
+            '#142128': '#e6eceb',
+            '#52656d': '#a0adb1',
+            '#c7d2d6': '#334047',
+            '#ffffff': '#182128',
+            '#f7f9fa': '#10171c'
+          };
+          const mapColor = (val, table) => {
+            if (typeof val !== 'string') return val;
+            const low = val.trim().toLowerCase();
+            return table[low] || val;
+          };
+          const rethemePlotly = () => {
+            if (!window.Plotly) return;
+            const isDark = document.body.classList.contains('quarto-dark');
+            const table = isDark ? LIGHT_TO_DARK : DARK_TO_LIGHT;
+            const ink = isDark ? '#e6eceb' : '#142128';
+            const muted = isDark ? '#a0adb1' : '#52656d';
+            const grid = isDark ? '#334047' : '#c7d2d6';
+            document.querySelectorAll('.js-plotly-plot').forEach((gd) => {
+              const layout = gd.layout || {};
+              const update = {
+                paper_bgcolor: 'rgba(0,0,0,0)',
+                plot_bgcolor: 'rgba(0,0,0,0)',
+                'font.color': ink,
+                'title.font.color': ink,
+                'legend.font.color': ink
+              };
+              Object.keys(layout).forEach((k) => {
+                if (/^[xy]axis\d*$/.test(k)) {
+                  update[`${k}.gridcolor`] = grid;
+                  update[`${k}.linecolor`] = grid;
+                  update[`${k}.zerolinecolor`] = grid;
+                  update[`${k}.tickfont.color`] = muted;
+                  update[`${k}.title.font.color`] = muted;
+                }
+              });
+              if (Array.isArray(layout.annotations)) {
+                update.annotations = layout.annotations.map((ann) => {
+                  const next = { ...ann };
+                  if (next.font && next.font.color) {
+                    next.font = { ...next.font, color: mapColor(next.font.color, table) };
+                  }
+                  return next;
+                });
+              }
+              if (Array.isArray(layout.shapes)) {
+                update.shapes = layout.shapes.map((sh) => {
+                  const next = { ...sh };
+                  if (next.line && next.line.color) {
+                    next.line = { ...next.line, color: mapColor(next.line.color, table) };
+                  }
+                  if (next.fillcolor) {
+                    next.fillcolor = mapColor(next.fillcolor, table);
+                  }
+                  return next;
+                });
+              }
+              window.Plotly.relayout(gd, update).catch(() => {});
+              if (Array.isArray(gd.data)) {
+                gd.data.forEach((tr, idx) => {
+                  const restyle = {};
+                  if (tr.line && typeof tr.line.color === 'string') {
+                    const nc = mapColor(tr.line.color, table);
+                    if (nc !== tr.line.color) restyle['line.color'] = nc;
+                  }
+                  if (tr.marker) {
+                    if (typeof tr.marker.color === 'string') {
+                      const nc = mapColor(tr.marker.color, table);
+                      if (nc !== tr.marker.color) restyle['marker.color'] = nc;
+                    } else if (Array.isArray(tr.marker.color)) {
+                      restyle['marker.color'] = [tr.marker.color.map((c) => mapColor(c, table))];
+                    }
+                    if (tr.marker.line && typeof tr.marker.line.color === 'string') {
+                      const nc = mapColor(tr.marker.line.color, table);
+                      if (nc !== tr.marker.line.color) restyle['marker.line.color'] = nc;
+                    }
+                  }
+                  if (tr.textfont && typeof tr.textfont.color === 'string') {
+                    const nc = mapColor(tr.textfont.color, table);
+                    if (nc !== tr.textfont.color) restyle['textfont.color'] = nc;
+                  }
+                  if (Array.isArray(tr.colorscale)) {
+                    restyle.colorscale = [tr.colorscale.map(([stop, c]) => [stop, mapColor(c, table)])];
+                  }
+                  if (Object.keys(restyle).length > 0) {
+                    window.Plotly.restyle(gd, restyle, [idx]).catch(() => {});
+                  }
+                });
+              }
+            });
+          };
+          const syncThemeAttr = () => {
+            const isDark = document.body.classList.contains('quarto-dark');
+            document.documentElement.dataset.theme = isDark ? 'dark' : 'light';
+            rethemePlotly();
+          };
+          if (document.readyState === 'loading') {
+            document.addEventListener('DOMContentLoaded', syncThemeAttr);
+          } else {
+            syncThemeAttr();
+          }
+          window.addEventListener('load', rethemePlotly);
+          const obs = new MutationObserver(() => syncThemeAttr());
+          obs.observe(document.body, { attributes: true, attributeFilter: ['class'] });
+        })();
+        </script>
 
 execute:
   freeze: auto

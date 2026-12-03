@@ -15,7 +15,7 @@ Choose a book and an order size. The simulator fills your market order level by 
 ```{ojs}
 //| echo: false
 book = FileAttachment("data/frozen/book.csv").csv({typed: true})
-gold = "#d4a843"; teal = "#4fb3bf"; grey = "#8a8a93"
+gold = "var(--accent)"; teal = "var(--chart-teal)"; grey = "var(--muted)"
 ```
 
 ::: {.sim-panel}
@@ -61,15 +61,15 @@ md`Average fill **${res.vwap.toFixed(4)}** vs mid 100.0000 → slippage **${res.
 //| echo: false
 Plot.plot({
   title: "Slippage vs order size, all three books",
-  style: {background: "transparent", color: "#e6e6e6", fontFamily: "IBM Plex Mono"},
+  style: {background: "transparent", color: "var(--ink)", fontFamily: "Satoshi, Arial, sans-serif"},
   width: 760, height: 360, grid: true,
   x: {label: "Order size ($k) →"},
   y: {label: "↑ Slippage (bps)", type: "log"},
   color: {domain: ["Deep", "Medium", "Thin"], range: [teal, gold, grey], legend: true},
   marks: [
     Plot.line(curve, {x: "sizeK", y: "bps", stroke: "token", strokeWidth: 2}),
-    Plot.ruleX([sizeK], {stroke: "#e6e6e6", strokeDasharray: "3,3"}),
-    Plot.dot([{sizeK, bps: res.bps}], {x: "sizeK", y: "bps", r: 5, fill: "#e6e6e6"})
+    Plot.ruleX([sizeK], {stroke: "var(--ink)", strokeDasharray: "3,3"}),
+    Plot.dot([{sizeK, bps: res.bps}], {x: "sizeK", y: "bps", r: 5, fill: "var(--ink)"})
   ]
 })
 ```
