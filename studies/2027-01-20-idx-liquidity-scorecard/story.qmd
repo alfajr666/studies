@@ -1,0 +1,204 @@
+---
+title: "Most IDX Stocks Can't Absorb a Mid-Size Fund"
+subtitle: "Indonesia's stock exchange lists nearly a thousand equities. Measure what actually trades each day and the investable market shrinks to a few dozen names."
+date: 2027-01-20
+categories: [stocks, story]
+description: "Why headline ticker counts overstate IDX equity liquidity—Gini 0.889 concentration, a 44-stock institutional exit club, and 587 sub-Rp 1B/day equities."
+image: figures/hero.png
+params:
+  cutoff: "2026-11-30"
+  window: "2026-01-02 → 2026-11-30"
+---
+
+<span class="piece-tag">Story</span><span class="cutoff-badge">Data as of {{< meta params.cutoff >}} · Window {{< meta params.window >}}</span>
+
+```{python}
+#| include: false
+import numpy as np
+import polars as pl
+import plotly.graph_objects as go
+from qlib.charts import apply_theme, GOLD, TEAL, GREEN, GREY, GREY_DARK, RED, BG, TEXT
+
+CUTOFF = "2026-11-30"
+SOURCE = "PT KSEI (2026-11-30) & Yahoo Finance (.JK daily OHLCV, 2026-01-02 → 2026-11-30)"
+
+sc = pl.read_parquet("data/frozen/idx_scorecard.parquet")
+lor = pl.read_parquet("data/frozen/lorenz_curve.parquet")
+dec = pl.read_parquet("data/frozen/decile_summary.parquet")
+
+n_total = sc.height
+tot_val_t = float(sc["total_val_traded_t"].sum())
+vals_asc = np.sort(sc["total_val_traded_t"].to_numpy())
+gini = float((2.0 * np.sum(np.arange(1, n_total + 1) * vals_asc) / (n_total * np.sum(vals_asc))) - (n_total + 1) / n_total)
+
+sc_desc = sc.sort("total_val_traded_t", descending=True)
+top10_pct = 100.0 * float(sc_desc.head(10)["total_val_traded_t"].sum()) / tot_val_t
+top50_pct = 100.0 * float(sc_desc.head(50)["total_val_traded_t"].sum()) / tot_val_t
+top100_pct = 100.0 * float(sc_desc.head(100)["total_val_traded_t"].sum()) / tot_val_t
+
+n_le_5d = sc.filter(pl.col("median_adv_b") >= 50.0).height
+pct_le_5d = 100.0 * n_le_5d / n_total
+n_lt_1b = sc.filter(pl.col("median_adv_b") < 1.0).height
+pct_lt_1b = 100.0 * n_lt_1b / n_total
+n_zero_med = sc.filter(pl.col("median_adv_b") == 0.0).height
+
+n_dormant = sc.filter(pl.col("dormant_flag")).height
+n_dormant_d8_10 = sc.filter(pl.col("dormant_flag") & pl.col("decile").is_in(["D8", "D9", "D10"])).height
+pct_dormant_d8_10 = 100.0 * n_dormant_d8_10 / n_dormant
+n_floor = sc.filter(pl.col("floor_price_flag")).height
+n_lim = sc.filter(pl.col("limit_prone_flag")).height
+
+by_code = {r["code"]: r for r in sc.to_dicts()}
+bbca = by_code["BBCA"]
+goto = by_code["GOTO"]
+dada = by_code["DADA"]
+d1 = dec.filter(pl.col("decile") == "D1").to_dicts()[0]
+d2 = dec.filter(pl.col("decile") == "D2").to_dicts()[0]
+d3 = dec.filter(pl.col("decile") == "D3").to_dicts()[0]
+d10 = dec.filter(pl.col("decile") == "D10").to_dicts()[0]
+```
+
+## Opening
+
+Suppose a mid-size Indonesian equity fund holds a modest **`Rp 25 billion`** position—roughly `$1.5 million`—in a single listed stock and needs to exit cleanly without moving the market. Using a standard institutional participation ceiling of **10% of median daily value traded**, how many stocks on the Indonesia Stock Exchange can absorb that exit inside one trading week (`<= 5` days)?
+
+Out of **`{python} f"{n_total}"` active IDX equities** with at least 120 trading days in 2026, the answer is **`{python} f"{n_le_5d}"` stocks**—just **`{python} f"{pct_le_5d:.1f}%"`** of the listed market.
+
+Step outside those `{python} f"{n_le_5d}"` names and the timeline stretches fast. By the second liquidity decile (`D2`), the median stock trades **`{python} f"Rp {d2['median_adv_b']:.2f} B"`** a day (`{python} f"{d2['days_to_exit_25b_10pct']:.0f}"` trading days to unwind `Rp 25 B` at 10% participation). By the third decile (`D3`), median daily value falls to **`{python} f"Rp {d3['median_adv_b']:.2f} B"`**—requiring **`{python} f"{d3['days_to_exit_25b_10pct']:.0f}"` trading days**, or roughly half a year of continuous selling. Across **`{python} f"{n_lt_1b}"` stocks (`{python} f"{pct_lt_1b:.1f}%"` of the entire market)**, median daily turnover sits below **`Rp 1.0 billion`** (`~$60,000`).
+
+## What everyone assumed
+
+On the surface, the IDX looks broad and deep. PT KSEI's November 2026 static registry lists **`974` active IDX equities**, and total 2026 turnover across our `{python} f"{n_total}"`-stock matched sample reached **`{python} f"Rp {tot_val_t:,.1f} T"`** through November 30 (`~Rp 16.9 T` per session). Screeners sorted by headline market cap, annual percentage gainers, or even *average* daily volume make dozens of mid- and small-cap stocks look liquid enough for a regional portfolio.
+
+That intuition fails for two reasons. First, **market-wide turnover is hyper-concentrated** in a tiny top tier. Second, **arithmetic mean volume lies** in thin markets: a single block crossing or speculative spike can make a stock look tradable on a 200-day average even when its typical Tuesday prints almost nothing. Take `DADA`: its 2026 mean daily value traded is `{python} f"Rp {dada['mean_adv_b']:.2f} B"`, inflated by a single `Rp 563 B` surge day, yet its *median* daily value traded at `Rp 18` per share is just **`{python} f"Rp {dada['median_adv_b']*1000:.0f} million"`**.
+
+## What the data shows
+
+To measure real tradability rather than headline size, we combined KSEI's listed equity registry (`2026-11-30`) with 2026 daily OHLCV across all **`{python} f"{n_total}"` IDX stocks** having at least 120 trading days (`2026-01-02 → 2026-11-30`).
+
+The concentration curve is stark. The **Top 10 stocks** alone generated **`{python} f"{top10_pct:.1f}%"`** of all IDR value traded in 2026. Expand to the **Top 50** and you capture **`{python} f"{top50_pct:.1f}%"`**; the **Top 100** captures **`{python} f"{top100_pct:.1f}%"`**, leaving the remaining **`{python} f"{n_total - 100}"` equities** to split just **`{python} f"{100.0 - top100_pct:.1f}%"`** of market turnover. Across all `{python} f"{n_total}"` names, the **Gini coefficient of value traded is `{python} f"{gini:.3f}"`**, far steeper than the concentration of market capitalization itself.
+
+```{python}
+#| label: fig-story-1
+#| fig-cap: "Value traded is far more concentrated than market cap: the Top 50 IDX equities account for 73.9% of 2026 turnover (Gini = 0.889), leaving 805 stocks outside the Top 100 with 14.2%."
+fig = go.Figure()
+fig.add_scatter(
+    x=[0, 100], y=[0, 100], mode="lines",
+    name="Perfect equality", line=dict(color=GREY_DARK, dash="dash", width=1.5),
+)
+fig.add_scatter(
+    x=lor["cum_stock_pct"].to_list(),
+    y=lor["cum_mcap_pct"].to_list(),
+    mode="lines",
+    name="Market cap (Nov 2026)",
+    line=dict(color=TEAL, width=2.2, dash="dot"),
+    hovertemplate="Bottom %{x:.1f}% of stocks<br>Share of mcap: %{y:.1f}%<extra></extra>",
+)
+fig.add_scatter(
+    x=lor["cum_stock_pct"].to_list(),
+    y=lor["cum_val_pct"].to_list(),
+    mode="lines",
+    name=f"2026 value traded (Gini = {gini:.3f})",
+    line=dict(color=GOLD, width=3.0),
+    fill="tonexty",
+    fillcolor="rgba(245, 166, 35, 0.12)",
+    hovertemplate="Bottom %{x:.1f}% of stocks<br>Share of 2026 value: %{y:.1f}%<extra></extra>",
+)
+
+for k_top, pct_v, ay_off in [(10, top10_pct, -34), (50, top50_pct, -26), (100, top100_pct, -26)]:
+    xk = 100.0 * (n_total - k_top) / n_total
+    yk = 100.0 - pct_v
+    fig.add_scatter(x=[xk], y=[yk], mode="markers", showlegend=False, marker=dict(color=RED, size=8))
+    fig.add_annotation(
+        x=xk, y=yk, text=f"Top {k_top}: {pct_v:.1f}% of value",
+        showarrow=True, arrowhead=2, ax=-55, ay=ay_off,
+        font=dict(size=11, color=TEXT), arrowcolor=GREY,
+    )
+
+fig.update_xaxes(title="Cumulative % of stocks (ranked least to most traded)", range=[0, 100])
+fig.update_yaxes(title="Cumulative % of 2026 value / mcap", range=[0, 100])
+fig.update_layout(height=450, margin=dict(l=64, r=24, t=60, b=95))
+apply_theme(fig, title="Lorenz Curve: 2026 IDX Value Traded vs Market Capitalization", source=SOURCE, cutoff=CUTOFF).show()
+```
+
+Scoring every stock on a `0–100` composite of five liquidity dimensions—median daily value traded (`30%`), Amihud price impact (`25%`), median share turnover (`20%`), zero-volume day share (`15%`), and active-day Corwin-Schultz spread (`10%`)—splits the exchange into ten sharp tiers (`D1` most liquid to `D10` least liquid).
+
+The drop-off between `D1` and the rest of the market is not gradual; it is a cliff. **`D1` alone (`{python} f"{d1['n_stocks']}"` stocks) accounts for `{python} f"{d1['share_of_total_val_pct']:.1f}%"`** of all 2026 value traded, with a median ADV of **`{python} f"Rp {d1['median_adv_b']:.2f} B"`** (led by `BBCA` at `{python} f"Rp {bbca['median_adv_b']:.1f} B"`/day). From `D2` downward, median daily volume collapses by a factor of `7×` immediately (`{python} f"Rp {d2['median_adv_b']:.2f} B"`), then shrinks below `Rp 1 B` by `D4`, and hits **`Rp 0.00`** in `D10`, where the average stock sits with zero traded shares on **`{python} f"{d10['avg_zero_vol_pct']:.1f}%"`** of sessions.
+
+```{python}
+#| label: fig-story-2
+#| fig-cap: "Liquidity falls off a cliff after D1: D1 captures 82.0% of value traded at Rp 47.8 B median ADV, while D4–D10 all sit below Rp 1 B per day."
+decs = dec["decile"].to_list()
+advs = [max(float(v), 0.005) for v in dec["median_adv_b"].to_list()]
+bar_cols = [GOLD if d in ("D1", "D2") else (TEAL if d in ("D3", "D4", "D5", "D6", "D7") else RED) for d in decs]
+labels = [
+    f"Rp {v:.2f}B ({s:.1f}% mkt)" if v >= 0.01 else f"Rp 0 ({s:.2f}% mkt)"
+    for v, s in zip(dec["median_adv_b"].to_list(), dec["share_of_total_val_pct"].to_list(), strict=True)
+]
+
+fig = go.Figure()
+fig.add_bar(
+    x=decs, y=advs, marker_color=bar_cols, text=labels, textposition="outside",
+    textfont=dict(size=10, color=TEXT),
+    customdata=np.stack([dec["median_adv_b"], dec["share_of_total_val_pct"], dec["avg_zero_vol_pct"]], axis=1),
+    hovertemplate="<b>%{x}</b><br>Median ADV: Rp %{customdata[0]:.3f} B<br>Share of 2026 value: %{customdata[1]:.2f}%<br>Avg zero-vol days: %{customdata[2]:.1f}%<extra></extra>",
+)
+fig.add_hline(y=50.0, line=dict(color=GOLD, dash="dash", width=1.3), annotation_text="Rp 50 B (5-day exit for Rp 25 B at 10% ADV)", annotation_font_color=GOLD)
+fig.update_yaxes(type="log", title="Median daily value traded (Rp B, log scale)", range=[-2.5, 2.5])
+fig.update_xaxes(title="Composite Liquidity Decile (D1 = most liquid → D10 = least liquid)")
+fig.update_layout(height=450, margin=dict(l=64, r=24, t=60, b=95), showlegend=False)
+apply_theme(fig, title="Median Daily Value Traded by Liquidity Decile (Log Scale)", source=SOURCE, cutoff=CUTOFF).show()
+```
+
+## The turn
+
+Look closer at the stocks carrying **microstructure distress flags**—names that sit silent (`>= 20%` zero-volume days, `{python} f"{n_dormant}"` stocks), trade at or below the **`Rp 50`** price floor (`>= 20%` of sessions, `{python} f"{n_floor}"` stocks), or hit **ARA/ARB price limits** in the top decile (`>= 4.1%` of days, `{python} f"{n_lim}"` stocks)—and two surprises emerge.
+
+First, **dormant stocks cluster overwhelmingly at the bottom**: **`{python} f"{n_dormant_d8_10}"` of `{python} f"{n_dormant}"` (`{python} f"{pct_dormant_d8_10:.1f}%"`)** sit in `D8–D10`, and `D10` alone is `75.6%` dormant. Second, **price-limit hits and sub-`Rp 50` names do not behave like quiet illiquid zombies**. Under IDX's *Papan Pemantauan Khusus* / Full Call Auction rules, stocks priced below `Rp 50` split into two distinct groups: dead `Rp 50` tickers locked at zero volume in `D10`, and hyper-active sub-`Rp 50` retail vehicles (led by `GOTO` at `Rp 26` and `{python} f"Rp {goto['median_adv_b']:.1f} B"`/day) sitting in mid-to-upper deciles (`D4–D6` and even `D1`). Meanwhile, frequent ARA/ARB limit-hit stocks tend to sit in `D3–D5` with **higher headline volume** than quiet small caps—yet **43% wider Corwin-Schultz spread proxies** (`207 bps` vs `145 bps`).
+
+```{python}
+#| label: fig-story-3
+#| fig-cap: "Active limit-prone stocks show wider Corwin-Schultz spreads despite moderate scores, while dormant names collapse below score 40 at the bottom of the market."
+sc_plot = sc.filter(pl.col("cs_spread_bps").is_not_null()).with_columns(
+    pl.when(pl.col("dormant_flag")).then(pl.lit("Dormant (>=20% 0-vol)"))
+    .when(pl.col("limit_prone_flag")).then(pl.lit("Limit-Prone (Top-10% ARA/ARB)"))
+    .when(pl.col("floor_price_flag")).then(pl.lit("Floor Price (<= Rp 50)"))
+    .otherwise(pl.lit("Clean (No flag)"))
+    .alias("flag_group")
+)
+fig = go.Figure()
+for grp, col, op in [
+    ("Clean (No flag)", GREY, 0.45),
+    ("Floor Price (<= Rp 50)", TEAL, 0.75),
+    ("Limit-Prone (Top-10% ARA/ARB)", GOLD, 0.85),
+    ("Dormant (>=20% 0-vol)", RED, 0.85),
+]:
+    sub = sc_plot.filter(pl.col("flag_group") == grp)
+    fig.add_scatter(
+        x=sub["score"].to_list(),
+        y=sub["cs_spread_bps"].to_list(),
+        mode="markers",
+        name=f"{grp} ({sub.height})",
+        marker=dict(color=col, size=6.5, opacity=op, line=dict(width=0.5, color=BG)),
+        customdata=np.stack([sub["code"], sub["decile"], sub["median_adv_b"], sub["limit_hit_pct"], sub["zero_vol_pct"]], axis=1),
+        hovertemplate="<b>%{customdata[0]}</b> (%{customdata[1]})<br>Score: %{x:.1f}<br>CS spread: %{y:.1f} bps<br>Med ADV: Rp %{customdata[2]:.2f} B<br>Limit hits: %{customdata[3]:.1f}%<br>0-vol days: %{customdata[4]:.1f}%<extra></extra>",
+    )
+
+fig.update_xaxes(title="Composite Liquidity & Tradability Score (0–100)", range=[0, 92])
+fig.update_yaxes(title="Corwin-Schultz spread proxy (bps, active days)", range=[0, 400])
+fig.update_layout(height=450, margin=dict(l=64, r=24, t=60, b=95))
+apply_theme(fig, title="Liquidity Score vs Corwin-Schultz Spread Proxy by Distress Flag", source=SOURCE, cutoff=CUTOFF).show()
+```
+
+## Why it matters
+
+For an institutional portfolio manager, an exchange listings committee, or a risk desk, **market breadth in ticker count is an illusion**. Nearly two-thirds of active IDX equities trade less than `Rp 1 billion` a day, and only `{python} f"{n_le_5d}"` names can absorb a `Rp 25 B` rebalance within a single week at a 10% participation ceiling.
+
+Before sizing any Indonesian equity position—or designing market-maker obligations and monitoring rules—you need to check **median** daily value, **spread proxy**, **zero-volume dormancy**, and **exit-horizon math**, not just market cap. Pick any stock in the interactive simulator below to see how many days and basis points your target clip actually costs.
+
+::: {.study-links}
+[**▶ Try the simulator**Test exit days and square-root impact across all 905 IDX stocks.](simulator.qmd)
+[**Read the case study**Full 5-chart exchange quality analysis, H1–H3 tests, and decile table.](case-study.qmd)
+:::
+
+{{< include /_partials/disclaimer.md >}}

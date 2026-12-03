@@ -1,0 +1,155 @@
+---
+title: "Stocks or bonds? What the spread between them says now"
+subtitle: "A 46% stock sell-off and a 167-basis-point bond repricing collided in 2026 — pushing Indonesia's equity risk premium to the 97th percentile, even as 10-year SBN still pays nearly twice the cash dividend yield."
+date: 2027-02-05
+categories: [cross, story]
+description: "Across 17 years (2010–Nov 2026), Indonesia's ERP widened to +337 bps (97th percentile), yet 10Y SBN still yields +393 bps above equity dividends and 12-month ERP timing remains noisy."
+image: figures/hero.png
+params:
+  cutoff: "2026-11-30"
+---
+
+<span class="piece-tag">Story</span><span class="cutoff-badge">Data as of {{< meta params.cutoff >}}</span>
+
+```{python}
+#| include: false
+import polars as pl
+import plotly.graph_objects as go
+from qlib.charts import apply_theme, annotate_event, GOLD, TEAL, GREY, GREY_DARK, RED
+
+CUTOFF = "2026-11-30"
+SRC_MAIN = "DJPPR 10Y SUN, WorldPERatio (MSCI Indonesia / EIDO), Yahoo Finance ^JKSE & EIDO"
+
+df = pl.read_parquet("data/frozen/erp_monthly.parquet")
+qdf = pl.read_parquet("data/frozen/erp_quintiles.parquet").filter(pl.col("metric") == "erp")
+sdf = pl.read_parquet("data/frozen/erp_summary.parquet")
+smap = {r["metric"]: r["value"] for r in sdf.iter_rows(named=True)}
+
+nov26 = df.tail(1).row(0, named=True)
+oct26 = df.filter(pl.col("year_month") == "2026-10").row(0, named=True)
+dec25 = df.filter(pl.col("year_month") == "2025-12").row(0, named=True)
+sep26 = df.filter(pl.col("year_month") == "2026-09").row(0, named=True)
+q1 = qdf.filter(pl.col("quintile_rank") == 1).row(0, named=True)
+q5 = qdf.filter(pl.col("quintile_rank") == 5).row(0, named=True)
+```
+
+## Opening
+
+In January 2026, Jakarta's Composite Index (`^JKSE`) briefly cleared **9,134 points**, capping a multi-year climb that had pushed Indonesian equity valuations up alongside falling policy rates. Ten months later, on 3 November 2026, the index touched **4,904** — a **`−46.3%`** peak-to-trough drawdown — before steadying near **`{python} f"{nov26['ihsg_close']:,.0f}"`** at the **`{python} CUTOFF`** cutoff.
+
+Over the exact same eleven months, Indonesian government bonds did not offer an effortless shelter. Ten-year sovereign benchmark yields (`10Y SUN`) climbed **+167 bps** from **`{python} f"{dec25['sbn_10y_pct']:.2f}%"`** at end-2025 to **`{python} f"{nov26['sbn_10y_pct']:.2f}%"`** by November. Both asset classes repriced sharply lower in price terms. For a domestic pension fund, corporate treasury, or retail allocator sitting in Jakarta at year-end, that twin repricing forces a classic question: **when both stocks and bonds look cheaper than they did a year ago, which one is actually paying you more to hold it?**
+
+## What everyone assumed
+
+Most market commentary answers that question by looking at each asset in isolation. Equity bulls point to single-digit trailing price-to-earnings (`P/E`) multiples (`{python} f"{nov26['pe_trailing']:.2f}x"` on the MSCI Indonesia / `EIDO` proxy, and **`6.0x–12.4x`** across the four largest IDX banks) and conclude that equities are trading at crisis-era discounts. Bond investors look at a **`{python} f"{nov26['sbn_10y_pct']:.2f}%"`** risk-free sovereign coupon — roughly **`{python} f"{sep26['real_sbn_10y_pct']:.2f}%"`** above Bank Indonesia's `3.28%` headline inflation print — and ask why anyone needs equity volatility when government paper locks in nearly 8% nominal carry.
+
+Neither argument works on its own, because stocks and bonds compete for the same rupiah of capital. What matters is the **spread between them**: the **Equity Risk Premium (`ERP`)**, defined as the equity earnings yield (`1 / PE`) minus the 10-year SBN yield (`10Y SUN`), paired with the harder-cash **Dividend Spread** (`Dividend Yield − 10Y SBN`).
+
+## What the data shows
+
+Tracing both sides across **203 months** from January 2010 through November 2026 reveals just how unusual late 2026 became.
+
+```{python}
+#| label: fig-story-ey-sbn
+#| fig-cap: "Indonesian equity earnings yield climbed from 7.7% at end-2025 to 13.3% in October 2026 and 11.1% at cutoff, opening the widest positive gap over 10Y SBN yields in the 17-year sample."
+fig1 = go.Figure()
+dates = df["date"].to_list()
+fig1.add_trace(
+    go.Scatter(
+        x=dates,
+        y=df["earnings_yield_pct"].to_list(),
+        name="Equity Earnings Yield (1/PE)",
+        line=dict(color=GOLD, width=2.5),
+        hovertemplate="%{x|%b %Y}: %{y:.2f}%<extra>Earnings Yield</extra>",
+    )
+)
+fig1.add_trace(
+    go.Scatter(
+        x=dates,
+        y=df["sbn_10y_pct"].to_list(),
+        name="10Y SBN Benchmark Yield (DJPPR)",
+        line=dict(color=TEAL, width=2.2),
+        hovertemplate="%{x|%b %Y}: %{y:.2f}%<extra>10Y SBN</extra>",
+    )
+)
+annotate_event(fig1, "2020-03-31", "COVID-19", color=GREY)
+annotate_event(fig1, "2026-10-30", "Oct 26 (+570 bps)", color=RED)
+fig1.update_yaxes(title_text="Annualized yield (%)")
+fig1.update_layout(height=410)
+apply_theme(
+    fig1,
+    title="Equity Earnings Yield (1/PE) vs 10Y SBN Yield (2010–2026)",
+    source=SRC_MAIN,
+    cutoff=CUTOFF,
+).show()
+```
+
+For most of the 2010s, Indonesian stocks traded at *lower* earnings yields than government bonds. From 2010 through 2022, the 17-year median nominal ERP was **`{python} f"{smap['erp_median_pct']*100:+.0f} bps"`** (`{python} f"{smap['erp_median_pct']:+.2f}%"`): investors routinely accepted `6%–8%` equity earnings yields when 10-year SBN yielded `7%–9%`, paying up for nominal GDP and earnings growth. That balance began tilting positive in 2023–2025 (`+145 to +202 bps` annual averages) as corporate profits held up while multiples drifted lower.
+
+Then came the 2026 crash. By October 2026, trailing P/E compressed to **`{python} f"{oct26['pe_trailing']:.2f}x"`** — an earnings yield of **`{python} f"{oct26['earnings_yield_pct']:.2f}%"`** against **`{python} f"{oct26['sbn_10y_pct']:.2f}%"`** on the 10-year bond, opening a **`{python} f"{oct26['erp_bps']:+.0f} bps"`** ERP, the widest reading in the entire 2010–2026 record. Even after November's partial bounce, the **`{python} f"{nov26['erp_bps']:+.0f} bps"`** cutoff ERP sits at the **`{python} f"{nov26['erp_percentile']:.1f}th"` percentile** of the past 17 years.
+
+## The turn
+
+Here is the catch that stops a simple valuation chart from becoming an automatic timing rule: **across 2010–2025, a wide ERP has been a weak, noisy predictor of the next 12 months of stock returns.**
+
+```{python}
+#| label: fig-story-quintiles
+#| fig-cap: "Forward 12-month IHSG price returns overlap heavily across ERP quintiles once overlapping-window Newey-West (lag = 12) standard errors are applied — Q5 averaged +6.0% vs +10.0% in Q1."
+fig2 = go.Figure()
+q_labels = qdf["quintile_label"].to_list()
+q_means = qdf["fwd_12m_mean_pct"].to_list()
+q_meds = qdf["fwd_12m_median_pct"].to_list()
+q_ci_err = [1.96 * se for se in qdf["fwd_12m_nw_se_pct"].to_list()]
+
+fig2.add_trace(
+    go.Bar(
+        x=q_labels,
+        y=q_means,
+        name="Mean 12M Fwd IHSG Return (±95% NW CI)",
+        marker_color=[TEAL, GREY, GREY, GREY, GOLD],
+        error_y=dict(type="data", array=q_ci_err, visible=True, color=GREY_DARK, thickness=1.8),
+        hovertemplate="%{x}<br>Mean: %{y:+.1f}%<extra></extra>",
+    )
+)
+fig2.add_trace(
+    go.Scatter(
+        x=q_labels,
+        y=q_meds,
+        mode="markers",
+        name="Median 12M Fwd Return",
+        marker=dict(color=RED, size=9, symbol="diamond"),
+        hovertemplate="%{x}<br>Median: %{y:+.1f}%<extra></extra>",
+    )
+)
+fig2.add_hline(y=0, line=dict(color=GREY_DARK, width=1))
+fig2.update_yaxes(title_text="Forward 12M IHSG price return (%)")
+fig2.update_layout(height=390)
+apply_theme(
+    fig2,
+    title="Forward 12-Month IHSG Return by Starting ERP Quintile (2010–2025)",
+    source="Yahoo Finance ^JKSE, WorldPERatio, DJPPR (Newey-West HAC lag=12, n=191)",
+    cutoff=CUTOFF,
+).show()
+```
+
+In a naive textbook model, the highest-ERP bucket (`Q5`, starting spreads of **`+155 to +333 bps`**) should trounce the lowest-ERP bucket (`Q1`, **`−275 to −96 bps`**). In Indonesia's actual history from 2010 to 2025 (`n = 191` overlapping 12-month windows), it did not happen cleanly. `Q5` delivered a **`{python} f"{q5['fwd_12m_mean_pct']:+.1f}%"`** average 12-month IHSG price return (`{python} f"{q5['fwd_12m_median_pct']:+.1f}%"` median, **`{python} f"{q5['fwd_12m_win_rate_pct']:.1f}%"`** positive years), while `Q1` averaged **`{python} f"{q1['fwd_12m_mean_pct']:+.1f}%"`** (`{python} f"{q1['fwd_12m_median_pct']:+.1f}%"` median). Once **Newey-West (`lag = 12`)** standard errors adjust for overlapping 12-month return windows, the linear slope across all 191 months is statistically indistinguishable from zero ($p = `{python} f"{smap['ols_erp_p']:.3f}"`$).
+
+Two forces explain why. First, **macro regimes shift the bond leg**: in 2010–2012, low ERPs coincided with falling SBN yields (`9.8% → 5.2%`) and strong post-crisis earnings growth, lifting stocks anyway. Second, **cheap valuations can get cheaper before turning**: Indonesia's 2024–2025 ERP (`+145 to +202 bps`) already sat in `Q4–Q5`, right before 2026's **`−46.3%`** sell-off pulled those 12-month forward windows deeply negative.
+
+Meanwhile, on a pure **cash-in-hand basis**, bonds still dominate. Even after `EIDO`'s trailing 12-month dividend yield climbed to **`{python} f"{nov26['dividend_yield_pct']:.2f}%"`** (`4.11%` in October, matching iShares' `4.09%`), the **Dividend Spread (`DY − 10Y SBN`)** sits at **`{python} f"{nov26['div_spread_bps']:+.0f} bps"`** — meaning a 10-year SBN still pays nearly **twice** the cash yield of the equity index without equity drawdown risk.
+
+## Why it matters
+
+Read together, the two spreads draw a clear distinction between **valuation cushion** and **timing signal**:
+
+- **The cushion is genuinely historic:** At **`+337 bps`** (**`97.0th`** percentile) on nominal earnings yield — and **`{python} f"{sep26['real_erp_pct']*100:+.0f} bps"`** above `3.85%` real 10Y SBN yields in September — Indonesian equities already price in substantial earnings deceleration.
+- **The carry trade still favors SBN over a short horizon:** Until corporate earnings prove resilient through 2027 or dividend payouts bridge more of the **`−393 bps`** cash gap, 10Y SBN offers `7.70%` contractual yield while equity ERPs historically take longer than 12 months to resolve.
+
+Want to stress-test what happens if IHSG earnings drop 20% (pushing P/E from `9×` back to `11.3×`) or if 10Y SBN rallies back toward `6.5%`? Dial your own assumptions in the interactive lab below.
+
+::: {.study-links}
+[**▶ Try the simulator**Change P/E, dividend yield, and 10Y SBN inputs to see live ERP percentiles.](simulator.qmd)
+[**Read the case study**Full 17-year framework, Newey-West regressions, real ERP, and Top-35 IDX cross-check.](case-study.qmd)
+:::
+
+{{< include /_partials/disclaimer.md >}}

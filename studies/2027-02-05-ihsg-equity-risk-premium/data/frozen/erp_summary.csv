@@ -1,0 +1,39 @@
+metric,value,unit,note
+n_months_total,203.0,months,2010-01 to 2026-11
+cutoff_ihsg,5394.3,pts,IHSG close on 2026-11-30
+cutoff_pe,9.0315,x,WorldPERatio MSCI Indonesia / EIDO
+cutoff_ey_pct,11.0724,%,1 / PE at 2026-11-30
+cutoff_sbn_10y_pct,7.7,%,DJPPR 10Y SUN benchmark at Nov 2026
+cutoff_erp_pct,3.3724,%,Earnings yield minus 10Y SBN
+cutoff_erp_bps,337.2,bps,Cutoff ERP in basis points
+cutoff_erp_percentile,97.0,%,Rank across 203 months (2010–2026)
+cutoff_dy_pct,3.7731,%,EIDO TTM dividend yield at 2026-11-30
+cutoff_div_spread_bps,-392.7,bps,EIDO DY minus 10Y SBN
+oct26_pe,7.5191,x,Oct 2026 sell-off trough P/E
+oct26_erp_bps,569.9,bps,Oct 2026 sample-high ERP
+end25_erp_bps,166.4,bps,Pre-2026-selloff Dec 2025 ERP
+sep26_real_ey_pct,7.9966,%,Latest BI CPI month (2026-09)
+sep26_real_sbn_pct,3.85,%,Latest BI CPI month (2026-09)
+erp_median_pct,-0.1932,%,17-year median nominal ERP
+erp_p25_pct,-0.8149,%,17-year 25th percentile ERP
+erp_p75_pct,1.5221,%,17-year 75th percentile ERP
+ols_erp_beta,-0.9792,%/pp,Full n=191 NW lag=12 slope
+ols_erp_nw_se,1.794,%/pp,Full NW lag=12 SE
+ols_erp_t,-0.5458,t,Full NW lag=12 t-stat
+ols_erp_p,0.5852,p,Full NW lag=12 p-value
+ols_erp_r2,0.0077,R2,Full sample R-squared
+ols_ex26_beta,0.0093,%/pp,Ex-2026 crash n=180 slope
+ols_ex26_p,0.9957,p,Ex-2026 crash NW lag=12 p-value
+ols_div_beta,-1.613,%/pp,Div spread n=175 slope
+ols_div_p,0.3225,p,Div spread NW lag=12 p-value
+ishares_eido_pe,9.28,x,iShares EIDO product page (Nov 2026)
+ishares_eido_12m_dy,4.09,%,iShares EIDO 12m trailing yield (Oct 2026)
+damodaran_total_erp_usd,6.69,%,NYU Stern Jan/Feb 2026 (Baa2)
+damodaran_crp_pct,2.46,%,NYU Stern Indonesia Country Risk Premium
+usdidr_cutoff,18395.0,IDR/USD,ECB/Frankfurter 2026-11-30
+top35_mcap_t,5431.4,Rp T,Sum of KSEI Top-35 IDX equities
+top35_agg_pe,13.36,x,Top-35 Sum(Mcap) / Sum(TTM Net Income)
+top35_agg_ey_pct,7.49,%,Top-35 aggregate earnings yield
+top35_cw_dy_pct,4.81,%,Top-35 cap-weighted TTM dividend yield
+top35_core_agg_pe,10.42,x,"Core (PE<=100, n=28) agg P/E"
+top35_core_agg_ey_pct,9.6,%,"Core (PE<=100, n=28) agg EY"

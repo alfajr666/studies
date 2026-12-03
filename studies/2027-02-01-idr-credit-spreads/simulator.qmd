@@ -1,0 +1,274 @@
+---
+title: "Simulator · Spread Pickup vs Default Breakeven Lab"
+subtitle: "Choose an IDR rating tier (AAA–BBB), tenor, recovery rate, tax rate, and illiquidity haircut to compare PHEI spreads against PEFINDO's 2007–2025 empirical default history."
+date: 2027-02-01
+categories: [bonds, simulator]
+toc: false
+params:
+  cutoff: "2026-12-01"
+---
+
+<span class="piece-tag">Simulator</span><span class="cutoff-badge">Data as of {{< meta params.cutoff >}}</span>
+
+Select a rating (`AAA`, `AA`, `A`, `BBB`) and maturity (`1Y–10Y`) from PHEI's Credit Spread Matrix & IGSYC par curve, then adjust your recovery rate, final interest tax rate (`10%` default under PP 91/2021), and liquidity premium haircut. Everything runs locally in your browser on `data/frozen/credit_spread_matrix.csv` and `data/frozen/pefindo_default_rates.csv`.
+
+```{ojs}
+//| echo: false
+csm = FileAttachment("data/frozen/credit_spread_matrix.csv").csv({typed: true})
+pef = FileAttachment("data/frozen/pefindo_default_rates.csv").csv({typed: true})
+
+gold = "var(--accent)"
+teal = "var(--chart-teal)"
+green = "var(--chart-positive)"
+grey = "var(--muted)"
+red = "var(--error)"
+grid = "var(--line)"
+```
+
+::: {.sim-panel}
+```{ojs}
+//| echo: false
+viewof selectedRating = Inputs.select(["AAA", "AA", "A", "BBB"], {
+  value: "BBB",
+  label: "Rating tier (PEFINDO / domestic scale)"
+})
+
+viewof selectedTenor = Inputs.range([1, 10], {
+  value: 5,
+  step: 1,
+  label: "Maturity tenor (years)"
+})
+
+viewof recoveryPct = Inputs.range([20, 70], {
+  value: 40,
+  step: 5,
+  label: "Assumed recovery rate R (%)"
+})
+
+viewof taxPct = Inputs.range([0, 20], {
+  value: 10,
+  step: 1,
+  label: "Final bond interest tax (% · PP 91/2021 = 10%)"
+})
+
+viewof liqHaircutBps = Inputs.range([0, 100], {
+  value: 15,
+  step: 5,
+  label: "Illiquidity & execution premium haircut (bps)"
+})
+```
+:::
+
+```{ojs}
+//| echo: false
+function runCreditLab(matrixRows, pefRows, rating, tenorY, recPct, taxRatePct, liqBps) {
+  const row = matrixRows.find(d => d.rating === rating && Math.round(d.tenor_y) === tenorY)
+    || matrixRows.find(d => d.rating === rating && d.tenor_y === 5.0);
+
+  const lgd = 1 - recPct / 100;
+  const tax = taxRatePct / 100;
+  const spreadBps = row.spread_bps;
+  const igsycPct = row.igsyc_yield_pct;
+  const corpPct = row.corp_yield_pct;
+
+  // Gross & liquidity-adjusted credit spread for default compensation
+  const grossCreditBps = spreadBps;
+  const creditOnlyBps = Math.max(0, spreadBps - liqBps);
+
+  // Annualized breakeven hazard / default rate: h = s / (1 - R)
+  const beAnnGrossPct = ((grossCreditBps / 10000) / lgd) * 100;
+  const beAnnNetLiqPct = ((creditOnlyBps / 10000) / lgd) * 100;
+
+  // Cumulative survival & breakeven PD over T years
+  const survGrossPct = Math.pow(1 - beAnnGrossPct / 100, tenorY) * 100;
+  const beCumGrossPct = 100 - survGrossPct;
+  const survNetLiqPct = Math.pow(1 - beAnnNetLiqPct / 100, tenorY) * 100;
+  const beCumNetLiqPct = 100 - survNetLiqPct;
+
+  // Empirical PEFINDO PD at (rating, tenorY)
+  const pefMatch = pefRows.find(d => d.rating === rating && d.horizon_y === tenorY);
+  const empCumPct = pefMatch ? pefMatch.cum_pd_pct : (row.pefindo_cum_pd_pct || 0);
+  const empAnnPct = pefMatch ? pefMatch.ann_pd_pct : (row.pefindo_ann_pd_pct || 0);
+  const empSurvPct = 100 - empCumPct;
+
+  // After-tax yield pickup & net excess spread over empirical expected credit loss
+  const netSbnPct = igsycPct * (1 - tax);
+  const netCorpPct = corpPct * (1 - tax);
+  const afterTaxPickupBps = (netCorpPct - netSbnPct) * 100;
+  const empiricalElBps = (empAnnPct / 100) * lgd * 10000;
+  const netExcessAfterElBps = afterTaxPickupBps - empiricalElBps - liqBps;
+
+  // Term structure across ratings (1Y..10Y) for Chart 1
+  const termCurves = matrixRows
+    .filter(d => d.tenor_y >= 1.0)
+    .map(d => ({
+      rating: d.rating,
+      tenor_y: d.tenor_y,
+      spread_bps: d.spread_bps,
+      selected: d.rating === rating
+    }));
+
+  // Cumulative default trajectory across 1Y..10Y for selected rating (Chart 2)
+  const pdPath = [];
+  for (let t = 1; t <= 10; t++) {
+    const mr = matrixRows.find(d => d.rating === rating && Math.round(d.tenor_y) === t);
+    const pr = pefRows.find(d => d.rating === rating && d.horizon_y === t);
+    if (!mr) continue;
+    const hGross = (mr.spread_bps / 10000) / lgd;
+    const hLiq = Math.max(0, (mr.spread_bps - liqBps) / 10000) / lgd;
+    pdPath.push({
+      tenor_y: t,
+      be_gross_pct: (1 - Math.pow(1 - hGross, t)) * 100,
+      be_liq_pct: (1 - Math.pow(1 - hLiq, t)) * 100,
+      emp_pct: pr ? pr.cum_pd_pct : 0
+    });
+  }
+
+  // Cross-rating comparison table at selected tenorY
+  const ratingTable = ["AAA", "AA", "A", "BBB"].map(rtg => {
+    const mr = matrixRows.find(d => d.rating === rtg && Math.round(d.tenor_y) === tenorY);
+    const pr = pefRows.find(d => d.rating === rtg && d.horizon_y === tenorY);
+    const sp = mr.spread_bps;
+    const beAnn = ((Math.max(0, sp - liqBps) / 10000) / lgd) * 100;
+    const beCum = (1 - Math.pow(1 - beAnn / 100, tenorY)) * 100;
+    const empCum = pr ? pr.cum_pd_pct : 0;
+    const empAnn = pr ? pr.ann_pd_pct : 0;
+    const elBps = (empAnn / 100) * lgd * 10000;
+    const atPickup = sp * (1 - tax);
+    const netEx = atPickup - elBps - liqBps;
+    return {
+      Rating: rtg,
+      "PHEI Spread (bps)": sp.toFixed(1),
+      "Corp Yield (%)": mr.corp_yield_pct.toFixed(2) + "%",
+      "After-Tax Pickup (bps)": atPickup.toFixed(1),
+      "Breakeven Ann. PD": beAnn.toFixed(2) + "%",
+      [`Breakeven ${tenorY}Y PD`]: beCum.toFixed(2) + "%",
+      [`PEFINDO ${tenorY}Y PD`]: empCum.toFixed(2) + "%",
+      "Empirical EL (bps/yr)": elBps.toFixed(1),
+      "Net Excess (bps)": (netEx >= 0 ? "+" : "") + netEx.toFixed(1)
+    };
+  });
+
+  return {
+    row,
+    spreadBps,
+    igsycPct,
+    corpPct,
+    netSbnPct,
+    netCorpPct,
+    afterTaxPickupBps,
+    beAnnGrossPct,
+    beAnnNetLiqPct,
+    beCumGrossPct,
+    beCumNetLiqPct,
+    survGrossPct,
+    survNetLiqPct,
+    empCumPct,
+    empAnnPct,
+    empSurvPct,
+    empiricalElBps,
+    netExcessAfterElBps,
+    termCurves,
+    pdPath,
+    ratingTable
+  };
+}
+
+sim = runCreditLab(csm, pef, selectedRating, selectedTenor, recoveryPct, taxPct, liqHaircutBps)
+```
+
+::: {.sim-readout}
+```{ojs}
+//| echo: false
+md`**${selectedRating} · ${selectedTenor}Y IDR Corporate Bond** (PHEI matrix snapshot \`${String(sim.row.snapshot_date).slice(0, 10)}\`)
+
+- **Yields & Spread:** Corporate par yield **${sim.corpPct.toFixed(2)}%** vs IGSYC sovereign **${sim.igsycPct.toFixed(2)}%** → Gross spread **+${sim.spreadBps.toFixed(1)} bps** (**+${sim.afterTaxPickupBps.toFixed(1)} bps** after ${taxPct}% tax: **${sim.netCorpPct.toFixed(2)}%** vs **${sim.netSbnPct.toFixed(2)}%**)
+- **Implied Default Breakeven ($R = ${recoveryPct}\%$):** Annual breakeven hazard **$h = ${sim.beAnnGrossPct.toFixed(2)}\%/\text{yr}$** gross (**${sim.beAnnNetLiqPct.toFixed(2)}%/yr** after ${liqHaircutBps} bps liquidity haircut) → **${selectedTenor}Y** cumulative breakeven PD **${sim.beCumNetLiqPct.toFixed(2)}%** (implied survival **${sim.survNetLiqPct.toFixed(2)}%**)
+- **PEFINDO Empirical Reality (2007–2025):** Historical **${selectedTenor}Y** cumulative default rate for **${selectedRating}** is **${sim.empCumPct.toFixed(2)}%** (${sim.empAnnPct.toFixed(2)}%/yr annualized; survival **${sim.empSurvPct.toFixed(2)}%**) → Empirical expected loss **${sim.empiricalElBps.toFixed(1)} bps/yr** → **Net excess spread after tax, EL & liquidity = ${sim.netExcessAfterElBps >= 0 ? "+" : ""}${sim.netExcessAfterElBps.toFixed(1)} bps**`
+```
+:::
+
+```{ojs}
+//| echo: false
+Plot.plot({
+  title: `PHEI credit spread term structure (1Y–10Y) — highlighting ${selectedRating} at ${selectedTenor}Y`,
+  subtitle: "Spread over IGSYC sovereign par curve (bps); dashed line = selected rating",
+  style: {background: "transparent", color: "var(--ink)", fontFamily: "Satoshi, Arial, sans-serif"},
+  width: 780,
+  height: 310,
+  grid: true,
+  x: {label: "Maturity tenor (years) →", ticks: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]},
+  y: {label: "Credit spread over IGSYC (bps)", zero: true},
+  color: {
+    domain: ["AAA", "AA", "A", "BBB"],
+    range: [green, teal, gold, red],
+    legend: true
+  },
+  marks: [
+    Plot.ruleY([0], {stroke: grid}),
+    Plot.lineY(sim.termCurves, {
+      x: "tenor_y",
+      y: "spread_bps",
+      stroke: "rating",
+      strokeWidth: d => d.rating === selectedRating ? 3.2 : 1.6,
+      strokeOpacity: d => d.rating === selectedRating ? 1.0 : 0.55,
+      tip: true
+    }),
+    Plot.dot(
+      [{tenor_y: selectedTenor, spread_bps: sim.spreadBps, rating: selectedRating}],
+      {x: "tenor_y", y: "spread_bps", fill: "rating", r: 6.5, stroke: "var(--ink)", strokeWidth: 1.5}
+    )
+  ]
+})
+```
+
+```{ojs}
+//| echo: false
+Plot.plot({
+  title: `${selectedRating} cumulative default probability: Market breakeven vs PEFINDO 2007–2025 empirical curve`,
+  subtitle: `Teal = gross breakeven PD (R=${recoveryPct}%) · Gold dashed = breakeven after ${liqHaircutBps} bps liquidity · Red = PEFINDO empirical PD`,
+  style: {background: "transparent", color: "var(--ink)", fontFamily: "Satoshi, Arial, sans-serif"},
+  width: 780,
+  height: 300,
+  grid: true,
+  x: {label: "Horizon (years) →", ticks: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]},
+  y: {label: "Cumulative default probability (%)", zero: true},
+  marks: [
+    Plot.ruleY([0], {stroke: grid}),
+    Plot.lineY(sim.pdPath, {x: "tenor_y", y: "be_gross_pct", stroke: teal, strokeWidth: 2.2}),
+    Plot.lineY(sim.pdPath, {x: "tenor_y", y: "be_liq_pct", stroke: gold, strokeWidth: 2.4, strokeDasharray: "5,3"}),
+    Plot.lineY(sim.pdPath, {x: "tenor_y", y: "emp_pct", stroke: red, strokeWidth: 2.6, tip: true}),
+    Plot.dot(sim.pdPath.filter(d => d.tenor_y === selectedTenor), {
+      x: "tenor_y", y: "be_liq_pct", fill: gold, r: 5.5
+    }),
+    Plot.dot(sim.pdPath.filter(d => d.tenor_y === selectedTenor), {
+      x: "tenor_y", y: "emp_pct", fill: red, r: 5.5
+    })
+  ]
+})
+```
+
+### Cross-Rating Comparison at ${selectedTenor}Y Horizon ($R = ${recoveryPct}\%$, Tax = ${taxPct}\%, Liquidity = ${liqHaircutBps} bps)
+
+```{ojs}
+//| echo: false
+Inputs.table(sim.ratingTable, {layout: "auto"})
+```
+
+## How the model works
+
+- **Hazard-rate breakeven:** Under a constant-hazard reduced-form credit approximation, the credit spread $s$ over the risk-free IGSYC curve compensates an investor for annual default intensity $h$ multiplied by loss given default $(1 - R)$:
+  $$h_{\text{breakeven}} = \frac{\max(0,\, s - \ell)}{1 - R}$$
+  where $s$ is the PHEI spread in decimal form, $\ell$ is the user's illiquidity/execution haircut, and $R \in [0.20, 0.70]$ is the assumed recovery rate on default.
+- **Cumulative survival & default probability:** Over a horizon of $T$ years, implied breakeven survival is $S(T) = (1 - h_{\text{breakeven}})^T$, and cumulative breakeven default probability is $\text{PD}_{\text{be}}(T) = 1 - S(T)$.
+- **After-tax expected net excess spread:** Under Indonesian Government Regulation **PP 91/2021**, final withholding tax on domestic corporate and government bond interest is $10\%$ for resident taxpayers (applied equally to both yields here via `taxPct`). Deducting empirical expected credit loss $\text{EL}_{\text{emp}} = h_{\text{PEFINDO}}(T) \times (1 - R)$ and the liquidity haircut gives:
+  $$\text{Net Excess Spread} = s \cdot (1 - \tau) - h_{\text{PEFINDO}}(T) \cdot (1 - R) - \ell$$
+  where $h_{\text{PEFINDO}}(T) = 1 - (1 - \text{PD}_{\text{PEFINDO}}(T))^{1/T}$ is derived directly from PEFINDO's 2007–2025 Debt Instrument Cumulative Average Default Rate pool.
+
+## Limits of this simulator
+
+- **Snapshot spread matrix vs dynamic credit cycle:** PHEI's public Credit Spread Matrix displays a single live snapshot (`2026-12-03`), not a multi-year historical spread panel; breakeven margins compress or widen as the credit cycle turns.
+- **Static recovery & tax symmetry:** Recovery rates in Indonesian corporate restructurings (`PKPU`) vary widely across secured financial issuers versus subordinated or construction issuers, and foreign investors or non-tax-exempt vehicles face different withholding rules.
+- **Ignores downgrade MTM & concentration:** A bond migrating from `BBB` to `BB` suffers severe mark-to-market price loss well before default, and single-issuer concentration in small `BBB` pools (`9` bonds in `INDOBeX`) makes idiosyncratic recovery risk dominant.
+
+[← Back to the study](index.qmd) · [Story](story.qmd) · [Case study](case-study.qmd)

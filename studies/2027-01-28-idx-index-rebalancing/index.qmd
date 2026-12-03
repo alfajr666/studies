@@ -1,0 +1,50 @@
+---
+title: "Index Rebalancing on the IDX: Is There a Free Lunch?"
+subtitle: "Do stocks added to or removed from LQ45, IDX30, and MSCI Indonesia show abnormal returns and volume around rebalancing, and does the effect reverse afterwards?"
+date: 2027-01-28
+categories: [stocks]
+description: "Event study of 214 verified LQ45, IDX30, and MSCI Indonesia Standard rebalances (2021–2026): pre-effective drift, close-auction volume spikes, and 20-day reversals."
+image: figures/hero.png
+toc: false
+params:
+  cutoff: "2026-11-30"
+  window: "2021-01-01 → 2026-11-30 (2020 warmup for 60d median volume)"
+---
+
+<span class="cutoff-badge">Data as of {{< meta params.cutoff >}} · Window {{< meta params.window >}}</span>
+
+![](figures/hero.png){fig-alt="Cumulative abnormal return paths around close-auction implementation E_close across 214 LQ45, IDX30, and MSCI Indonesia Standard rebalancing events (2021–2026)."}
+
+::: {.key-finding}
+**In one line (`214/219` verified events, `2021–2026`):** Domestic additions earn **`+3.7%`** (`t = 5.53`) from announcement to close-auction implementation with **`1.5×`** median volume, whereas MSCI Global Standard events concentrate **`10.2×`** (additions) to **`29.8×`** (deletions) normal volume into the `E_close` auction, drive **`-9.8%`** implementation losses on deletions, and rebound **`+6.8%`** over the next 20 trading days.
+:::
+
+::: {.study-links}
+[**▶ Simulator**Replay any entry/exit window across LQ45, IDX30, and MSCI events on the frozen data.](simulator.qmd)
+[**Story**Getting into LQ45: is the bump real, and does it last?](story.qmd)
+[**Case study**Index-event liquidity demand from an exchange and market-maker view.](case-study.qmd)
+[**Data & code**Frozen parquet/CSV tables, manifest, and offline pipeline.](https://github.com/alfajr666/studies/tree/main/studies/2027-01-28-idx-index-rebalancing)
+:::
+
+## Frozen data inventory
+
+| Frozen table | Rows | Description |
+|---|---:|---|
+| `events_panel.{parquet,csv}` | 214 | Event-level panel of matched `LQ45` (`103`), `IDX30` (`72`), and `MSCI` (`39`) additions and deletions with `[A-5, A+0]`, `[A+1, E_close]`, `[E_close+1, E_close+20]` CARs, pre-event 20d ADV, and `E_close` volume multiples. |
+| `car_paths.{parquet,csv}` | 670 | Cross-sectional mean, median, `t`-stat, and 5,000-rep bootstrap 95% CIs relative to announcement (`A`) and implementation close (`E_close`). |
+| `abnormal_volume_paths.{parquet,csv}` | 165 | Abnormal volume (`volume / trailing_60d_median`) across `[E_close-5, E_close+5]` by index and action. |
+| `window_summary.{parquet,csv}` | 48 | Window CAR and `E_close` volume summary statistics with 5,000-rep bootstrap 95% CIs and one-sample `t`-tests. |
+| `regression_table.{parquet,csv}` | 52 | Cross-sectional HC3 OLS regressions (`CAR[A+1, E_close]` and `CAR[E+1, E+20]` on `MSCI` indicator, action, `log(pre_ADV)`, and year FE, plus deduplicated robustness). |
+| `event_daily_grid.{parquet,csv}` | 14,134 | Event-day abnormal returns and volume multiples powering the browser-based Rebalance Replay simulator. |
+
+## Reproduce
+
+```bash
+git clone https://github.com/alfajr666/studies && cd studies
+uv sync
+just check 2027-01-28-idx-index-rebalancing        # verify frozen data hashes
+just build 2027-01-28-idx-index-rebalancing        # rebuild offline from data/raw/ + hero.png
+just render                                        # rebuild every page from frozen data
+```
+
+{{< include /_partials/disclaimer.md >}}

@@ -1,0 +1,25 @@
+frequency,dependent,factor,unit,n_obs,beta,se_hc3,t_stat,p_value,r2
+Weekly (5td),INDOBeX Corporate TR (bps),dy10_bps,bps per +1bp 10Y SBN,47,-1.982,0.3,-6.6,0.0,0.718
+Weekly (5td),INDOBeX Corporate TR (bps),dfx_pct,bps per +1% USD/IDR,47,7.752,4.09,1.9,0.0581,0.718
+Weekly (5td),INDOBeX Corporate TR (bps),djkse_pct,bps per +1% JCI,47,1.869,0.818,2.28,0.0224,0.718
+Weekly (5td),INDOBeX Government TR (bps),dy10_bps,bps per +1bp 10Y SBN,47,-3.85,0.435,-8.85,0.0,0.815
+Weekly (5td),INDOBeX Government TR (bps),dfx_pct,bps per +1% USD/IDR,47,8.942,6.582,1.36,0.1743,0.815
+Weekly (5td),INDOBeX Government TR (bps),djkse_pct,bps per +1% JCI,47,1.184,1.47,0.81,0.4206,0.815
+Weekly (5td),Corp minus Govt Excess (bps),dy10_bps,bps per +1bp 10Y SBN,47,1.867,0.228,8.18,0.0,0.704
+Weekly (5td),Corp minus Govt Excess (bps),dfx_pct,bps per +1% USD/IDR,47,-1.19,3.571,-0.33,0.7389,0.704
+Weekly (5td),Corp minus Govt Excess (bps),djkse_pct,bps per +1% JCI,47,0.685,0.773,0.89,0.3755,0.704
+Weekly (5td),Corp Sukuk minus Govt Sukuk (bps),dy10_bps,bps per +1bp 10Y SBN,47,0.51,0.609,0.84,0.402,0.068
+Weekly (5td),Corp Sukuk minus Govt Sukuk (bps),dfx_pct,bps per +1% USD/IDR,47,-2.135,9.892,-0.22,0.8291,0.068
+Weekly (5td),Corp Sukuk minus Govt Sukuk (bps),djkse_pct,bps per +1% JCI,47,1.165,2.276,0.51,0.6088,0.068
+Daily (1td),INDOBeX Corporate TR (bps),dy10_bps,bps per +1bp 10Y SBN,236,-1.299,0.218,-5.97,0.0,0.572
+Daily (1td),INDOBeX Corporate TR (bps),dfx_pct,bps per +1% USD/IDR,236,1.162,2.122,0.55,0.584,0.572
+Daily (1td),INDOBeX Corporate TR (bps),djkse_pct,bps per +1% JCI,236,1.315,0.532,2.47,0.0135,0.572
+Daily (1td),INDOBeX Government TR (bps),dy10_bps,bps per +1bp 10Y SBN,236,-2.924,0.468,-6.24,0.0,0.703
+Daily (1td),INDOBeX Government TR (bps),dfx_pct,bps per +1% USD/IDR,236,0.144,3.878,0.04,0.9704,0.703
+Daily (1td),INDOBeX Government TR (bps),djkse_pct,bps per +1% JCI,236,1.24,1.062,1.17,0.2429,0.703
+Daily (1td),Corp minus Govt Excess (bps),dy10_bps,bps per +1bp 10Y SBN,236,1.624,0.263,6.18,0.0,0.694
+Daily (1td),Corp minus Govt Excess (bps),dfx_pct,bps per +1% USD/IDR,236,1.018,2.121,0.48,0.6312,0.694
+Daily (1td),Corp minus Govt Excess (bps),djkse_pct,bps per +1% JCI,236,0.075,0.579,0.13,0.8969,0.694
+Daily (1td),Corp Sukuk minus Govt Sukuk (bps),dy10_bps,bps per +1bp 10Y SBN,236,0.806,0.35,2.31,0.021,0.246
+Daily (1td),Corp Sukuk minus Govt Sukuk (bps),dfx_pct,bps per +1% USD/IDR,236,-2.764,2.834,-0.98,0.3294,0.246
+Daily (1td),Corp Sukuk minus Govt Sukuk (bps),djkse_pct,bps per +1% JCI,236,0.632,0.934,0.68,0.4987,0.246

@@ -1,0 +1,209 @@
+---
+title: "Getting into LQ45: Is the Bump Real, and Does It Last?"
+subtitle: "Across 214 verified IDX and MSCI rebalances from 2021 to 2026, entering an index brings a real price bump—but passive close-auction flows decide how quickly it fades."
+date: 2027-01-28
+categories: [stocks, story]
+description: "An empirical look at 214 LQ45, IDX30, and MSCI Indonesia rebalances (2021–2026): pre-effective drift, 29.8x close-auction volume shocks, and 20-day reversals."
+image: figures/hero.png
+params:
+  cutoff: "2026-11-30"
+---
+
+<span class="piece-tag">Story</span><span class="cutoff-badge">Data as of {{< meta params.cutoff >}}</span>
+
+```{python}
+#| include: false
+import plotly.graph_objects as go
+import polars as pl
+from qlib.charts import GOLD, GREEN, GREY, RED, TEAL, annotate_event, apply_theme
+
+CUTOFF = "2026-11-30"
+SOURCE = "Yahoo Finance (^JKSE & 74/76 .JK equities), verified IDX & MSCI announcements (2021–2026)"
+
+panel = pl.read_parquet("data/frozen/events_panel.parquet")
+car_paths = pl.read_parquet("data/frozen/car_paths.parquet")
+vol_paths = pl.read_parquet("data/frozen/abnormal_volume_paths.parquet")
+win = pl.read_parquet("data/frozen/window_summary.parquet")
+
+
+def _w(group: str, action: str, metric: str, field: str = "mean") -> float:
+    return float(
+        win.filter((pl.col("group_name") == group) & (pl.col("action") == action) & (pl.col("metric") == metric))[
+            field
+        ][0]
+    )
+
+
+n_total = panel.height
+n_lq45 = panel.filter(pl.col("index_name") == "LQ45").height
+n_idx30 = panel.filter(pl.col("index_name") == "IDX30").height
+n_msci = panel.filter(pl.col("index_name") == "MSCI").height
+
+dom_add_impl = _w("Domestic", "ADD", "car_impl_pct")
+dom_add_win = _w("Domestic", "ADD", "car_impl_pct", "win_rate_pct")
+dom_del_impl = _w("Domestic", "DEL", "car_impl_pct")
+dom_add_vol = _w("Domestic", "ADD", "vol_ratio_e", "median")
+dom_del_vol = _w("Domestic", "DEL", "vol_ratio_e", "median")
+
+lq45_add_impl = _w("LQ45", "ADD", "car_impl_pct")
+lq45_add_post = _w("LQ45", "ADD", "car_post_pct")
+idx30_add_impl = _w("IDX30", "ADD", "car_impl_pct")
+idx30_add_post = _w("IDX30", "ADD", "car_post_pct")
+idx30_del_impl = _w("IDX30", "DEL", "car_impl_pct")
+idx30_del_post = _w("IDX30", "DEL", "car_post_pct")
+
+msci_add_pre = _w("MSCI", "ADD", "car_pre_pct")
+msci_add_impl = _w("MSCI", "ADD", "car_impl_pct")
+msci_add_post = _w("MSCI", "ADD", "car_post_pct")
+msci_add_vol = _w("MSCI", "ADD", "vol_ratio_e", "median")
+
+msci_del_pre = _w("MSCI", "DEL", "car_pre_pct")
+msci_del_impl = _w("MSCI", "DEL", "car_impl_pct")
+msci_del_post = _w("MSCI", "DEL", "car_post_pct")
+msci_del_vol = _w("MSCI", "DEL", "vol_ratio_e", "median")
+
+tpia_vol = float(panel.filter((pl.col("index_name") == "MSCI") & (pl.col("ticker") == "TPIA") & (pl.col("review_cycle") == "2026-05 SAIR"))["vol_ratio_e"][0])
+```
+
+## Opening
+
+In Jakarta, the quietest ten minutes of a normal trading day can become the loudest ten minutes of the quarter when an index committee changes its roster. On **May 29, 2026**, the final session before MSCI's May semi-annual review took effect, shares of Chandra Asri Pacific (`TPIA`) traded **`{python} f"{tpia_vol:.1f}×"`** their trailing 60-day median daily volume—almost all of it matched at the closing auction as global index trackers cleared their books in lockstep. Across the broader **`2021–2026`** MSCI Indonesia sample, the median closing-day volume jump for deletions reached **`{python} f"{msci_del_vol:.1f}×"`** normal turnover.
+
+Every time the Indonesia Stock Exchange (IDX) publishes its quarterly `LQ45` and `IDX30` list, or MSCI releases its Indonesia Global Standard review, retail chat rooms treat the announcement like a binary verdict: *buy the newcomers, dump the exits.* Across **`{python} f"{n_total}"`** verified rebalancing events (`{python} f"{n_lq45}"` LQ45, `{python} f"{n_idx30}"` IDX30, and `{python} f"{n_msci}"` MSCI Global Standard), the data tells a sharper story. There really is a bump—but *who* tracks the index determines whether the move comes before the news, at the close auction, or reverses three weeks later.
+
+## What everyone assumed
+
+The textbook story of index rebalancing sounds simple. Passive mutual funds and ETFs have no discretion: if a stock enters an index, they must buy it; if it leaves, they must sell it. That mechanical demand should push additions higher and deletions lower between the announcement day (`A`) and the implementation close (`E_close`), and once passive funds finish trading, prices should settle at a new equilibrium—or drift back only slightly.
+
+In Indonesia, investors often lump `LQ45`, `IDX30`, and `MSCI` together under that single "index effect" label. Yet the capital tracking each benchmark looks nothing alike. Domestic passive funds benchmark heavily to `IDX30` and `LQ45` with modest assets and active overlap, while `MSCI Indonesia Global Standard` sits directly inside multi-billion-dollar global emerging-market ETFs (`EIDO`, `EEM`, and regional institutional mandates) that rebalance strictly on closing-auction prints.
+
+## What the data shows
+
+First, the **announcement-to-implementation bump is real** across all three indices. Measuring market-adjusted cumulative abnormal returns (`CAR`) against the IHSG (`^JKSE`) from the day after announcement through the close-auction implementation day (`[A+1, E_close]`):
+
+- **Domestic (`LQ45` + `IDX30`) additions** gained an average **`{python} f"{dom_add_impl:+.1f}%"`** (`{python} f"{dom_add_win:.1f}%"` positive hit rate across `88` events), while **domestic deletions** lost **`{python} f"{dom_del_impl:+.1f}%"`**.
+- **MSCI Global Standard additions** gained **`{python} f"{msci_add_impl:+.1f}%"`** during implementation—on top of **`{python} f"{msci_add_pre:+.1f}%"`** already logged in the five days leading into the announcement (`[A-5, A+0]`).
+- **MSCI deletions** suffered the sharpest move of all: **`{python} f"{msci_del_pre:+.1f}%"`** in `[A-5, A+0]`, followed by another **`{python} f"{msci_del_impl:+.1f}%"`** between announcement and the close auction.
+
+```{python}
+#| label: fig-story-car
+#| fig-cap: "Average cumulative abnormal return vs. IHSG (^JKSE) from 15 trading days before close-auction implementation (E_close) through 20 trading days after. MSCI deletions drop sharply into E_close and bounce back +6.8% over the next 20 sessions."
+e_paths = car_paths.filter(pl.col("anchor_type") == "E_close").sort("t")
+
+fig = go.Figure()
+for gname, act, label, color, dash in [
+    ("Domestic", "ADD", "Domestic ADD (n=88)", GOLD, "solid"),
+    ("Domestic", "DEL", "Domestic DEL (n=87)", TEAL, "solid"),
+    ("MSCI", "ADD", "MSCI ADD (n=13)", GREEN, "dash"),
+    ("MSCI", "DEL", "MSCI DEL (n=26)", RED, "solid"),
+]:
+    sub = e_paths.filter((pl.col("group_name") == gname) & (pl.col("action") == act))
+    fig.add_trace(
+        go.Scatter(
+            x=sub["t"].to_list(),
+            y=sub["car_from_lo_mean_pct"].to_list(),
+            name=label,
+            line=dict(color=color, width=2.6, dash=dash),
+        )
+    )
+
+fig.add_hline(y=0, line=dict(color=GREY, width=1, dash="dot"))
+annotate_event(fig, 0, "E_close (close auction)", color=GOLD)
+fig.update_layout(
+    xaxis_title="Trading days relative to close-auction implementation (E_close)",
+    yaxis_title="Cumulative abnormal return vs. IHSG (%)",
+    height=430,
+)
+apply_theme(fig, title="CAR paths around close-auction implementation (2021–2026)", source=SOURCE, cutoff=CUTOFF)
+fig.show()
+```
+
+Second, **the close-auction footprint is night-and-day between domestic and global indices**. Note one technical convention that trips up casual observers: both IDX and MSCI publish an "effective date" at the open, which means passive indexers actually execute at the closing auction on the *preceding* trading day (`E_close`). On that single day, `LQ45` additions trade at a median **`1.3×`** 60-day volume and `IDX30` deletions at **`2.3×`**. On `MSCI`, median `E_close` volume explodes to **`{python} f"{msci_add_vol:.1f}×"`** for additions and **`{python} f"{msci_del_vol:.1f}×"`** for deletions.
+
+```{python}
+#| label: fig-story-vol
+#| fig-cap: "Median abnormal trading volume (daily volume divided by trailing 60-day median) around E_close. Global passive trackers concentrate a month's worth of turnover into the single E_close auction."
+v_e = vol_paths.filter(pl.col("t").is_between(-5, 5)).sort("t")
+
+fig = go.Figure()
+for gname, act, label, color in [
+    ("MSCI", "DEL", "MSCI Deletions (median)", RED),
+    ("MSCI", "ADD", "MSCI Additions (median)", GREEN),
+    ("IDX30", "ALL", "IDX30 All Events (median)", TEAL),
+    ("LQ45", "ALL", "LQ45 All Events (median)", GOLD),
+]:
+    sub = v_e.filter((pl.col("group_name") == gname) & (pl.col("action") == act))
+    fig.add_trace(
+        go.Scatter(
+            x=sub["t"].to_list(),
+            y=sub["vol_median"].to_list(),
+            name=label,
+            mode="lines+markers",
+            line=dict(color=color, width=2.5),
+            marker=dict(size=6),
+        )
+    )
+
+fig.add_hline(y=1.0, line=dict(color=GREY, width=1, dash="dot"))
+annotate_event(fig, 0, "E_close", color=GOLD)
+fig.update_layout(
+    xaxis_title="Trading days relative to E_close",
+    yaxis_title="Volume / trailing 60-day median (×)",
+    height=410,
+)
+apply_theme(fig, title="Close-auction volume shock: MSCI vs. domestic IDX indices", source=SOURCE, cutoff=CUTOFF)
+fig.show()
+```
+
+## The turn
+
+Here is the catch that turns a tempting trade into a timing trap: **once the close-auction flow finishes, the pressure snaps back—especially where passive money is heaviest.**
+
+In `MSCI`, additions give back **`{python} f"{msci_add_post:+.1f}%"`** over `[E+1, E+20]` (more than erasing the `{python} f"{msci_add_impl:+.1f}%"` post-announcement gain), while deletions rebound **`{python} f"{msci_del_post:+.1f}%"`** (recovering roughly two-thirds of their `{python} f"{msci_del_impl:+.1f}%"` implementation slide). `IDX30` shows the exact same classic liquidity-pressure signature: additions gain **`{python} f"{idx30_add_impl:+.1f}%"`** into `E_close` and fade **`{python} f"{idx30_add_post:+.1f}%"`** over the next 20 sessions, while `IDX30` deletions drop **`{python} f"{idx30_del_impl:+.1f}%"`** and bounce **`{python} f"{idx30_del_post:+.1f}%"`**.
+
+By contrast, `LQ45` additions gain **`{python} f"{lq45_add_impl:+.1f}%"`** and hold onto almost all of it (`{python} f"{lq45_add_post:+.1f}%"` over `[E+1, E+20]`), because `LQ45` tracks domestic liquidity momentum rather than rigid offshore ETF flows.
+
+```{python}
+#| label: fig-story-rev
+#| fig-cap: "Mean implementation CAR [A+1, E_close] vs. 20-day post-effective CAR [E+1, E+20]. IDX30 and MSCI moves largely mean-revert after the close auction; LQ45 additions mostly stick."
+cats = ["LQ45 ADD", "IDX30 ADD", "MSCI ADD", "LQ45 DEL", "IDX30 DEL", "MSCI DEL"]
+impl_vals = [
+    _w("LQ45", "ADD", "car_impl_pct"),
+    _w("IDX30", "ADD", "car_impl_pct"),
+    _w("MSCI", "ADD", "car_impl_pct"),
+    _w("LQ45", "DEL", "car_impl_pct"),
+    _w("IDX30", "DEL", "car_impl_pct"),
+    _w("MSCI", "DEL", "car_impl_pct"),
+]
+post_vals = [
+    _w("LQ45", "ADD", "car_post_pct"),
+    _w("IDX30", "ADD", "car_post_pct"),
+    _w("MSCI", "ADD", "car_post_pct"),
+    _w("LQ45", "DEL", "car_post_pct"),
+    _w("IDX30", "DEL", "car_post_pct"),
+    _w("MSCI", "DEL", "car_post_pct"),
+]
+
+fig = go.Figure()
+fig.add_trace(go.Bar(x=cats, y=impl_vals, name="Implementation [A+1, E_close]", marker_color=GOLD))
+fig.add_trace(go.Bar(x=cats, y=post_vals, name="Post-Effective [E+1, E+20]", marker_color=TEAL))
+fig.add_hline(y=0, line=dict(color=GREY, width=1))
+fig.update_layout(
+    barmode="group",
+    yaxis_title="Mean CAR vs. IHSG (%)",
+    height=390,
+)
+apply_theme(fig, title="The bump vs. the hangover: implementation CAR and 20-day reversal", source=SOURCE, cutoff=CUTOFF)
+fig.show()
+```
+
+## Why it matters
+
+If you buy a stock *after* it enters `IDX30` or `MSCI`—or panic-sell a deletion into the `E_close` auction—you are stepping directly onto the wrong side of mechanical liquidity demand. The "free lunch" is not in holding the newly crowned index member; it is in understanding who is forced to trade at 15:50 WIB, and why prices bend around that clock.
+
+::: {.study-links}
+[**▶ Try the simulator**Test any entry and exit day offset across LQ45, IDX30, and MSCI.](simulator.qmd)
+[**Read the case study**Full methodology, bootstrap CIs, HC3 regressions, and limitations.](case-study.qmd)
+:::
+
+{{< include /_partials/disclaimer.md >}}

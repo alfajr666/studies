@@ -1,0 +1,345 @@
+---
+title: "Case Study · An ERP Framework for Indonesian Asset Allocation"
+subtitle: "How do IHSG earnings and dividend yields compare with DJPPR 10-year SBN yields from 2010 to 2026, and what do Newey-West forward-return tests and bottom-up Top-35 valuations imply for allocation?"
+date: 2027-02-07
+categories: [cross, case-study]
+description: "Practitioner cross-asset ERP study (2010–Nov 2026): +337 bps cutoff ERP (97th percentile), -393 bps dividend spread, Newey-West lag-12 quintile tests, real ERP, and KSEI Top-35 cross-check."
+image: figures/hero.png
+params:
+  cutoff: "2026-11-30"
+  window: "2010-01-04 → 2026-11-30"
+---
+
+<span class="piece-tag">Case study</span><span class="cutoff-badge">Data as of {{< meta params.cutoff >}} · Window {{< meta params.window >}}</span>
+
+```{python}
+#| include: false
+import numpy as np
+import polars as pl
+import plotly.graph_objects as go
+from plotly.subplots import make_subplots
+from IPython.display import Markdown
+from qlib.charts import apply_theme, annotate_event, shade_period, GOLD, TEAL, GREEN, GREY, GREY_DARK, RED
+
+CUTOFF = "2026-11-30"
+SRC_MAIN = "DJPPR 10Y SUN Benchmarks, WorldPERatio (MSCI Indonesia / EIDO), Yahoo Finance ^JKSE & EIDO"
+SRC_MACRO = "DJPPR Benchmarks, WorldPERatio, Bank Indonesia Headline CPI YoY"
+SRC_CONST = "KSEI BalanceposEfek (2026-11-30), Yahoo Finance Financials/Dividends, ECB/Frankfurter FX"
+
+df = pl.read_parquet("data/frozen/erp_monthly.parquet")
+qdf = pl.read_parquet("data/frozen/erp_quintiles.parquet")
+cdf = pl.read_parquet("data/frozen/constituent_valuations.parquet")
+sdf = pl.read_parquet("data/frozen/erp_summary.parquet")
+smap = {r["metric"]: r["value"] for r in sdf.iter_rows(named=True)}
+
+nov26 = df.tail(1).row(0, named=True)
+oct26 = df.filter(pl.col("year_month") == "2026-10").row(0, named=True)
+dec25 = df.filter(pl.col("year_month") == "2025-12").row(0, named=True)
+sep26 = df.filter(pl.col("year_month") == "2026-09").row(0, named=True)
+
+erp_q = qdf.filter(pl.col("metric") == "erp").sort("quintile_rank")
+div_q = qdf.filter(pl.col("metric") == "div_spread").sort("quintile_rank")
+q1 = erp_q.filter(pl.col("quintile_rank") == 1).row(0, named=True)
+q5 = erp_q.filter(pl.col("quintile_rank") == 5).row(0, named=True)
+dq1 = div_q.filter(pl.col("quintile_rank") == 1).row(0, named=True)
+dq5 = div_q.filter(pl.col("quintile_rank") == 5).row(0, named=True)
+
+real_df = df.drop_nulls(subset=["real_earnings_yield_pct", "real_sbn_10y_pct"])
+real_ey_mean = float(real_df["real_earnings_yield_pct"].mean())
+real_sbn_mean = float(real_df["real_sbn_10y_pct"].mean())
+```
+
+::: {.key-finding}
+**Summary**
+
+- **H1 confirmed — 2026 sell-off drove ERP to a 17-year high:** Across **203 months** (`2010-01` → `2026-11`), Indonesia's nominal equity risk premium (`1/PE − 10Y SBN`) expanded from **`{python} f"{dec25['erp_bps']:+.0f} bps"`** (`2025-12`) to an October 2026 trough-multiple peak of **`{python} f"{oct26['erp_bps']:+.0f} bps"`** (`7.52x` P/E) before closing at **`{python} f"{nov26['erp_bps']:+.0f} bps"`** (`{python} f"{nov26['pe_trailing']:.2f}x"` P/E, `11.07%` EY vs `7.70%` 10Y SBN) — the **`{python} f"{nov26['erp_percentile']:.1f}th"` percentile** of the 2010–2026 distribution (median **`{python} f"{smap['erp_median_pct']*100:+.0f} bps"`**).
+- **H2 rejected as a 12M linear signal — Newey-West (`lag = 12`) confirms noisy overlap:** Across `191` overlapping 12-month windows (`2010-01` → `2025-11`), higher starting ERP does *not* monotonically predict stronger 12-month IHSG price returns ($\beta = `{python} f"{smap['ols_erp_beta']:.2f}"`$, Newey-West $\text{SE} = `{python} f"{smap['ols_erp_nw_se']:.2f}"`$, $t = `{python} f"{smap['ols_erp_t']:.2f}"`$, $p = `{python} f"{smap['ols_erp_p']:.3f}"`$, $R^2 = `{python} f"{smap['ols_erp_r2']:.3f}"`$). `Q5` (`+1.55%` to `+3.33%` ERP) averaged **`{python} f"{q5['fwd_12m_mean_pct']:+.1f}%"`** (`73.7%` win rate), statistically indistinguishable from `Q1` (`{python} f"{q1['fwd_12m_mean_pct']:+.1f}%"`).
+- **Cash carry still favors bonds (`−393 bps`), while bottom-up IDX multiples reveal concentration:** EIDO's 12-month trailing dividend yield (`3.77%` at cutoff; `4.09%` iShares Oct 31 verified) trails the 10Y SBN (`7.70%`) by **`{python} f"{nov26['div_spread_bps']:+.0f} bps"`**. Bottom-up valuation of KSEI's Top-35 IDX equities (**Rp `{python} f"{smap['top35_mcap_t']:,.1f} T"`**) yields **`{python} f"{smap['top35_agg_pe']:.2f}x"`** aggregate P/E (**`{python} f"{smap['top35_core_agg_pe']:.2f}x"`** excluding 7 ultra-high-multiple/loss outliers), confirming single-digit value in major banks (`6.0x–12.4x`) vs tight concentration in conglomerate/tech names.
+:::
+
+## Context
+
+In Indonesian multi-asset management — across pension funds (*dana pensiun*), life insurers, sovereign wealth mandates, and corporate treasury desks — strategic allocation boils down to an ongoing trade-off between domestic equities (`IHSG` / `MSCI Indonesia`) and local-currency sovereign bonds (`SBN` / `SUN`). Both markets experienced sharp regime shifts in 2026:
+
+- **Equities (`Study 04`):** After peaking at `9,134.70` on 20 January 2026, the IHSG suffered a **`−46.3%`** peak-to-trough drawdown (`4,904.29` on 3 November) before closing at **`{python} f"{nov26['ihsg_close']:,.2f}"`** on `2026-11-30`.
+- **Sovereign rates (`Study 11`):** Bank Indonesia tightened its policy rate to `6.00%` alongside rupiah depreciation, pushing the DJPPR 10-year SUN benchmark yield up **+167 bps** from `6.03%` at end-2025 to **`7.70%`** at the `2026-11-30` cutoff.
+
+Examining either asset alone misses relative pricing. An `11%` equity earnings yield looks different against a `5.5%` bond market than against a `7.7%` bond market, and a `7.7%` bond yield looks different when headline inflation is `3.3%` versus `6.0%`.
+
+## Problem
+
+Institutional allocators need a transparent, reproducible **Equity Risk Premium (ERP)** framework for Indonesia that:
+
+1. Measures equity earnings yield (`1/PE`), dividend yield (`DY`), and 10Y SBN yield over a long multi-cycle window (`2010–2026`) using verifiable public sources rather than proprietary terminal feeds or Cloudflare-gated portals (`idx.co.id`).
+2. Adjusts both legs for headline inflation (`CPI YoY`) to track real earnings yields vs real sovereign yields.
+3. Tests rigorously — using **Newey-West (`lag = 12`)** heteroskedasticity- and autocorrelation-consistent (HAC) standard errors — whether starting ERP levels actually predict subsequent 12-month equity returns, or whether wide spreads behave primarily as a valuation cushion rather than a short-horizon timing signal.
+
+## Data
+
+All series are frozen as of **`2026-11-30`** (`Asia/Jakarta`) across **`2010-01-04` → `2026-11-30`** (`203` monthly observations) without hitting `idx.co.id`:
+
+| Dataset | Source | Coverage | Role in Study |
+|---|---|---|---|
+| IHSG (`^JKSE`) prices | Yahoo Finance daily chart API | `2010-01-04` → `2026-11-30` (`203` mos) | Month-end index levels, trailing & forward 12M returns |
+| 10Y SBN benchmark yield | DJPPR primary-dealer SUN daily quotes (XLSX + PDF) | `2010-01-04` → `2026-11-27` (`203` mos) | Official sovereign risk-free 10Y benchmark (`0` missing months) |
+| Indonesian equity trailing P/E | WorldPERatio (MSCI Indonesia / `EIDO` series) | `2010-01` → `2026-11` (`203` mos) | Long-horizon trailing P/E (`9.03x` at cutoff; `0` missing months) |
+| `EIDO` P/E & DY verification | iShares `EIDO` product page & Yahoo `EIDO` (`events=div`) | `2010-05` → `2026-11` (`187` DY mos) | Rolling 12M trailing DY (`3.77%` Nov 26; `4.11%` vs `4.09%` iShares Oct 26) |
+| Headline CPI YoY & BI Rate | Bank Indonesia paginated tables (`data-inflasi`, `bi-rate`) | CPI `2010-01` → `2026-09` (`201` mos) | Real earnings yield & real 10Y SBN deflation |
+| Top-35 IDX constituents | KSEI `BalanceposEfek20261130.zip` + Yahoo `NetIncome` & divs | `2026-11-30` (`35` stocks, Rp `5,431 T`) | Bottom-up valuation cross-check (USD reporters converted at `18,395`) |
+| Country Risk Premium | NYU Stern Damodaran `ctryprem.xlsx` | Jan/Feb 2026 (`Baa2`) | External USD ERP benchmark (`6.69%` total USD ERP; `2.46%` CRP) |
+
+Frozen Parquet/CSV artifacts and `manifest.json`: [`data/frozen/`](https://github.com/alfajr666/studies/tree/main/studies/2027-02-05-ihsg-equity-risk-premium/data/frozen).
+
+## Approach
+
+We construct monthly cross-asset spreads at each month-end from `2010-01` through `2026-11`, rank the cutoff ERP against the 17-year empirical distribution, and test forward 12-month IHSG return predictability across ERP and dividend-spread quintiles while correcting overlapping-window autocorrelation with Newey-West HAC standard errors (`maxlags = 12`).
+
+::: {.callout-note collapse="true"}
+## Method details & formulas
+
+1. **Nominal Valuation Spreads:**
+   $$\text{EY}_t = \frac{100}{\text{P/E}_t}, \qquad \text{ERP}_t = \text{EY}_t - y^{\text{10Y SBN}}_t, \qquad \text{DivSpread}_t = \text{DY}_t - y^{\text{10Y SBN}}_t$$
+   All rates are expressed in percentage points (`%`) and basis points (`1% = 100 bps`).
+2. **Real Yield Variant:**
+   $$\text{Real EY}_t = \text{EY}_t - \pi^{\text{CPI YoY}}_t, \qquad \text{Real SBN}_t = y^{\text{10Y SBN}}_t - \pi^{\text{CPI YoY}}_t$$
+   Where Bank Indonesia headline CPI YoY is reported through `2026-09` (`3.28%`); `2026-10` and `2026-11` are left null rather than forward-filled.
+3. **Overlapping Forward Return Inference:**
+   Forward 12-month price return is $R^{\text{12M}}_t = 100 \times (\text{IHSG}_{t+12}/\text{IHSG}_t - 1)$ for `t = 2010-01 .. 2025-11` (`n = 191`). Because consecutive monthly windows share 11 months of return path, standard OLS errors severely understate uncertainty. We estimate quintile mean standard errors and the continuous slope regression $R^{\text{12M}}_t = \alpha + \beta\,\text{ERP}_t + \varepsilon_t$ via `statsmodels` OLS with **Newey-West HAC covariance (`maxlags = 12`)**.
+4. **Bottom-Up Constituent Cross-Check:**
+   From KSEI `BalanceposEfek20261130.zip`, we rank all `EQUITY` tickers by `sec_num * price` and take the Top 35 stocks. Net income is summed over the trailing four quarters (`2025-Q4 .. 2026-Q3`) where all four are reported (`31` stocks), or `FY2025` annual Net Income (`4` stocks). Issuers reporting in USD (`11` resource/energy/petrochemical names) are converted to IDR at ECB/Frankfurter's `2026-11-30` reference rate (`Rp 18,395/USD`).
+:::
+
+## Analysis
+
+### 1. Earnings Yield vs 10Y SBN Across 17 Years (`2010–2026`)
+
+```{python}
+#| label: fig-cs-ey-vs-sbn
+#| fig-cap: "Indonesia traded with a negative nominal ERP through most of 2014–2021 before structural earnings yield expansion (2023–2025) and the 2026 sell-off lifted EY to 11.07% vs 7.70% on 10Y SBN."
+fig1 = make_subplots(
+    rows=2, cols=1, shared_xaxes=True, vertical_spacing=0.08, row_heights=[0.66, 0.34],
+    subplot_titles=("Nominal Equity Earnings Yield (1/PE) vs 10Y SBN Yield (%)", "Ex-Post Real Earnings Yield vs Real 10Y SBN (minus BI CPI YoY, %)")
+)
+dates = df["date"].to_list()
+fig1.add_trace(go.Scatter(x=dates, y=df["earnings_yield_pct"].to_list(), name="Equity Earnings Yield (1/PE)", line=dict(color=GOLD, width=2.4)), row=1, col=1)
+fig1.add_trace(go.Scatter(x=dates, y=df["sbn_10y_pct"].to_list(), name="10Y SBN Yield (DJPPR)", line=dict(color=TEAL, width=2.1)), row=1, col=1)
+
+rdates = real_df["date"].to_list()
+fig1.add_trace(go.Scatter(x=rdates, y=real_df["real_earnings_yield_pct"].to_list(), name="Real Earnings Yield", line=dict(color=GOLD, width=1.8, dash="dot"), showlegend=False), row=2, col=1)
+fig1.add_trace(go.Scatter(x=rdates, y=real_df["real_sbn_10y_pct"].to_list(), name="Real 10Y SBN", line=dict(color=TEAL, width=1.8, dash="dot"), showlegend=False), row=2, col=1)
+fig1.add_hline(y=0, line=dict(color=GREY_DARK, width=1), row=2, col=1)
+
+annotate_event(fig1, "2013-08-30", "Taper Tantrum", color=GREY)
+annotate_event(fig1, "2020-03-31", "COVID", color=GREY)
+annotate_event(fig1, "2026-10-30", "Oct 26", color=RED)
+
+fig1.update_yaxes(title_text="Nominal (%)", row=1, col=1)
+fig1.update_yaxes(title_text="Real (%)", row=2, col=1)
+fig1.update_layout(height=540)
+apply_theme(fig1, title="Nominal & Real Equity Earnings Yield vs 10Y SBN (2010–2026)", source=SRC_MACRO, cutoff=CUTOFF).show()
+```
+
+Three distinct macro regimes stand out across `2010–2026`:
+
+- **2010–2013 (Post-GFC disinflation & rate compression):** 10Y SBN yields fell from `10.15%` (`Jan 2010`) to `5.10%` (`Jan 2013`), pushing ERP briefly above `+300 bps` in 2012 even while equity multiples hovered near `12x–13x`.
+- **2014–2021 (Negative-ERP growth premium):** During Indonesia's steady-growth decade and the post-2020 liquidity boom, equity earnings yields (`5.7%–8.2%`) persistently trailed 10Y SBN yields (`6.2%–9.7%`). Only a brief COVID-19 spike in March 2020 (`10.56%` EY) pushed the spread positive.
+- **2023–2026 (Multiple compression & 2026 shock):** Earnings held resilient while foreign equity outflows compressed P/Es from `14.5x` (`2022` avg) to `11.7x` (`2025` avg). During the 2026 sell-off, `EY` surged to **`{python} f"{oct26['earnings_yield_pct']:.2f}%"`** in October and ended November at **`{python} f"{nov26['earnings_yield_pct']:.2f}%"`**. On an inflation-adjusted basis (through `2026-09`, latest BI CPI `3.28%`), real earnings yield stood at **`{python} f"{sep26['real_earnings_yield_pct']:.2f}%"`** vs **`{python} f"{sep26['real_sbn_10y_pct']:.2f}%"`** on real 10Y SBN (17-year means: **`{python} f"{real_ey_mean:.2f}%"`** vs **`{python} f"{real_sbn_mean:.2f}%"`**).
+
+### 2. Nominal ERP History & Percentile Bands
+
+```{python}
+#| label: fig-cs-erp-bands
+#| fig-cap: "At +337 bps on 30 November 2026, Indonesia's nominal ERP stands at the 97.0th percentile of 2010–2026 history, well above the 75th percentile (+152 bps) and 17-year median (-19 bps)."
+fig2 = go.Figure()
+p25 = smap["erp_p25_pct"] * 100
+p50 = smap["erp_median_pct"] * 100
+p75 = smap["erp_p75_pct"] * 100
+p90 = float(df["erp_pct"].quantile(0.90)) * 100
+
+fig2.add_hrect(y0=p25, y1=p75, fillcolor=TEAL, opacity=0.10, line_width=0, annotation_text="IQR (25th–75th pct)", annotation_position="top left")
+fig2.add_hline(y=p50, line=dict(color=GREY, dash="dash", width=1.4), annotation_text=f"Median ({p50:+.0f} bps)", annotation_position="bottom left")
+fig2.add_hline(y=p90, line=dict(color=GOLD, dash="dot", width=1.4), annotation_text=f"90th pct ({p90:+.0f} bps)", annotation_position="top left")
+fig2.add_hline(y=0, line=dict(color=GREY_DARK, width=1))
+
+fig2.add_trace(
+    go.Scatter(
+        x=dates,
+        y=df["erp_bps"].to_list(),
+        name="Nominal ERP (1/PE − 10Y SBN, bps)",
+        line=dict(color=GOLD, width=2.4),
+        fill="tozeroy",
+        fillcolor="rgba(245, 166, 35, 0.08)",
+        hovertemplate="%{x|%b %Y}: %{y:+.0f} bps<extra>Nominal ERP</extra>",
+    )
+)
+fig2.add_trace(
+    go.Scatter(
+        x=[oct26["date"], nov26["date"]],
+        y=[oct26["erp_bps"], nov26["erp_bps"]],
+        mode="markers+text",
+        text=[f"Oct 26: {oct26['erp_bps']:+.0f} bps", f"Nov 26: {nov26['erp_bps']:+.0f} bps"],
+        textposition=["top left", "middle left"],
+        marker=dict(color=[RED, GOLD], size=9),
+        textfont=dict(color=GOLD, size=11),
+        showlegend=False,
+    )
+)
+shade_period(fig2, "2026-01-20", "2026-11-30", label="2026 Sell-off")
+fig2.update_yaxes(title_text="Equity Risk Premium (bps)")
+fig2.update_layout(height=420)
+apply_theme(fig2, title="IHSG / MSCI Indonesia Equity Risk Premium with Historical Percentile Bands", source=SRC_MAIN, cutoff=CUTOFF).show()
+```
+
+### 3. Forward 12-Month IHSG Returns by ERP Quintile (Newey-West HAC)
+
+```{python}
+#| label: fig-cs-quintiles
+#| fig-cap: "Across 191 overlapping 12-month windows (2010–2025), forward IHSG returns show no statistically reliable upward slope across ERP quintiles (Newey-West lag-12 slope p = 0.585)."
+fig3 = go.Figure()
+qlbl = erp_q["quintile_label"].to_list()
+qmean = erp_q["fwd_12m_mean_pct"].to_list()
+qmed = erp_q["fwd_12m_median_pct"].to_list()
+qerr = [1.96 * se for se in erp_q["fwd_12m_nw_se_pct"].to_list()]
+
+fig3.add_trace(
+    go.Bar(
+        x=qlbl,
+        y=qmean,
+        name="Mean 12M Fwd IHSG Return (±95% NW CI)",
+        marker_color=[TEAL, GREY, GREY, GREY, GOLD],
+        error_y=dict(type="data", array=qerr, visible=True, color=GREY_DARK, thickness=2),
+        hovertemplate="%{x}<br>Mean: %{y:+.1f}%<extra></extra>",
+    )
+)
+fig3.add_trace(
+    go.Scatter(
+        x=qlbl,
+        y=qmed,
+        mode="markers",
+        name="Median 12M Fwd Return",
+        marker=dict(color=RED, size=10, symbol="diamond"),
+        hovertemplate="%{x}<br>Median: %{y:+.1f}%<extra></extra>",
+    )
+)
+fig3.add_hline(y=0, line=dict(color=GREY_DARK, width=1))
+fig3.update_yaxes(title_text="Forward 12M IHSG price return (%)")
+fig3.update_layout(height=400)
+apply_theme(fig3, title="Forward 12-Month IHSG Price Return by ERP Quintile (Newey-West lag=12)", source="Yahoo Finance ^JKSE, WorldPERatio, DJPPR (2010-01 to 2025-11)", cutoff=CUTOFF).show()
+```
+
+```{python}
+#| echo: false
+rows_md = []
+for r in erp_q.iter_rows(named=True):
+    rows_md.append(
+        f"| {r['quintile_label']} | {r['n_months']} | `{r['spread_min_pct']:+.2f}%` to `{r['spread_max_pct']:+.2f}%` | "
+        f"`{r['fwd_12m_mean_pct']:+.2f}%` ± `{r['fwd_12m_nw_se_pct']:.2f}%` | `{r['fwd_12m_median_pct']:+.2f}%` | "
+        f"`{r['fwd_12m_p25_pct']:+.1f}%` to `{r['fwd_12m_p75_pct']:+.1f}%` | `{r['fwd_12m_win_rate_pct']:.1f}%` |"
+    )
+tbl_md = "\n".join([
+    "| ERP Quintile | Months | Starting ERP Range | Mean 12M Fwd (±NW SE) | Median | 25th–75th IQR | Win Rate |",
+    "|---|---:|---|---:|---:|---|---:|",
+    *rows_md,
+])
+Markdown(tbl_md)
+```
+
+In the continuous Newey-West (`lag = 12`) OLS regression across `n = 191` months (`2010-01` → `2025-11`), the estimated slope of forward 12-month IHSG return on starting ERP is **`{python} f"{smap['ols_erp_beta']:+.2f}"` percentage points per +100 bps ERP** (NW SE = **`{python} f"{smap['ols_erp_nw_se']:.2f}"`**, $t = `{python} f"{smap['ols_erp_t']:.2f}"`$, $p = `{python} f"{smap['ols_erp_p']:.3f}"`$, $R^2 = `{python} f"{smap['ols_erp_r2']:.3f}"`$). Excluding the 2026 drawdown windows (`2010-01` → `2024-12`, `n = 180`), the slope remains completely flat ($\beta = `{python} f"{smap['ols_ex26_beta']:+.2f}"`$, $p = `{python} f"{smap['ols_ex26_p']:.3f}"`$). **H2 is rejected as a statistically reliable 12-month predictor**: wide ERPs in Indonesia did not guarantee strong 12-month price returns, and low ERPs in `Q1` (`2010–2011`, `2014`, `2017–2019`) were repeatedly rescued by bond yield compression and earnings growth.
+
+### 4. Dividend Yield vs 10Y SBN (Cash-Carry Spread)
+
+```{python}
+#| label: fig-cs-div-spread
+#| fig-cap: "Even as EIDO's 12-month trailing dividend yield rose from ~1.5% in the 2010s to 3.77% at cutoff (4.11% in Oct 2026), it remains -393 bps below the 7.70% 10Y SBN yield."
+dy_df = df.drop_nulls(subset=["dividend_yield_pct"])
+fig4 = make_subplots(
+    rows=2, cols=1, shared_xaxes=True, vertical_spacing=0.08, row_heights=[0.55, 0.45],
+    subplot_titles=("EIDO 12M Trailing Dividend Yield vs 10Y SBN Yield (%)", "Cash-Carry Dividend Spread (DY − 10Y SBN, bps)")
+)
+ddates = dy_df["date"].to_list()
+fig4.add_trace(go.Scatter(x=ddates, y=dy_df["dividend_yield_pct"].to_list(), name="EIDO TTM Dividend Yield (%)", line=dict(color=GOLD, width=2.3)), row=1, col=1)
+fig4.add_trace(go.Scatter(x=ddates, y=dy_df["sbn_10y_pct"].to_list(), name="10Y SBN Yield (%)", line=dict(color=TEAL, width=2.0)), row=1, col=1)
+fig4.add_trace(go.Scatter(x=ddates, y=dy_df["div_spread_bps"].to_list(), name="Dividend Spread (bps)", line=dict(color=RED, width=2.0), fill="tozeroy", fillcolor="rgba(224, 108, 96, 0.10)"), row=2, col=1)
+fig4.add_hline(y=0, line=dict(color=GREY_DARK, width=1), row=2, col=1)
+fig4.update_yaxes(title_text="Yield (%)", row=1, col=1)
+fig4.update_yaxes(title_text="Spread (bps)", row=2, col=1)
+fig4.update_layout(height=500)
+apply_theme(fig4, title="Equity Dividend Yield vs 10Y SBN Yield (2011–2026)", source=SRC_MAIN, cutoff=CUTOFF).show()
+```
+
+Whereas earnings yield looks through retained profits, **cash dividend yield** measures contractual cash returned to shareholders. `EIDO`'s rolling 12-month dividend yield (`{python} f"{nov26['dividend_yield_pct']:.2f}%"` at `2026-11-30`; `4.11%` vs iShares' published `4.09%` at `2026-10-31`) sits **`{python} f"{nov26['div_spread_bps']:+.0f} bps"`** below 10Y SBN. Over `2011-05` → `2025-11` (`n = 175`), the dividend spread likewise shows no statistically significant 12-month return slope ($\beta = `{python} f"{smap['ols_div_beta']:+.2f}"`$, $p = `{python} f"{smap['ols_div_p']:.3f}"`$; `Q5` mean **`{python} f"{dq5['fwd_12m_mean_pct']:+.2f}%"`** vs `Q1` **`{python} f"{dq1['fwd_12m_mean_pct']:+.2f}%"`**).
+
+### 5. Cross-Check: Bottom-Up Top-35 IDX Constituents & Damodaran USD ERP
+
+To verify that the MSCI Indonesia / `EIDO` P/E (`9.03x` WorldPERatio, `9.28x` iShares) is not an artifact of ETF methodology, we value the **Top 35 IDX equities** ranked by KSEI `2026-11-30` market capitalization (**Rp `{python} f"{smap['top35_mcap_t']:,.1f} T"`** combined):
+
+```{python}
+#| echo: false
+top12 = cdf.head(12)
+c_rows = []
+for r in top12.iter_rows(named=True):
+    pe_s = f"{r['pe_ttm']:.2f}x" if r["pe_ttm"] is not None else "Neg"
+    ey_s = f"{r['earnings_yield_pct']:.2f}%" if r["earnings_yield_pct"] is not None else "—"
+    c_rows.append(
+        f"| {r['rank']} | `{r['code']}` | Rp {r['market_cap_t']:,.1f} T | {r['weight_top35_pct']:.1f}% | "
+        f"Rp {r['net_income_ttm_t']:,.2f} T ({r['reporting_ccy']}) | `{pe_s}` | `{ey_s}` | `{r['dividend_yield_pct']:.2f}%` | {r['foreign_share_pct']:.1f}% |"
+    )
+Markdown("\n".join([
+    "| # | Ticker | Mcap (30 Nov) | Weight | TTM Net Income | P/E | Earnings Yield | TTM DY | Foreign % |",
+    "|---:|---|---:|---:|---:|---:|---:|---:|---:|",
+    *c_rows,
+]))
+```
+
+Two structural facts reconcile the index-level and bottom-up figures:
+
+1. **Free-float exclusion of hyper-multiple names:** Across all 35 stocks, aggregate `Sum(Mcap) / Sum(Net Income)` is **`{python} f"{smap['top35_agg_pe']:.2f}x"`** (`{python} f"{smap['top35_agg_ey_pct']:.2f}%"` EY), higher than `EIDO`'s `9.03x–9.28x` solely because full-cap IDX rankings include concentrated low-float issuers (`DCII` `293.6x`, `CASA` `826.5x`, `DNET` `147.8x`, `BREN` `118.0x`). Excluding the extreme `P/E > 100` / loss-making tail (`Core n = 28`), aggregate P/E drops to **`{python} f"{smap['top35_core_agg_pe']:.2f}x"`** (`{python} f"{smap['top35_core_agg_ey_pct']:.2f}%"` EY), closely bracketing `EIDO`'s `9.03x–9.28x`.
+2. **External USD ERP cross-check (Damodaran Jan/Feb 2026):** NYU Stern assigns Moody's `Baa2` Indonesia a `1.62%` default spread, **`{python} f"{smap['damodaran_crp_pct']:.2f}%"`** country risk premium, and **`{python} f"{smap['damodaran_total_erp_usd']:.2f}%"`** total USD ERP (`4.23%` mature market + `2.46%` Indonesia CRP). Subtracting that `~6.7%` required ERP from our `11.07%` local earnings yield leaves a `~4.4%` cushion against sovereign risk and potential 2027 earnings downgrades — though **not** against the `7.70%` local-currency 10Y SBN yield on a simple 1-year basis.
+
+## Results
+
+- **H1 (Confirmed):** The 2026 drawdown (`−46.3%`) lifted Indonesia's nominal ERP from `+166 bps` (`2025-12`) to `+570 bps` (`2026-10`) and **`+337 bps`** at `2026-11-30` — the **`97.0th` percentile** since 2010.
+- **H2 (Rejected on 12M horizon):** Newey-West (`lag = 12`) regression confirms no statistically significant linear relationship between starting ERP and forward 12-month IHSG price returns ($\beta = -0.98$, $p = 0.585$, $R^2 = 0.008$).
+- **Cash Carry vs Valuation Cushion:** Sovereign 10Y SBN (`7.70%`) still exceeds `EIDO`'s trailing dividend yield (`3.77%`) by **`+393 bps`** (even as trailing dividends on beaten-down major banks jumped to `7%–13%` on 2025 payouts).
+
+## Implications
+
+For **multi-asset desks, pension CIOs, and corporate treasuries** in Indonesia:
+
+1. **Treat `+300 bps` ERP as a multi-year valuation buffer, not a 12-month tactical trigger.** Because 12-month forward outcomes remain noisy even in `Q5` (`−0.2%` to `+14.3%` IQR), gradual rebalancing rules beat binary all-in equity switches.
+2. **Track earnings resilience and payout sustainability separately from trailing P/E.** Major banks' `7%–13%` trailing dividend yields reflect 2025 earnings declared before the 2026 drawdown; if 2027 net income softens by 15%–20%, the headline `11.1%` earnings yield compresses toward `8.9%–9.4%` (`+120 to +170 bps` ERP).
+3. **Compare real yields symmetrically.** At **`+3.85%` real 10Y SBN** vs **`+8.00%` real earnings yield** (`2026-09`), Indonesian fixed income already offers positive real carry without equity drawdown risk, raising the hurdle rate for increasing equity risk budgets.
+
+## Limitations
+
+1. **Trailing vs forward earnings:** WorldPERatio (`EIDO`), iShares, and our Top-35 constituent table rely on trailing 12-month earnings (`Q4-2025..Q3-2026`). During cyclical contractions or bank credit-cost spikes, trailing P/E understates true forward P/E.
+2. **Index composition divergence (`EIDO` vs `IHSG`):** `EIDO` tracks MSCI Indonesia (free-float-adjusted large caps), whereas `^JKSE` is full-market-cap weighted and includes low-float conglomerates (`BREN`, `DCII`, `DNET`) that explain the gap between `EIDO` (`9.03x`) and full Top-35 (`13.36x`).
+3. **Price-only forward returns & overlapping inference:** `^JKSE` is a price index excluding dividends; adding historical `1%–5%` dividend yields shifts total returns upward uniformly without changing cross-quintile dispersion. Moreover, `203` months yield roughly `16` non-overlapping annual blocks, limiting statistical power even with Newey-West (`lag = 12`) standard errors.
+4. **Macro release lag on CPI:** Bank Indonesia's inflation table ends at `2026-09` (`3.28%`) at our data pull, leaving October–November 2026 real yields uncomputed rather than extrapolated.
+
+## What would change my view
+
+- **2027 bank and commodity earnings contraction:** If FY2027 consensus EPS across the Top-10 IDX banks and miners drops more than `20%`, realized earnings yield falls below `9%`, cutting the `+337 bps` ERP in half.
+- **SBN yield compression toward `6.0%–6.5%`:** If rupiah stabilization allows Bank Indonesia to cut rates and 10Y SBN rallies `120–170 bps`, equity earnings and dividend spreads widen mechanically without requiring lower stock prices.
+- **Sustained dividend payout cuts:** If major SOE banks trim FY2026 payout ratios in Q1–Q2 2027 to preserve capital, the apparent `7%–13%` bank dividend cushion would narrow quickly toward `EIDO`'s `3.8%` aggregate yield.
+
+## Appendix
+
+```{python}
+#| echo: false
+d_rows = []
+for r in div_q.iter_rows(named=True):
+    d_rows.append(
+        f"| {r['quintile_label']} | {r['n_months']} | `{r['spread_min_pct']:+.2f}%` to `{r['spread_max_pct']:+.2f}%` | "
+        f"`{r['fwd_12m_mean_pct']:+.2f}%` ± `{r['fwd_12m_nw_se_pct']:.2f}%` | `{r['fwd_12m_median_pct']:+.2f}%` | `{r['fwd_12m_win_rate_pct']:.1f}%` |"
+    )
+Markdown("\n".join([
+    "| Dividend Spread Quintile | Months | DY − 10Y SBN Range | Mean 12M Fwd (±NW SE) | Median | Win Rate |",
+    "|---|---:|---|---:|---:|---:|",
+    *d_rows,
+]))
+```
+
+[▶ Simulator](simulator.qmd) · [Story](story.qmd) · [← Study home](index.qmd)
+
+{{< include /_partials/disclaimer.md >}}

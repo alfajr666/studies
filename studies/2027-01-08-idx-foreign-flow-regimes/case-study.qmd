@@ -1,0 +1,556 @@
+---
+title: "Case Study · Flow Regimes as a Cross-Asset Risk Input"
+subtitle: "Are there identifiable foreign-flow regimes in IDX equities, and how do they line up with rupiah moves, SBN/SRBI flows, and forward index returns?"
+date: 2027-01-10
+categories: [stocks, case-study]
+description: "71-month practitioner study (2021–Nov 2026) of split-adjusted KSEI foreign equity flows: Markov-switching & threshold regimes, top-10 concentration, SBN/SRBI/FX alignment, and Newey-West forward IHSG tests."
+image: figures/hero.png
+params:
+  cutoff: "2026-11-30"
+  window: "2021-01-01 → 2026-11-30"
+---
+
+<span class="piece-tag">Case study</span><span class="cutoff-badge">Data as of {{< meta params.cutoff >}} · Window {{< meta params.window >}}</span>
+
+```{python}
+#| include: false
+import numpy as np
+import polars as pl
+import plotly.graph_objects as go
+from plotly.subplots import make_subplots
+from scipy import stats as sp_stats
+import statsmodels.api as sm
+from statsmodels.stats.diagnostic import acorr_ljungbox
+from IPython.display import Markdown
+from qlib.charts import apply_theme, annotate_event, GOLD, TEAL, GREEN, GREY, GREY_DARK, RED, PANEL, TEXT
+
+CUTOFF = "2026-11-30"
+SRC_KSEI = "PT KSEI (BalanceposEfek & StatisEfek, 72 month-ends)"
+SRC_CROSS = "PT KSEI, DJPPR SBN, BI MonOps & SEKI V.7, Frankfurter FX, Yahoo ^JKSE"
+
+mf = pl.read_parquet("data/frozen/monthly_flows.parquet")
+rt = pl.read_parquet("data/frozen/regime_transitions.parquet")
+cm = pl.read_parquet("data/frozen/concentration_monthly.parquet")
+tm = pl.read_parquet("data/frozen/top_movers_stocks.parquet")
+cq = pl.read_parquet("data/frozen/cross_asset_quarterly.parquet")
+
+dates = mf["date"].to_list()
+first = mf.head(1).row(0, named=True)
+last = mf.tail(1).row(0, named=True)
+
+# Persistence & autocorrelation (H1)
+c1 = mf["eq_core_flow_idr_t"].to_numpy()
+c3 = mf["eq_core_flow_3m_t"].to_numpy()
+a1 = mf["eq_flow_idr_t"].to_numpy()
+a3 = mf["eq_flow_3m_t"].to_numpy()
+ar1_c1 = float(np.corrcoef(c1[:-1], c1[1:])[0, 1])
+ar1_c3 = float(np.corrcoef(c3[:-1], c3[1:])[0, 1])
+ar1_a3 = float(np.corrcoef(a3[:-1], a3[1:])[0, 1])
+lb_c1 = acorr_ljungbox(c1, lags=[3, 6], return_df=True)
+
+hmm2 = rt.filter(pl.col("model") == "HMM 2-State (Core 3M)")
+hmm2_in = hmm2.filter((pl.col("from_regime") == "Inflow (HMM)") & (pl.col("to_regime") == "Inflow (HMM)")).row(0, named=True)
+hmm2_out = hmm2.filter((pl.col("from_regime") == "Outflow (HMM)") & (pl.col("to_regime") == "Outflow (HMM)")).row(0, named=True)
+
+hmm3 = rt.filter(pl.col("model") == "HMM 3-State (All 3M)")
+hmm3_out = hmm3.filter((pl.col("from_regime") == "Outflow (HMM)") & (pl.col("to_regime") == "Outflow (HMM)")).row(0, named=True)
+hmm3_mid = hmm3.filter((pl.col("from_regime") == "Moderate Inflow (HMM)") & (pl.col("to_regime") == "Moderate Inflow (HMM)")).row(0, named=True)
+hmm3_srg = hmm3.filter((pl.col("from_regime") == "Crossing Surge (HMM)") & (pl.col("to_regime") == "Crossing Surge (HMM)")).row(0, named=True)
+
+th_core = rt.filter(pl.col("model") == "Threshold Core 3M (±Rp 10T)")
+th_all = rt.filter(pl.col("model") == "Threshold All 3M (±Rp 15T)")
+
+# Cross-asset correlations (H2)
+def corr_pair(col_x: str, col_y: str) -> dict:
+    sub = mf.drop_nulls(subset=[col_x, col_y])
+    x = sub[col_x].to_numpy()
+    y = sub[col_y].to_numpy()
+    r, p = sp_stats.pearsonr(x, y)
+    rho, pr = sp_stats.spearmanr(x, y)
+    return dict(n=len(x), r=r, p=p, rho=rho, pr=pr)
+
+c_fx_all_1m = corr_pair("eq_flow_idr_t", "usdidr_ret_1m_pct")
+c_fx_core_1m = corr_pair("eq_core_flow_idr_t", "usdidr_ret_1m_pct")
+c_fx_all_3m = corr_pair("eq_flow_3m_t", "usdidr_ret_3m_pct")
+c_fx_core_3m = corr_pair("eq_core_flow_3m_t", "usdidr_ret_3m_pct")
+c_sbn_all_1m = corr_pair("eq_flow_idr_t", "sbn_flow_idr_t")
+c_sbn_core_1m = corr_pair("eq_core_flow_idr_t", "sbn_flow_idr_t")
+c_sbn_core_3m = corr_pair("eq_core_flow_3m_t", "sbn_flow_3m_t")
+c_sbn_fx_1m = corr_pair("sbn_flow_idr_t", "usdidr_ret_1m_pct")
+c_srbi_eq = corr_pair("eq_core_flow_idr_t", "d_srbi_idr_t")
+c_ihsg_cont = corr_pair("eq_core_flow_idr_t", "ihsg_ret_1m_pct")
+c_ihsg_fwd1 = corr_pair("eq_core_flow_3m_t", "ihsg_fwd_1m_pct")
+c_ihsg_fwd3 = corr_pair("eq_core_flow_3m_t", "ihsg_fwd_3m_pct")
+
+# Newey-West OLS for forward 3M IHSG on rolling 3M core flow
+sub_f3 = mf.drop_nulls(subset=["eq_core_flow_3m_t", "ihsg_fwd_3m_pct"])
+X_f3 = sm.add_constant(sub_f3["eq_core_flow_3m_t"].to_numpy())
+y_f3 = sub_f3["ihsg_fwd_3m_pct"].to_numpy()
+nw_f3 = sm.OLS(y_f3, X_f3).fit(cov_type="HAC", cov_kwds={"maxlags": 3})
+
+# Concentration stats (H3)
+med_top10_all = float(cm["top10_abs_share_pct"].median())
+mean_top10_all = float(cm["top10_abs_share_pct"].mean())
+med_top10_core = float(cm["core_top10_abs_share_pct"].median())
+med_hhi_all = float(cm["hhi_abs_flow"].median())
+med_eff_n = float(cm["effective_n_stocks"].median())
+med_banks_sh = float(cm["banks_abs_share_pct"].median())
+sum_banks_net = float(cm["banks_net_flow_idr_t"].sum())
+
+big3_net = float(tm.filter(pl.col("code").is_in(["BBCA", "BBRI", "BMRI"]))["cum_core_flow_idr_t"].sum())
+```
+
+::: {.key-finding}
+**Summary**
+
+- **H1 confirmed (with a crossing caveat):** Stripping out 23 giant crossings and lock-up dematerializations, core secondary-market KSEI equity flows (`2021-01` → `2026-11`, `n = 71` months) exhibit positive 1M persistence (`{python} f"AR(1) = {ar1_c1:+.2f}"`, Ljung-Box `Q(3)` `p =` `{python} f"{lb_c1.loc[3, 'lb_pvalue']:.3f}"`) and strong 3M persistence (`{python} f"AR(1) = {ar1_c3:+.2f}"`). A 2-state Markov-switching model cleanly separates **Inflow** (`mean = +Rp 18.6 T/3M`, expected duration **`{python} f"{hmm2_in['hmm_expected_duration_m']:.1f}"` months**, `P(stay) =` `{python} f"{hmm2_in['empirical_prob_pct']:.1f}%"`) from **Outflow** (`mean = -Rp 22.3 T/3M`, expected duration **`{python} f"{hmm2_out['hmm_expected_duration_m']:.1f}"` months**, `P(stay) =` `{python} f"{hmm2_out['empirical_prob_pct']:.1f}%"`).
+- **H2 confirmed for FX, nuanced for bonds:** Foreign equity outflows coincide reliably with rupiah depreciation (`{python} f"r = {c_fx_all_1m['r']:+.3f}"`, `{python} f"p = {c_fx_all_1m['p']:.4f}"` monthly; `{python} f"r = {c_fx_all_3m['r']:+.3f}"` at 3M). During 2-state HMM Outflow months, USD/IDR weakened **`{python} f"{hmm2_out['mean_usdidr_1m_pct']:+.2f}%/mo"`** versus **`{python} f"{hmm2_in['mean_usdidr_1m_pct']:+.2f}%/mo"`** in Inflow months. Conversely, 3M rolling core equity flows and DJPPR SBN flows correlated *negatively* (`{python} f"r = {c_sbn_core_3m['r']:+.3f}"`, `{python} f"p = {c_sbn_core_3m['p']:.4f}"`), reflecting offshore rotation from IDX equities into high-carry SBN and SRBI during 2022–2023 and Q2–Q4 2026.
+- **H3 confirmed:** Across **`{python} f"{first['n_idx_stocks']}"`–`{python} f"{mf['n_idx_stocks'].max()}"`** listed IDX equities, the **top 10 stocks** carry a median **`{python} f"{med_top10_all:.1f}%"`** of monthly gross absolute foreign flow (`{python} f"{med_top10_core:.1f}%"` ex-crossings), with median monthly HHI **`{python} f"{med_hhi_all:.0f}"`** (just **`{python} f"{med_eff_n:.1f}"`** effective stocks). Big-3 banks (`BBCA`, `BBRI`, `BMRI`) absorbed **`{python} f"Rp {big3_net:+,.1f} T"`** of cumulative net core foreign selling.
+:::
+
+## Context
+
+For treasury, FX, and exchange risk teams in Indonesia, cross-border equity flow is one of the highest-visibility capital-account indicators—yet one of the most frequently misread. Daily exchange commentary typically reacts to raw daily net buy/sell prints as if foreign flows were white noise or pure sentiment. In practice, emerging-market equity allocations move in multi-quarter cycles shaped by global dollar funding, MSCI/FTSE weighting shifts, domestic bank earnings expectations, and competing local-currency carry instruments such as Bank Indonesia's **SRBI** (*Sekuritas Rupiah Bank Indonesia*) and **SBN** (*Surat Berharga Negara*).
+
+If foreign equity flows cluster into persistent regimes, risk desks need to know three things before embedding them into an operational risk dashboard: (1) how long inflow and outflow spells actually last once distorted corporate-action crossings are separated out, (2) whether equity outflow regimes systematically align with rupiah pressure and bond outflows or instead reflect domestic cross-asset rotation, and (3) how narrow the stock-level liquidity funnel is when offshore funds adjust Indonesia exposure.
+
+## Problem
+
+Three empirical traps commonly invalidate naive flow-regime signals on the IDX:
+
+1. **Corporate actions and custody crossings dominate headline totals:** Official custody snapshots show giant single-month swings from off-market founder transfers, IPO lock-up dematerializations, and KSEI share-count reporting lags that have nothing to do with secondary-market liquidity demand.
+2. **Equity and bond flows do not always move together:** Assuming equity outflows always equal broad Indonesian capital flight ignores carry-driven rotation between IDX equities, SBN, and SRBI.
+3. **Contemporaneous correlation invites false market timing:** Because equity inflows and IHSG returns correlate positively *within* the same month (`{python} f"r = {c_ihsg_cont['r']:+.3f}"`), practitioners are tempted to treat trailing flow regimes as forward equity return predictors without checking overlapping-horizon standard errors.
+
+## Data
+
+| Source | Coverage | Format & Granularity | Notes |
+|---|---|---|---|
+| PT KSEI `BalanceposEfek` & `StatisEfek` (`S1` custody substitute) | `2020-12-30` → `2026-11-30` (`72` month-ends → `71` flow months) | Monthly pipe-delimited ZIPs (`717`–`962` IDX equities) | Daily IDX broker flow (`idx.co.id`) is Cloudflare-blocked; uses split-adjusted KSEI equity ownership with denominator-lag guard |
+| DJPPR Tradable SBN Ownership (`S6`) | `2020-12` → `2026-11` (`72` months) | 5 annual XLSXs (`2020–2024`) + 23 monthly PDFs (`2025–2026`) | Non-resident nominal par value (`Rp T`) and month-over-month net SBN flow |
+| BI Monetary Operations Position (`S8` supplement) | `2021-01` → `2026-11` (`71` months) | Daily XLSX in ZIP | Total SRBI outstanding (from Sep 2023 launch) and Reverse Repo SBN (`Rp T`) |
+| BI SEKI Table `V.7` (`BOP`) | `2021`–`2023` annual; `2024-Q3`–`2026-Q3` quarterly | Official PDF | Portfolio investment liabilities: Central Bank debt (SRBI proxy), Govt IDR debt, Private equity capital (`USD M`) |
+| Yahoo Finance `^JKSE` & Frankfurter `USD/IDR` (`S13` fallback) | `2020-12-01` → `2026-11-30` | Daily JSON aligned to KSEI month-ends | IHSG index returns (`1M`, `3M`, forward `1M`/`3M`) and ECB reference USD/IDR |
+
+**Data hygiene & transparency notes:**
+
+- **Split adjustment & KSEI denominator-lag guard:** Standard split-adjusted monthly flow computes $\Delta(\text{foreign\_total}_{i,t} / \text{sec\_num}_{i,t}) \times (\text{price}_{i,t} \times \text{sec\_num}_{i,t})$. Auditing all `~61,000` stock-month records revealed rare months where KSEI updated `sec_num` 100× before or after scripless holdings (`MFIN` Sep 2025, `CUAN` Jul–Aug 2025, `JTPE` Jul 2022, `ADMF` Sep 2025, `FORU` Sep 2026), which would otherwise inject `−Rp 393 T` to `−Rp 197 T` of phantom outflows. Whenever `sec_num` and `total_scripless` ratios diverge outside `[0.80, 1.25]`, `build.py` falls back to scripless-ratio split adjustment or raw share-count change `(F_t − F_{t−1}) × P_t`.
+- **Core vs All-Equity separation:** Following Plan 7.7's requirement to distinguish regular-market from negotiated-market flows, we track both **All-Equity KSEI flow** (`+Rp 429.1 T` cumulative) and **Core ex-crossings flow** (`+Rp 139.0 T` cumulative), which isolates `23` stock-month events where single-stock absolute flow exceeds `Rp 15 T` or scripless conversion jumps `>25 pp` with `>Rp 3 T` flow (such as `GOTO` Dec 2022 lock-up dematerialization `+83.6 T` and `BYAN` Aug 2024 transfer `+122.4 T`). Cross-checking against BI SEKI Table `V.7` confirms BI's official Balance of Payments equity portfolio liabilities match Core flows (`2024-Q3` `+3.7B` vs BOP `+$2.4B`; `2024-Q4` `−2.5B` vs BOP `−$2.1B`; `2025-Q1` `−2.0B` vs BOP `−$1.9B`), excluding non-market founder custody transfers.
+
+Frozen tables and SHA-256 hashes live in [`data/frozen/`](https://github.com/alfajr666/studies/tree/main/studies/2027-01-08-idx-foreign-flow-regimes/data/frozen) (`manifest.json` validated for `2026-11-30`).
+
+## Approach
+
+1. **Persistence & regime identification (H1):** Estimate both (a) Hamilton Markov-switching regressions (`statsmodels.tsa.regime_switching.markov_regression.MarkovRegression`)—a 2-state model on rolling 3M core flow (`AIC = 631.3, BIC = 642.6`) and a 3-state model on rolling 3M all-equity flow (`AIC = 724.8, BIC = 747.4`)—and (b) explicit symmetric threshold regimes (`±Rp 10 T` on 3M core flow; `±Rp 15 T` on 3M all-equity flow), reporting empirical transition matrices and average spell durations.
+2. **Cross-asset alignment (H2):** Compute Pearson $r$ and Spearman $\rho$ across monthly and 3M rolling Equity flows, DJPPR foreign SBN flows, `ΔUSD/IDR`, and BI SRBI changes, plus quarterly alignment against BI BOP portfolio debt and equity flows (`SEKI V.7`).
+3. **Concentration (H3):** Measure monthly Top-5, Top-10, and Top-20 shares of gross absolute stock-level flow, monthly Herfindahl-Hirschman Index ($\text{HHI}_t$), effective stock count ($10{,}000 / \text{HHI}_t$), and Banks sector share.
+4. **Forward IHSG returns:** Evaluate next-1M and next-3M `^JKSE` returns across regimes using **Newey-West HAC standard errors** (`maxlags = 3` for overlapping 3M windows) and **2,000-draw percentile bootstrap CIs**.
+
+::: {.callout-note collapse="true"}
+## Method details
+- **Split-adjusted stock flow:** Let $s_{i,t} = F_{i,t} / N_{i,t}$ when issued shares $N_{i,t}$ and total scripless shares $S_{i,t} = L_{i,t} + F_{i,t}$ satisfy $0.80 \le (N_{i,t}/N_{i,t-1}) / (S_{i,t}/S_{i,t-1}) \le 1.25$; then $f_{i,t} = (s_{i,t} - s_{i,t-1}) P_{i,t} N_{i,t}$. Otherwise adjust using $S_{i,t}/S_{i,t-1}$ during confirmed splits or $(F_{i,t} - F_{i,t-1}) P_{i,t}$.
+- **Concentration HHI:** $\text{HHI}_t = 10{,}000 \times \sum_i \left(|f_{i,t}| / \sum_j |f_{j,t}|\right)^2$; effective number of stocks $N_{\text{eff},t} = 10{,}000 / \text{HHI}_t$.
+- **Markov-switching model:** $F_t^{(3)} = \mu_{S_t} + \varepsilon_t$, $\varepsilon_t \sim \mathcal{N}(0, \sigma^2)$, with latent Markov chain $P(S_t = j \mid S_{t-1} = i) = p_{ij}$ and expected duration $1 / (1 - p_{ii})$.
+:::
+
+## Analysis
+
+### 1. Flow persistence and regime structure (H1)
+
+```{python}
+#| label: fig-cs-1
+#| fig-cap: "Core 3M rolling flows cluster into persistent Inflow (+Rp 18.6 T avg) and Outflow (-Rp 22.3 T avg) Markov regimes; smoothed HMM Outflow probability exceeded 50% during 2024-Q2, late-2024/early-2025, and Feb–Nov 2026."
+fig = make_subplots(
+    rows=2,
+    cols=1,
+    shared_xaxes=True,
+    row_heights=[0.66, 0.34],
+    vertical_spacing=0.08,
+    subplot_titles=("Cumulative foreign equity flow (Rp T) with 2-state HMM Outflow shading", "2-state HMM smoothed Outflow probability (%)"),
+)
+
+regs = mf["hmm2_core_regime"].to_list()
+in_span = False
+span_start = None
+for i, (d, r_lbl) in enumerate(zip(dates, regs)):
+    if "Outflow" in r_lbl and not in_span:
+        in_span = True
+        span_start = d
+    elif "Outflow" not in r_lbl and in_span:
+        fig.add_vrect(x0=span_start, x1=dates[i - 1], fillcolor=RED, opacity=0.14, line_width=0, row=1, col=1)
+        in_span = False
+if in_span:
+    fig.add_vrect(x0=span_start, x1=dates[-1], fillcolor=RED, opacity=0.14, line_width=0, row=1, col=1)
+
+fig.add_trace(
+    go.Scatter(x=dates, y=mf["eq_cum_flow_idr_t"].to_list(), name="All IDX equities (cum.)", line=dict(color=TEAL, width=1.8, dash="dot")),
+    row=1, col=1,
+)
+fig.add_trace(
+    go.Scatter(x=dates, y=mf["eq_core_cum_flow_idr_t"].to_list(), name="Core IDX equities (cum.)", line=dict(color=GOLD, width=2.6)),
+    row=1, col=1,
+)
+fig.add_trace(
+    go.Scatter(
+        x=dates,
+        y=[p * 100.0 for p in mf["hmm2_core_prob_outflow"].to_list()],
+        name="P(Outflow | HMM)",
+        fill="tozeroy",
+        line=dict(color=RED, width=1.8),
+        fillcolor="rgba(224, 108, 96, 0.28)",
+    ),
+    row=2, col=1,
+)
+fig.add_hline(y=50, line=dict(color=GREY, dash="dash", width=1), row=2, col=1)
+fig.update_yaxes(title_text="Cum. flow (Rp T)", row=1, col=1)
+fig.update_yaxes(title_text="Prob (%)", range=[0, 105], row=2, col=1)
+fig.update_layout(height=520, margin=dict(l=60, r=20, t=70, b=85))
+apply_theme(
+    fig,
+    title="IDX foreign equity flow regimes: Cumulative path & Markov-switching probability",
+    source=SRC_KSEI,
+    cutoff=CUTOFF,
+).show()
+```
+
+```{python}
+#| label: fig-cs-2
+#| fig-cap: "Empirical transition matrices confirm strong regime inertia: under Core 3M thresholds (±Rp 10 T), Inflow stays Inflow 79.0% of the time and Outflow stays Outflow 68.8% (93.9% and 90.5% under the 2-state HMM)."
+def _build_mat(df_model: pl.DataFrame, order: list[str]) -> list[list[float]]:
+    lookup = {(r["from_regime"], r["to_regime"]): r["empirical_prob_pct"] for r in df_model.iter_rows(named=True)}
+    return [[lookup[(a, b)] for b in order] for a in order]
+
+def _build_txt(df_model: pl.DataFrame, order: list[str]) -> list[list[str]]:
+    lookup = {(r["from_regime"], r["to_regime"]): (r["empirical_prob_pct"], r["transition_count"]) for r in df_model.iter_rows(named=True)}
+    return [[f"{lookup[(a, b)][0]:.1f}%<br>({lookup[(a, b)][1]})" for b in order] for a in order]
+
+ord_th = ["Outflow", "Neutral", "Inflow"]
+ord_h2 = ["Outflow (HMM)", "Inflow (HMM)"]
+z_th = _build_mat(th_core, ord_th)
+t_th = _build_txt(th_core, ord_th)
+z_h2 = _build_mat(hmm2, ord_h2)
+t_h2 = _build_txt(hmm2, ord_h2)
+
+fig = make_subplots(
+    rows=1,
+    cols=2,
+    subplot_titles=("Threshold Core 3M (±Rp 10 T)", "2-State HMM (Core 3M)"),
+    horizontal_spacing=0.14,
+)
+colorscale = [[0.0, PANEL], [0.5, TEAL], [1.0, GOLD]]
+fig.add_trace(
+    go.Heatmap(
+        z=z_th, x=ord_th, y=ord_th, text=t_th, texttemplate="%{text}",
+        colorscale=colorscale, zmin=0, zmax=100, showscale=False,
+        textfont=dict(size=12, color=TEXT),
+    ),
+    row=1, col=1,
+)
+fig.add_trace(
+    go.Heatmap(
+        z=z_h2, x=["Outflow", "Inflow"], y=["Outflow", "Inflow"], text=t_h2, texttemplate="%{text}",
+        colorscale=colorscale, zmin=0, zmax=100, showscale=True,
+        colorbar=dict(title="P(t+1|t) %", len=0.82),
+        textfont=dict(size=13, color=TEXT),
+    ),
+    row=1, col=2,
+)
+fig.update_yaxes(title_text="Regime at month t", autorange="reversed", row=1, col=1)
+fig.update_yaxes(autorange="reversed", row=1, col=2)
+fig.update_xaxes(title_text="Regime at month t+1", row=1, col=1)
+fig.update_xaxes(title_text="Regime at month t+1", row=1, col=2)
+fig.update_layout(height=390, margin=dict(l=80, r=60, t=75, b=85))
+apply_theme(
+    fig,
+    title="Empirical month-to-month regime transition matrices (2021–Nov 2026)",
+    source=SRC_KSEI,
+    cutoff=CUTOFF,
+).show()
+```
+
+```{python}
+#| label: tbl-cs-regimes
+#| tbl-cap: "Regime summary across all four specifications: counts, average durations, stay probabilities, ΔUSD/IDR, SBN flow, and forward IHSG returns with Newey-West HAC SEs."
+diag_rows = rt.filter(pl.col("from_regime") == pl.col("to_regime")).select(
+    "model", "from_regime", "n_months_in_from", "share_of_months_pct",
+    "avg_empirical_duration_m", "hmm_expected_duration_m", "empirical_prob_pct",
+    "mean_usdidr_1m_pct", "mean_sbn_flow_1m_t",
+    "mean_ihsg_fwd_1m_pct", "mean_ihsg_fwd_3m_pct", "nw_se_ihsg_fwd_3m_pct",
+)
+hdr = "| Model | Regime | Mos | Avg Dur (m) | Stay % | ΔUSD/IDR | SBN Flow | Next 1M | Next 3M (NW SE) |\n|---|---|---:|---:|---:|---:|---:|---:|---:|\n"
+lines = []
+for r in diag_rows.iter_rows(named=True):
+    dur_s = f"{r['avg_empirical_duration_m']:.1f}" + (f" ({r['hmm_expected_duration_m']:.1f})" if r["hmm_expected_duration_m"] is not None else "")
+    lines.append(
+        f"| {r['model']} | {r['from_regime']} | {r['n_months_in_from']} | {dur_s} | "
+        f"{r['empirical_prob_pct']:.1f}% | {r['mean_usdidr_1m_pct']:+.2f}% | "
+        f"{r['mean_sbn_flow_1m_t']:+.1f} T | {r['mean_ihsg_fwd_1m_pct']:+.2f}% | "
+        f"{r['mean_ihsg_fwd_3m_pct']:+.2f}% (±{r['nw_se_ihsg_fwd_3m_pct']:.2f}) |"
+    )
+Markdown(hdr + "\n".join(lines))
+```
+
+Both modeling lenses agree in @fig-cs-1, @fig-cs-2, and @tbl-cs-regimes. Under the **3-state Markov-switching model on all-equity flows**, separating the **`{python} f"{hmm3_srg['n_months_in_from']}"` crossing-surge months** (`+Rp 147.3 T` mean, `3.0m` duration) reveals an even starker underlying regime asymmetry: **Outflow (HMM)** lasts `9.0` months empirically (`13.4` months model-implied, `94.1%` stay probability), while **Moderate Inflow** persists for `23.5` months (`95.7%` stay probability). Under the explicit **Threshold All 3M (±Rp 15 T)** rule, Outflow months *never* jumped directly to Inflow (`0.0%` transition) without passing through Neutral.
+
+### 2. Flow concentration across IDX stocks (H3)
+
+```{python}
+#| label: fig-cs-3
+#| fig-cap: "Top-10 equities carried a median 64.8% of monthly absolute foreign flow (59.7% ex-crossings), while the effective number of active stocks averaged just 13.2 out of 717–962 listings."
+fig = make_subplots(specs=[[{"secondary_y": True}]])
+fig.add_trace(
+    go.Scatter(
+        x=cm["date"].to_list(),
+        y=cm["top10_abs_share_pct"].to_list(),
+        name="Top-10 abs flow share (all, %)",
+        line=dict(color=GOLD, width=2.2),
+        hovertemplate="%{x|%b %Y}: %{y:.1f}%<extra></extra>",
+    ),
+    secondary_y=False,
+)
+fig.add_trace(
+    go.Scatter(
+        x=cm["date"].to_list(),
+        y=cm["core_top10_abs_share_pct"].to_list(),
+        name="Top-10 abs flow share (core, %)",
+        line=dict(color=TEAL, width=1.9, dash="dash"),
+        hovertemplate="%{x|%b %Y}: %{y:.1f}%<extra></extra>",
+    ),
+    secondary_y=False,
+)
+fig.add_trace(
+    go.Bar(
+        x=cm["date"].to_list(),
+        y=cm["effective_n_stocks"].to_list(),
+        name="Effective N stocks (10,000 / HHI, rhs)",
+        marker_color="rgba(160, 173, 177, 0.25)",
+        hovertemplate="%{x|%b %Y}: %{y:.1f} eff. stocks<extra></extra>",
+    ),
+    secondary_y=True,
+)
+fig.add_hline(y=med_top10_all, line=dict(color=GOLD, dash="dot", width=1), secondary_y=False)
+fig.update_yaxes(title_text="Top-10 share of monthly |flow| (%)", range=[25, 100], secondary_y=False)
+fig.update_yaxes(title_text="Effective N stocks (10,000 / HHI)", range=[0, 45], secondary_y=True)
+fig.update_layout(height=420, margin=dict(l=60, r=60, t=65, b=85))
+apply_theme(
+    fig,
+    title="Monthly stock-level concentration of foreign equity flows (2021–Nov 2026)",
+    source=SRC_KSEI,
+    cutoff=CUTOFF,
+).show()
+```
+
+```{python}
+#| label: tbl-cs-movers
+#| tbl-cap: "Top 10 IDX equities by cumulative gross absolute foreign flow (2021-01 → 2026-11), showing net core flow vs crossing-inclusive flow."
+top10_tbl = tm.head(10).select(
+    "rank_abs_flow", "code", "macro_sector", "cum_net_flow_idr_t", "cum_core_flow_idr_t",
+    "cum_abs_flow_idr_t", "share_of_market_abs_flow_pct", "end_foreign_pct", "end_mcap_idr_t",
+)
+hdr = "| Rank | Code | Sector | Cum Net All | Cum Core | Cum Abs Flow | % Mkt Abs | End F% | End MCap |\n|---:|---|---|---:|---:|---:|---:|---:|---:|\n"
+lines = [
+    f"| {r['rank_abs_flow']} | **{r['code']}** | {r['macro_sector']} | {r['cum_net_flow_idr_t']:+.1f} T | "
+        f"{r['cum_core_flow_idr_t']:+.1f} T | {r['cum_abs_flow_idr_t']:.1f} T | {r['share_of_market_abs_flow_pct']:.2f}% | "
+        f"{r['end_foreign_pct']:.1f}% | {r['end_mcap_idr_t']:.1f} T |"
+    for r in top10_tbl.iter_rows(named=True)
+]
+Markdown(hdr + "\n".join(lines))
+```
+
+@fig-cs-3 and @tbl-cs-movers confirm **H3** across every month of the 6-year sample. Even at its lowest point (`39.7%`), the top 10 stocks captured nearly two-fifths of all cross-border equity reallocation; during crossing or index-rebalance months, Top-10 share reached **`91.1%`**. In cumulative core flows, the Big-3 banks (`BBCA −46.5 T`, `BBRI −41.7 T`, `BMRI −15.9 T`) represent the primary transmission channel through which offshore portfolio reductions hit Jakarta's tape, while `TLKM` (`+15.8 T`) and `TPIA` (`+21.8 T` core) led net inflows.
+
+### 3. Cross-asset alignment: Equities, SBN, SRBI, and USD/IDR (H2)
+
+```{python}
+#| label: fig-cs-4
+#| fig-cap: "Quarterly foreign equity and SBN flows frequently diverged (e.g., Q2–Q4 2026 saw -Rp 54.7 T core equity outflows alongside +Rp 89.6 T SBN inflows and +$8.5B Q2 BOP central-bank debt inflows), while broad equity outflows weighed on USD/IDR."
+q_plot = cq.filter(pl.col("period_end") >= mf["date"].min())
+fig = make_subplots(specs=[[{"secondary_y": True}]])
+fig.add_trace(
+    go.Bar(
+        x=q_plot["quarter"].to_list(),
+        y=q_plot["eq_core_flow_idr_t"].to_list(),
+        name="Core Equity Flow (Rp T)",
+        marker_color=GOLD,
+    ),
+    secondary_y=False,
+)
+fig.add_trace(
+    go.Bar(
+        x=q_plot["quarter"].to_list(),
+        y=q_plot["sbn_flow_idr_t"].to_list(),
+        name="DJPPR SBN Foreign Flow (Rp T)",
+        marker_color=TEAL,
+    ),
+    secondary_y=False,
+)
+fig.add_trace(
+    go.Scatter(
+        x=q_plot["quarter"].to_list(),
+        y=q_plot["usdidr_q_chg_pct"].to_list(),
+        name="Quarterly ΔUSD/IDR (%, rhs)",
+        line=dict(color=RED, width=2.2),
+        mode="lines+markers",
+    ),
+    secondary_y=True,
+)
+fig.add_hline(y=0, line=dict(color=GREY_DARK, width=1), secondary_y=False)
+fig.update_layout(barmode="group", height=430, margin=dict(l=60, r=60, t=65, b=90))
+fig.update_yaxes(title_text="Quarterly net foreign flow (Rp T)", secondary_y=False)
+fig.update_yaxes(title_text="Quarterly ΔUSD/IDR (%)", secondary_y=True)
+apply_theme(
+    fig,
+    title="Quarterly foreign Equity vs SBN flows and USD/IDR moves (2021-Q1 → 2026-Q4 Nov)",
+    source=SRC_CROSS,
+    cutoff=CUTOFF,
+).show()
+```
+
+```{python}
+#| label: tbl-cs-corr
+#| tbl-cap: "Cross-asset correlation matrix (2021-01 → 2026-11): monthly & 3M rolling foreign flows vs ΔUSD/IDR, SBN, SRBI, and IHSG."
+corr_rows = [
+    ("All Equity Flow (1M)", "ΔUSD/IDR (1M %)", c_fx_all_1m),
+    ("Core Equity Flow (1M)", "ΔUSD/IDR (1M %)", c_fx_core_1m),
+    ("All Equity Flow (3M)", "ΔUSD/IDR (3M %)", c_fx_all_3m),
+    ("Core Equity Flow (3M)", "ΔUSD/IDR (3M %)", c_fx_core_3m),
+    ("DJPPR SBN Flow (1M)", "ΔUSD/IDR (1M %)", c_sbn_fx_1m),
+    ("All Equity Flow (1M)", "DJPPR SBN Flow (1M)", c_sbn_all_1m),
+    ("Core Equity Flow (1M)", "DJPPR SBN Flow (1M)", c_sbn_core_1m),
+    ("Core Equity Flow (3M)", "DJPPR SBN Flow (3M)", c_sbn_core_3m),
+    ("Core Equity Flow (1M)", "ΔSRBI Outstanding (1M)", c_srbi_eq),
+    ("Core Equity Flow (1M)", "IHSG Return (1M %, same mo)", c_ihsg_cont),
+]
+hdr = "| Series X | Series Y | n | Pearson r | p-value | Spearman ρ | p-value |\n|---|---|---:|---:|---:|---:|---:|\n"
+lines = [
+    f"| {a} | {b} | {d['n']} | {d['r']:+.3f} | {d['p']:.4f} | {d['rho']:+.3f} | {d['pr']:.4f} |"
+    for a, b, d in corr_rows
+]
+Markdown(hdr + "\n".join(lines))
+```
+
+@fig-cs-4 and @tbl-cs-corr expose a vital distinction for Indonesian cross-asset risk models:
+
+- **FX transmission is consistently negative:** Both foreign equity flows (`{python} f"r = {c_fx_all_1m['r']:+.3f}"` at 1M, `{python} f"r = {c_fx_all_3m['r']:+.3f}"` at 3M) and foreign SBN flows (`{python} f"r = {c_sbn_fx_1m['r']:+.3f}"`) move inversely with `ΔUSD/IDR`. When foreign equity flows fall into the **Threshold All 3M Outflow** regime (`< -Rp 15 T`), USD/IDR weakens at **`+0.96%/mo`** on average—more than four times the **`+0.23%/mo`** drift seen in Inflow or Neutral months.
+- **Asset-class substitution dominates at 3M:** Contrary to a naive "risk-on / risk-off" assumption, 3M rolling core equity flows and SBN flows are **negatively correlated** (`{python} f"r = {c_sbn_core_3m['r']:+.3f}"`, `{python} f"p = {c_sbn_core_3m['p']:.4f}"`). BI SEKI Table `V.7` BOP data confirm this rotation quantitatively: in `2026-Q2`, while private equity portfolio liabilities saw **`-$3,135M`** of outflows, foreign investors added **`+$8,508M`** in Central Bank debt securities (SRBI) and **`+$1,823M`** in rupiah government bonds. Treating equity outflows alone as total capital flight therefore overstates BOP stress when domestic money-market carry is elevated.
+
+### 4. Forward IHSG returns: why flow regimes are not a timing rule
+
+```{python}
+#| label: fig-cs-5
+#| fig-cap: "Rolling 3M core foreign equity flow correlates negatively with next-3M IHSG return (r = -0.322, Newey-West SE = 0.044); extreme outflow spells frequently marked capitulation troughs rather than further index declines."
+sub_f3_all = mf.drop_nulls(subset=["eq_core_flow_3m_t", "ihsg_fwd_3m_pct"])
+reg_colors = {"Outflow": RED, "Neutral": GREY, "Inflow": GREEN}
+
+fig = make_subplots(
+    rows=1,
+    cols=2,
+    subplot_titles=("3M Core Flow vs Next-3M IHSG Return (%)", "Mean Next-3M IHSG Return by Threshold Core 3M Regime (±10T)"),
+    horizontal_spacing=0.11,
+)
+
+for r_name in ["Outflow", "Neutral", "Inflow"]:
+    r_sub = sub_f3_all.filter(pl.col("core_thresh_regime") == r_name)
+    fig.add_trace(
+        go.Scatter(
+            x=r_sub["eq_core_flow_3m_t"].to_list(),
+            y=r_sub["ihsg_fwd_3m_pct"].to_list(),
+            mode="markers",
+            name=r_name,
+            marker=dict(color=reg_colors[r_name], size=8, opacity=0.82),
+            text=r_sub["year_month"].to_list(),
+            hovertemplate="%{text} (" + r_name + ")<br>3M Flow: Rp %{x:+.1f} T<br>Next-3M IHSG: %{y:+.1f}%<extra></extra>",
+        ),
+        row=1, col=1,
+    )
+
+x_grid = np.linspace(float(sub_f3_all["eq_core_flow_3m_t"].min()), float(sub_f3_all["eq_core_flow_3m_t"].max()), 50)
+y_hat = nw_f3.params[0] + nw_f3.params[1] * x_grid
+fig.add_trace(
+    go.Scatter(
+        x=x_grid.tolist(),
+        y=y_hat.tolist(),
+        mode="lines",
+        name=f"NW-OLS slope {nw_f3.params[1]:+.3f}%/T (p={nw_f3.pvalues[1]:.3f})",
+        line=dict(color=GOLD, width=2, dash="dash"),
+    ),
+    row=1, col=1,
+)
+
+# Right panel: mean + 95% bootstrap CI error bars
+th_diag = th_core.filter(pl.col("from_regime") == pl.col("to_regime"))
+r_order = ["Outflow", "Neutral", "Inflow"]
+means_r = []
+err_hi = []
+err_lo = []
+for rn in r_order:
+    row = th_diag.filter(pl.col("from_regime") == rn).row(0, named=True)
+    m_v = row["mean_ihsg_fwd_3m_pct"]
+    means_r.append(m_v)
+    err_hi.append(row["boot95_hi_3m_pct"] - m_v)
+    err_lo.append(m_v - row["boot95_lo_3m_pct"])
+
+fig.add_trace(
+    go.Bar(
+        x=r_order,
+        y=means_r,
+        marker_color=[RED, GREY, GREEN],
+        error_y=dict(type="data", symmetric=False, array=err_hi, arrayminus=err_lo, color=TEXT, thickness=1.5),
+        showlegend=False,
+        hovertemplate="%{x}: %{y:+.2f}% mean next-3M<extra></extra>",
+    ),
+    row=1, col=2,
+)
+fig.add_hline(y=0, line=dict(color=GREY_DARK, width=1), row=1, col=1)
+fig.add_hline(y=0, line=dict(color=GREY_DARK, width=1), row=1, col=2)
+fig.update_xaxes(title_text="Rolling 3M Core Equity Flow (Rp T)", row=1, col=1)
+fig.update_yaxes(title_text="Next-3M IHSG Return (%)", row=1, col=1)
+fig.update_xaxes(title_text="Core 3M Threshold Regime", row=1, col=2)
+fig.update_yaxes(title_text="Mean Next-3M IHSG (%) ± 95% Boot CI", row=1, col=2)
+fig.update_layout(height=430, margin=dict(l=60, r=25, t=75, b=90))
+apply_theme(
+    fig,
+    title="Trailing 3M flow vs forward 3M IHSG return: overlapping CIs & mean reversion",
+    source=SRC_CROSS,
+    cutoff=CUTOFF,
+).show()
+```
+
+```{python}
+#| include: false
+th_out_row = th_core.filter((pl.col("from_regime") == "Outflow") & (pl.col("to_regime") == "Outflow")).row(0, named=True)
+th_in_row = th_core.filter((pl.col("from_regime") == "Inflow") & (pl.col("to_regime") == "Inflow")).row(0, named=True)
+```
+
+::: {.callout-warning}
+## Caution against market-timing claims
+Trailing foreign equity flows are **not** a reliable directional equity timing signal. While contemporaneous monthly core flows move with the index (`{python} f"r = {c_ihsg_cont['r']:+.3f}"`), rolling 3M core flows relate *negatively* to next-3M `^JKSE` returns (`{python} f"r = {c_ihsg_fwd3['r']:+.3f}"`, Newey-West `HAC(3)` slope `{python} f"{nw_f3.params[1]:+.3f}%/T"`, `{python} f"p = {nw_f3.pvalues[1]:.3f}"`), and 95% bootstrap confidence intervals for **Outflow** (`{python} f"[{th_out_row['boot95_lo_3m_pct']:+.1f}%, {th_out_row['boot95_hi_3m_pct']:+.1f}%]"`) and **Inflow** (`{python} f"[{th_in_row['boot95_lo_3m_pct']:+.1f}%, {th_in_row['boot95_hi_3m_pct']:+.1f}%]"`) overlap zero widely. Notably, crossing-driven inflow surges (`HMM 3-State Crossing Surge`) were followed by **`{python} f"{hmm3_srg['mean_ihsg_fwd_3m_pct']:+.1f}%"`** average 3M index returns (`{python} f"n = {hmm3_srg['n_months_in_from']}"`), because mega-crossings often reflect major shareholder restructurings near local valuation peaks rather than broad-based institutional accumulation.
+:::
+
+## Limitations
+
+1. **Monthly custody frequency masks intra-month dynamics:** Because daily IDX broker foreign flow (`idx.co.id`) is blocked by Cloudflare, this study relies on PT KSEI's official month-end `BalanceposEfek` snapshots (`72` files). Rapid two-week sell-offs that reverse before month-end cannot be observed.
+2. **Negotiated crossings and corporate-action artifacts:** KSEI snapshots record custody changes regardless of whether shares traded on the regular orderbook, crossed off-market, or converted from scrip on lock-up expiry. Even after isolating `23` mega-crossings (`eq_core_flow_idr_t`) and guarding against KSEI `sec_num` reporting lags, smaller negotiated blocks (`<Rp 15 T`) remain inside core flows.
+3. **Nominee and offshore-entity blurring:** KSEI classifies holders by registered legal domicile (`foreign_*` vs `local_*`). Domestic Indonesian conglomerates holding shares through Singapore or Cayman vehicles appear as "foreign", while foreign funds trading via domestic swap/broker structures may appear local.
+4. **Hindsight regime identification & overlapping forward windows:** Both Markov-switching smoothed probabilities (which condition on the full 71-month sample) and threshold choices reflect full-sample estimation rather than strictly real-time out-of-sample filtering, and 3M forward returns share overlapping months.
+
+## What would change my view
+
+- **Daily regular-market orderbook flow access:** Re-running the Markov-switching and FX alignment tests on daily IDX regular-board foreign flows (excluding negotiated `NG` crossings) could uncover sharper intra-month duration or lead-lag dynamics between flows and `USD/IDR`.
+- **Sustained simultaneous equity + SBN outflows:** If a future global rate shock drove *both* foreign equity and foreign SBN/SRBI holdings down simultaneously for two or more quarters (pushing the 3M cross-asset correlation from `-0.30` to positive territory), the hedging buffer seen in 2026 would disappear and FX sensitivity per Rp 10 T of equity outflow would likely steepen.
+- **Broadening outside Big-3 banks:** If domestic pension/retail liquidity depth shifts foreign equity execution meaningfully beyond `BBCA`, `BBRI`, and `BMRI` (driving median Top-10 concentration below `45%` and effective stocks above `25`), sector-level banking shocks would decouple from headline flow regimes.
+
+## Reproduce this
+
+```bash
+git clone https://github.com/alfajr666/studies && cd studies
+uv sync
+just pull 2027-01-08-idx-foreign-flow-regimes   # fetch KSEI, DJPPR, BI & FX into data/raw/
+just build 2027-01-08-idx-foreign-flow-regimes  # offline build -> data/frozen/ + hero.png
+just check 2027-01-08-idx-foreign-flow-regimes  # verify SHA-256 hashes & cutoff
+QUARTO_PYTHON=.venv/bin/python quarto render studies/2027-01-08-idx-foreign-flow-regimes
+```
+
+[← Back to the study](index.qmd) · [▶ Simulator](simulator.qmd) · [Story](story.qmd)
+
+{{< include /_partials/disclaimer.md >}}

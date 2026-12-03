@@ -1,0 +1,36 @@
+---
+title: "Corporate Credit Spreads by Rating"
+subtitle: "How much default risk are IDR corporate spreads (`AAA → BBB`) actually compensating you for — and how did corporate bonds absorb 2026's sovereign and equity shocks?"
+date: 2027-02-01
+categories: [bonds]
+description: "IDR corporate credit spreads across AAA–BBB (49–321 bps), breakeven vs PEFINDO 2007–2025 empirical default rates (0.0% AAA vs 19.3% 6Y BBB), 2026 INDOBeX stress betas, and 1,269 KSEI primary spreads."
+image: figures/hero.png
+toc: false
+params:
+  cutoff: "2026-12-01"
+  window: "2021-01-04 → 2026-12-01"
+---
+
+<span class="cutoff-badge">Data as of {{< meta params.cutoff >}} · Window {{< meta params.window >}}</span>
+
+::: {.key-finding}
+**In one line:** At cutoff, PHEI 5-year corporate spreads step from **+59.3 bps (`AAA`)** and **+80.4 bps (`AA`)** to **+158.2 bps (`A`)** and **+302.5 bps (`BBB`)** — yet against PEFINDO's 2007–2025 empirical 6-year cumulative default rate (**19.34% for `BBB`** vs **0.00% `AAA`**, **0.20% `AA`**, **5.49% `A`**), a `BBB` bond at `40%` recovery and `10%` tax leaves just **+29.5 bps** of net excess spread over historical credit loss, helping explain why `BBB` accounts for only **1.2%** (`Rp 3.69 T`, `9` bonds) of `INDOBeX Corporate`.
+:::
+
+::: {.study-links}
+[**▶ Simulator**Pick a rating (`AAA–BBB`), tenor (`1Y–10Y`), recovery, tax, and liquidity haircut → live breakeven default rate vs PEFINDO history.](simulator.qmd)
+[**Story**What a BBB bond is really paying you for — and why Indonesian institutions crowd into AAA–A.](story.qmd)
+[**Case study**PHEI spread curves, PEFINDO transition/default benchmarks, 2026 INDOBeX stress betas, and 1,269 KSEI primary spreads.](case-study.qmd)
+[**Data & code**Frozen Parquet/CSV tables, manifest, and offline parser.](https://github.com/alfajr666/studies/tree/main/studies/2027-02-01-idr-credit-spreads)
+:::
+
+## Reproduce
+
+```bash
+git clone https://github.com/alfajr666/studies && cd studies
+uv sync
+just check 2027-02-01-idr-credit-spreads   # verify frozen data hashes and cutoff
+just render                               # rebuild every page offline from frozen data
+```
+
+{{< include /_partials/disclaimer.md >}}

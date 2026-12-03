@@ -1,0 +1,410 @@
+---
+title: "Case study · Index-event liquidity demand from an exchange and market-maker view"
+subtitle: "Do stocks added to or removed from LQ45, IDX30, and MSCI Indonesia Global Standard show abnormal returns and volume around rebalancing, and does the effect reverse afterwards?"
+date: 2027-01-30
+categories: [stocks, case-study]
+description: "Market-adjusted event study of 214 LQ45, IDX30, and MSCI Indonesia rebalances (2021–2026): bootstrap CIs, close-auction volume shocks, 20-day reversal, and HC3 OLS."
+image: figures/hero.png
+params:
+  cutoff: "2026-11-30"
+  window: "2021-01-01 → 2026-11-30 (with 2020 warmup)"
+---
+
+<span class="piece-tag">Case study</span><span class="cutoff-badge">Data as of {{< meta params.cutoff >}} · Window {{< meta params.window >}}</span>
+
+```{python}
+#| include: false
+import numpy as np
+import plotly.graph_objects as go
+import polars as pl
+from IPython.display import Markdown, display
+from qlib.charts import GOLD, GREEN, GREY, RED, TEAL, annotate_event, apply_theme
+
+CUTOFF = "2026-11-30"
+SOURCE = "Yahoo Finance (^JKSE & 74/76 .JK equities), verified IDX & MSCI news archives (2021–2026)"
+
+panel = pl.read_parquet("data/frozen/events_panel.parquet")
+car_paths = pl.read_parquet("data/frozen/car_paths.parquet")
+vol_paths = pl.read_parquet("data/frozen/abnormal_volume_paths.parquet")
+win = pl.read_parquet("data/frozen/window_summary.parquet")
+reg = pl.read_parquet("data/frozen/regression_table.parquet")
+
+
+def _w(group: str, action: str, metric: str) -> dict:
+    return win.filter((pl.col("group_name") == group) & (pl.col("action") == action) & (pl.col("metric") == metric)).row(0, named=True)
+
+
+dom_add_impl = _w("Domestic", "ADD", "car_impl_pct")
+dom_del_impl = _w("Domestic", "DEL", "car_impl_pct")
+dom_add_vol = _w("Domestic", "ADD", "vol_ratio_e")
+dom_del_vol = _w("Domestic", "DEL", "vol_ratio_e")
+dom_add_post = _w("Domestic", "ADD", "car_post_pct")
+dom_del_post = _w("Domestic", "DEL", "car_post_pct")
+
+msci_add_pre = _w("MSCI", "ADD", "car_pre_pct")
+msci_add_impl = _w("MSCI", "ADD", "car_impl_pct")
+msci_add_post = _w("MSCI", "ADD", "car_post_pct")
+msci_add_vol = _w("MSCI", "ADD", "vol_ratio_e")
+
+msci_del_pre = _w("MSCI", "DEL", "car_pre_pct")
+msci_del_impl = _w("MSCI", "DEL", "car_impl_pct")
+msci_del_post = _w("MSCI", "DEL", "car_post_pct")
+msci_del_vol = _w("MSCI", "DEL", "vol_ratio_e")
+
+idx30_add_impl = _w("IDX30", "ADD", "car_impl_pct")
+idx30_add_post = _w("IDX30", "ADD", "car_post_pct")
+idx30_del_impl = _w("IDX30", "DEL", "car_impl_pct")
+idx30_del_post = _w("IDX30", "DEL", "car_post_pct")
+lq45_add_impl = _w("LQ45", "ADD", "car_impl_pct")
+lq45_del_impl = _w("LQ45", "DEL", "car_impl_pct")
+lq45_add_post = _w("LQ45", "ADD", "car_post_pct")
+lq45_del_post = _w("LQ45", "DEL", "car_post_pct")
+
+m1_del = reg.filter((pl.col("model_name") == "M1_Impl_Base") & (pl.col("term") == "is_del")).row(0, named=True)
+m5_msci = reg.filter((pl.col("model_name") == "M5_Signed_Impact_Mag") & (pl.col("term") == "is_msci")).row(0, named=True)
+n_dual = int(panel.filter(pl.col("is_dual_domestic")).height)
+```
+
+::: {.key-finding}
+**Summary of empirical findings (H1–H4, `n = 214/219` verified events)**
+
+- **H1 (Implementation CAR `[A+1, E_close]`):** Domestic additions gain **`{python} f"{dom_add_impl['mean']:+.2f}%"`** (`95%` bootstrap CI `[` `{python} f"{dom_add_impl['boot_ci_lo']:+.2f}%"` `, ` `{python} f"{dom_add_impl['boot_ci_hi']:+.2f}%"` `]`, `t = ` `{python} f"{dom_add_impl['t_stat']:.2f}"`) and domestic deletions fall **`{python} f"{dom_del_impl['mean']:+.2f}%"`** (`t = ` `{python} f"{dom_del_impl['t_stat']:.2f}"`). MSCI additions gain **`{python} f"{msci_add_impl['mean']:+.2f}%"`** and MSCI deletions drop **`{python} f"{msci_del_impl['mean']:+.2f}%"`** (`t = ` `{python} f"{msci_del_impl['t_stat']:.2f}"`).
+- **H2 (Close-auction volume shock at `E_close`):** Across all three indices, peak passive turnover lands on `E_close` (one trading day before the official effective open). Domestic events record **`{python} f"{dom_add_vol['median']:.2f}×"`** (adds) and **`{python} f"{dom_del_vol['median']:.2f}×"`** (deletes) trailing 60-day median volume; MSCI events surge **`{python} f"{msci_add_vol['median']:.2f}×"`** (adds) and **`{python} f"{msci_del_vol['median']:.2f}×"`** (deletes).
+- **H3 & H4 (Reversal & MSCI vs. Domestic asymmetry):** MSCI events exhibit large pre-announcement drift (`{python} f"{msci_add_pre['mean']:+.2f}%"` on adds, `{python} f"{msci_del_pre['mean']:+.2f}%"` on deletes vs. near-zero `{python} f"{_w('Domestic','ADD','car_pre_pct')['mean']:+.2f}%"` / `{python} f"{_w('Domestic','DEL','car_pre_pct')['mean']:+.2f}%"` domestically) and strong 20-day post-effective mean reversion (`{python} f"{msci_add_post['mean']:+.2f}%"` on MSCI adds, **`{python} f"{msci_del_post['mean']:+.2f}%"`** rebound on MSCI deletes; `{python} f"{idx30_del_post['mean']:+.2f}%"` rebound on IDX30 deletes).
+:::
+
+## Context
+
+*Exchange operations, market making, and index design.* Index rebalancing creates one of the most predictable bursts of single-day liquidity demand on the Indonesia Stock Exchange (IDX). Three overlapping benchmarks dominate passive and benchmark-aware flows in Jakarta:
+
+1. **LQ45 (`45` constituents):** IDX's flagship domestic liquidity index. Semi-annual through February 2024, then shifted to **quarterly evaluations** (effective February, May, August, November) from May 2024 onward, plus occasional fast-entry (`GOTO` in June 2022) and incidental High Shareholding Concentration (`HSC`) exclusions (November 2026).
+2. **IDX30 (`30` constituents):** A narrower large-cap subset heavily used by domestic index mutual funds and local ETFs.
+3. **MSCI Indonesia Global Standard:** Tracked by global passive ETFs (`EIDO`, `EEM`) and cross-border institutional mandates. Between 2025 and 2026, MSCI intensified free-float and HSC scrutiny, culminating in a 2026 new-addition freeze and multiple high-profile deletions.
+
+## Problem
+
+For exchange operators, liquidity providers, and execution desks, index changes raise four operational questions:
+
+- **Pre-event leakage vs. implementation drift:** How much of the price move occurs before announcement (`[A-5, A+0]`) versus during the implementation window (`[A+1, E_close]`)?
+- **Close-auction concentration:** Which exact trading day absorbs passive rebalancing volume, and how large is the turnover spike relative to trailing depth?
+- **Temporary liquidity pressure vs. permanent re-rating:** Does post-announcement price movement stick, or does it mean-revert once passive orders clear?
+- **Cross-sectional drivers:** Are `CAR` magnitudes driven primarily by global (`MSCI`) vs. domestic (`LQ45`/`IDX30`) tracking intensity, or by baseline stock illiquidity (`log(pre_ADV)`)?
+
+## Data
+
+| Source | Coverage | Notes |
+|---|---|---|
+| Verified Event Calendar (`rebalance_events_verified.csv`) | `219` events (`2021-01-01 → 2026-11-30`) | `106` LQ45, `74` IDX30, `39` MSCI Standard events verified across `52/52` HTTP-200 Indonesian financial news archives. |
+| Yahoo Finance `^JKSE` | `1,666` daily bars (`2020-01-02 → 2026-11-30`) | Market benchmark (`IHSG`) returns and IDX trading-day calendar (`Asia/Jakarta`). |
+| Yahoo Finance `{CODE}.JK` | `74/76` matched tickers (`214/219` events) | Split/dividend-adjusted closes (`adjclose`), close prices, and daily share volume; `2020` warmup used for 60d median volume. |
+
+**Exclusions & missing observations:** Exactly `2` tickers (`SRIL`, `1` event; `WSKT`, `4` events) returned HTTP 404 from Yahoo Finance due to prolonged suspension/delisting, leaving **`214` matched events** (`103` LQ45, `72` IDX30, `39` MSCI; `101` additions, `113` deletions). Among domestic events, **`{python} f"{n_dual}"`** rows (`8` ticker-date pairs, `16` rows) represent simultaneous `LQ45` and `IDX30` changes on the same date; we retain all `214` events in index-level summaries and report a deduplicated robustness model (`n = 206`). Late-November 2026 events (`LQ45` Nov 18 HSC `6` events; `MSCI` Nov 30 SAIR `2` events) have complete `[A-5, A+0]` and `[A+1, E_close]` windows prior to the `2026-11-30` cutoff and are excluded only from the 20-day post-effective sample (`n = 206`). Frozen files: [`data/frozen/`](https://github.com/alfajr666/studies/tree/main/studies/2027-01-28-idx-index-rebalancing/data/frozen).
+
+## Approach
+
+We anchor each event at two distinct dates verified against daily turnover spikes:
+
+- **Announcement day (`A`):** First IDX trading day on or after public release (`A` for IDX afternoon announcements; `A_wib` morning after overnight US/CET release for MSCI).
+- **Close-auction implementation day (`E_close`):** The last IDX trading day *before* the official effective open (`E`). Empirical volume ratios confirm `E_close`—not `E`—is the exact date passive trackers execute on all three indices.
+
+We compute market-adjusted abnormal returns $AR_{i,t} = r_{i,t} - r_{\text{IHSG},t}$ via `qlib.stats.event_study`, aggregate `CAR` across `[A-5, A+0]`, `[A+1, E_close]`, and `[E_close+1, E_close+20]`, compute abnormal volume $V_{i,t} / \text{median}_{60}(V_i)$, estimate 5,000-repetition percentile bootstrap 95% confidence intervals (`qlib.stats.bootstrap_ci`), and fit cross-sectional HC3 OLS regressions controlling for `is_msci`, `is_del`, `log(pre_ADV)`, and year fixed effects.
+
+::: {.callout-note collapse="true"}
+## Method details (estimators, window definitions & regression specs)
+
+- **Daily abnormal return:** $AR_{i,t} = (P^{\text{adj}}_{i,t}/P^{\text{adj}}_{i,t-1} - 1) - (I^{\text{adj}}_{t}/I^{\text{adj}}_{t-1} - 1)$, with missing/suspended bars forward-filled on price and zeroed on volume.
+- **Pre-event liquidity:** `pre_adv20_idr_b` is mean daily IDR turnover (`close × volume / 1e9`, in Rp billions) over `[A-25, A-6]`, strictly before the pre-announcement window.
+- **Abnormal volume:** `vol_ratio` divides daily share volume by the trailing 60-trading-day median share volume (`min_samples = 20`, lagged 1 day).
+- **Cross-sectional OLS (HC3):**
+  1. `M1_Impl_Base`: $\text{CAR}_{[A+1,E]} = \alpha + \beta_1 \text{MSCI} + \beta_2 \text{DEL} + \beta_3 \ln(\text{ADV}) + \gamma_{\text{year}} + \varepsilon$
+  2. `M2_Impl_Interaction`: adds $\text{MSCI} \times \text{DEL}$
+  3. `M3_Impl_Dedup_Robust`: `M2` dropping duplicate `IDX30` rows on dual `LQ45+IDX30` dates (`n = 206`)
+  4. `M4_Post_Reversal`: `CAR[E+1, E+20]` on the same specification (`n = 206`)
+  5. `M5_Signed_Impact_Mag`: `Signed CAR = (+1 for ADD, -1 for DEL) × CAR[A+1, E_close]`
+:::
+
+## Analysis
+
+### 1. CAR paths: additions vs. deletions around announcement and implementation
+
+```{python}
+#| label: fig-cs-car-paths
+#| fig-cap: "Mean CAR paths relative to announcement day A (t = -5..+25, rebased to 0% at A+0) with 95% bootstrap confidence bands across all additions (n=101) and deletions (n=113)."
+a_paths = car_paths.filter((pl.col("anchor_type") == "A") & (pl.col("group_name") == "All")).sort("t")
+
+fig = go.Figure()
+for act, label, col, fill_rgba in [
+    ("ADD", "All Additions (n=101)", GOLD, "rgba(245, 166, 35, 0.14)"),
+    ("DEL", "All Deletions (n=113)", RED, "rgba(224, 108, 96, 0.14)"),
+]:
+    sub = a_paths.filter(pl.col("action") == act)
+    ts = sub["t"].to_list()
+    hi = sub["car_from_t0_ci_hi_pct"].to_list()
+    lo = sub["car_from_t0_ci_lo_pct"].to_list()
+    fig.add_trace(
+        go.Scatter(
+            x=ts + ts[::-1],
+            y=hi + lo[::-1],
+            fill="toself",
+            fillcolor=fill_rgba,
+            line=dict(color="rgba(0,0,0,0)"),
+            showlegend=False,
+            hoverinfo="skip",
+        )
+    )
+    fig.add_trace(
+        go.Scatter(
+            x=ts,
+            y=sub["car_from_t0_mean_pct"].to_list(),
+            name=label,
+            line=dict(color=col, width=2.8),
+        )
+    )
+
+fig.add_hline(y=0, line=dict(color=GREY, width=1, dash="dot"))
+annotate_event(fig, 0, "Announce (A+0)", color=GOLD)
+fig.update_layout(
+    xaxis_title="Trading days relative to announcement date (A)",
+    yaxis_title="CAR rebased to A+0 (%)",
+    height=420,
+)
+apply_theme(fig, title="Announcement-anchored CAR paths with 95% bootstrap CIs (All indices)", source=SOURCE, cutoff=CUTOFF)
+fig.show()
+```
+
+Anchored at `A+0`, additions climb steadily after the announcement (`+3.8%` mean by `A+10`) before flattening and drifting slightly lower past `A+15` as `E_close` passes. Deletions drift downward both *before* `A+0` (largely driven by MSCI candidates already underperforming into the review cutoff) and *after* `A+0`, bottoming near `A+10` to `A+15` before recovering.
+
+### 2. Domestic (`LQ45` / `IDX30`) vs. MSCI Global Standard across windows
+
+```{python}
+#| label: fig-cs-dom-vs-msci
+#| fig-cap: "Mean CAR across pre-announcement [A-5, A+0], implementation [A+1, E_close], and post-effective [E+1, E+20] windows with 95% bootstrap confidence intervals. MSCI events exhibit 3–4× larger implementation drops and sharp post-effective reversals."
+win_order = [("car_pre_pct", "Pre [A-5, A+0]"), ("car_impl_pct", "Impl [A+1, E_close]"), ("car_post_pct", "Post [E+1, E+20]")]
+groups_plot = [
+    ("LQ45", "ADD", "LQ45 ADD", GOLD),
+    ("IDX30", "ADD", "IDX30 ADD", TEAL),
+    ("MSCI", "ADD", "MSCI ADD", GREEN),
+    ("LQ45", "DEL", "LQ45 DEL", "#c49354"),
+    ("IDX30", "DEL", "IDX30 DEL", GREY),
+    ("MSCI", "DEL", "MSCI DEL", RED),
+]
+
+fig = go.Figure()
+for gname, act, label, col in groups_plot:
+    xs, ys, err_plus, err_minus = [], [], [], []
+    for mkey, mlabel in win_order:
+        row = _w(gname, act, mkey)
+        xs.append(mlabel)
+        ys.append(row["mean"])
+        err_plus.append(row["boot_ci_hi"] - row["mean"])
+        err_minus.append(row["mean"] - row["boot_ci_lo"])
+    fig.add_trace(
+        go.Bar(
+            x=xs,
+            y=ys,
+            name=label,
+            marker_color=col,
+            error_y=dict(type="data", symmetric=False, array=err_plus, arrayminus=err_minus, thickness=1.4, width=3),
+        )
+    )
+
+fig.add_hline(y=0, line=dict(color=GREY, width=1))
+fig.update_layout(barmode="group", yaxis_title="Mean CAR vs. IHSG (%)", height=430)
+apply_theme(fig, title="Three-window CAR comparison: LQ45 vs. IDX30 vs. MSCI (with 95% bootstrap CIs)", source=SOURCE, cutoff=CUTOFF)
+fig.show()
+```
+
+### 3. Abnormal volume around `E_close`: pinpointing the passive close auction
+
+```{python}
+#| label: fig-cs-abn-volume
+#| fig-cap: "Median and interquartile abnormal volume (volume / trailing 60-day median) over [E_close-5, E_close+5]. MSCI deletions spike to 29.8× median turnover on E_close (96.2% exceed 2×), vs. 1.3×–2.3× for domestic indices."
+v_df = vol_paths.filter(pl.col("t").is_between(-5, 5)).sort("t")
+
+fig = go.Figure()
+for gname, act, label, col in [
+    ("MSCI", "DEL", "MSCI Deletions (n=26)", RED),
+    ("MSCI", "ADD", "MSCI Additions (n=13)", GREEN),
+    ("IDX30", "DEL", "IDX30 Deletions (n=36)", TEAL),
+    ("LQ45", "DEL", "LQ45 Deletions (n=51)", GOLD),
+]:
+    sub = v_df.filter((pl.col("group_name") == gname) & (pl.col("action") == act))
+    fig.add_trace(
+        go.Scatter(
+            x=sub["t"].to_list(),
+            y=sub["vol_median"].to_list(),
+            name=label,
+            mode="lines+markers",
+            line=dict(color=col, width=2.6),
+            marker=dict(size=6),
+        )
+    )
+
+fig.add_hline(y=1.0, line=dict(color=GREY, width=1, dash="dot"))
+annotate_event(fig, 0, "E_close (close auction)", color=GOLD)
+fig.update_layout(
+    xaxis_title="Trading days relative to E_close",
+    yaxis_title="Median volume / 60d median (×)",
+    height=410,
+)
+apply_theme(fig, title="Abnormal trading volume around close-auction implementation E_close", source=SOURCE, cutoff=CUTOFF)
+fig.show()
+```
+
+Note how tight the temporal concentration is: at `E_close - 1`, median MSCI deletion volume is just **`2.0×`**; at `E_close`, it jumps to **`{python} f"{msci_del_vol['median']:.1f}×"`** (mean **`{python} f"{msci_del_vol['mean']:.1f}×"`**), and by `E_close + 1` it falls back sharply. Domestic indices show the same `E_close` timing—`IDX30` deletions peak at **`{python} f"{_w('IDX30','DEL','vol_ratio_e')['median']:.2f}×"`** and `LQ45` deletions at **`{python} f"{_w('LQ45','DEL','vol_ratio_e')['median']:.2f}×"`**—confirming that domestic index funds also benchmark to `E_close` rather than `E`.
+
+### 4. Post-effective reversal magnitude distribution (`[E+1, E+20]`)
+
+```{python}
+#| label: fig-cs-reversal-dist
+#| fig-cap: "Distribution of 20-day post-effective abnormal returns CAR[E+1, E+20] by index type and action (box + individual events, n=206). MSCI and IDX30 events center opposite their implementation sign, confirming temporary liquidity pressure."
+post_df = panel.filter(pl.col("car_post_pct").is_not_null()).with_columns(
+    (pl.col("index_type") + pl.lit(" ") + pl.col("action")).alias("cohort")
+)
+
+fig = go.Figure()
+for cohort, col in [
+    ("Domestic ADD", GOLD),
+    ("MSCI ADD", GREEN),
+    ("Domestic DEL", TEAL),
+    ("MSCI DEL", RED),
+]:
+    vals = post_df.filter(pl.col("cohort") == cohort)["car_post_pct"].to_list()
+    fig.add_trace(
+        go.Box(
+            y=vals,
+            name=f"{cohort} (n={len(vals)})",
+            marker_color=col,
+            boxpoints="all",
+            jitter=0.35,
+            pointpos=-1.6,
+            boxmean=True,
+        )
+    )
+
+fig.add_hline(y=0, line=dict(color=GREY, width=1, dash="dot"))
+fig.update_layout(yaxis_title="Post-effective CAR [E+1, E+20] (%)", height=420, showlegend=False)
+apply_theme(fig, title="Post-effective 20-day reversal distribution by index type and action", source=SOURCE, cutoff=CUTOFF)
+fig.show()
+```
+
+### 5. Implementation CAR vs. pre-event liquidity (`log(pre_ADV)`)
+
+```{python}
+#| label: fig-cs-car-vs-liq
+#| fig-cap: "Signed implementation CAR magnitude (CAR for additions, -CAR for deletions) vs. pre-announcement 20-day average daily value traded (log10 Rp B). Larger MSCI impact persists even among liquid large caps."
+liq_df = panel.filter(pl.col("car_impl_pct").is_not_null() & (pl.col("pre_adv20_idr_b") > 0)).with_columns(
+    pl.when(pl.col("action") == "ADD").then(pl.col("car_impl_pct")).otherwise(-pl.col("car_impl_pct")).alias("signed_car"),
+    pl.col("pre_adv20_idr_b").log10().alias("log10_adv"),
+)
+
+fig = go.Figure()
+for itype, label, col in [
+    ("Domestic", "Domestic (LQ45 / IDX30)", GOLD),
+    ("MSCI", "MSCI Global Standard", RED),
+]:
+    sub = liq_df.filter(pl.col("index_type") == itype)
+    x_arr = sub["log10_adv"].to_numpy()
+    y_arr = sub["signed_car"].to_numpy()
+    fig.add_trace(
+        go.Scatter(
+            x=sub["pre_adv20_idr_b"].to_list(),
+            y=y_arr.tolist(),
+            mode="markers",
+            name=label,
+            text=[f"{r['ticker']} ({r['index_name']} {r['review_cycle']} {r['action']})" for r in sub.iter_rows(named=True)],
+            hovertemplate="%{text}<br>ADV: Rp %{x:.1f} B<br>Signed CAR: %{y:+.2f}%<extra></extra>",
+            marker=dict(color=col, size=8, opacity=0.78),
+        )
+    )
+    if len(x_arr) >= 5:
+        slope, intercept = np.polyfit(x_arr, y_arr, 1)
+        x_grid = np.linspace(x_arr.min(), x_arr.max(), 40)
+        fig.add_trace(
+            go.Scatter(
+                x=(10 ** x_grid).tolist(),
+                y=(slope * x_grid + intercept).tolist(),
+                mode="lines",
+                name=f"{itype} OLS fit",
+                line=dict(color=col, width=2, dash="dash"),
+            )
+        )
+
+fig.add_hline(y=0, line=dict(color=GREY, width=1, dash="dot"))
+fig.update_xaxes(type="log", title="Pre-announcement 20d ADV (Rp Billions, log scale)")
+fig.update_yaxes(title="Signed implementation CAR [A+1, E_close] (%)")
+fig.update_layout(height=430)
+apply_theme(fig, title="Signed implementation CAR vs. pre-event liquidity (log ADV)", source=SOURCE, cutoff=CUTOFF)
+fig.show()
+```
+
+## Results
+
+```{python}
+#| echo: false
+rows_md = []
+for gname in ["LQ45", "IDX30", "Domestic", "MSCI"]:
+    for act in ["ADD", "DEL"]:
+        pre = _w(gname, act, "car_pre_pct")
+        imp = _w(gname, act, "car_impl_pct")
+        pst = _w(gname, act, "car_post_pct")
+        vol = _w(gname, act, "vol_ratio_e")
+        rows_md.append(
+            f"| `{gname}` | `{act}` | {imp['n']} | {pre['mean']:+.2f}% | **{imp['mean']:+.2f}%** [{imp['boot_ci_lo']:+.1f}, {imp['boot_ci_hi']:+.1f}] ({imp['t_stat']:.2f}) | {pst['mean']:+.2f}% (n={pst['n']}) | {vol['median']:.2f}× ({vol['mean']:.1f}×) |"
+        )
+tbl_md = (
+    "| Index | Action | n | Pre `[A-5, A+0]` | Impl `[A+1, E_close]` [95% CI] (t) | Post `[E+1, E+20]` | `E_close` Vol med (mean) |\n"
+    "|---|---|---:|---:|---:|---:|---:|\n"
+    + "\n".join(rows_md)
+)
+display(Markdown(tbl_md))
+```
+
+Cross-sectional HC3 OLS regressions (`M1`–`M5`) confirm the statistical separation:
+
+- **Directional separation (`M1`):** Relative to additions, deletions carry a **`{python} f"{m1_del['coef']:+.2f} pp"`** (`SE = ` `{python} f"{m1_del['se_hc3']:.2f}"`, `t = ` `{python} f"{m1_del['t_stat']:.2f}"`, `p < 0.001`) lower `CAR[A+1, E_close]` controlling for index type, `log(pre_ADV)`, and year fixed effects (`R² = ` `{python} f"{m1_del['r2']:.3f}"`).
+- **MSCI magnitude premium (`M5`):** On signed implementation magnitude, `MSCI` events average **`{python} f"{m5_msci['coef']:+.2f} pp"`** (`SE = ` `{python} f"{m5_msci['se_hc3']:.2f}"`, `t = ` `{python} f"{m5_msci['t_stat']:.2f}"`) larger price impact than domestic events after controlling for pre-event ADV and year effects—driven heavily by MSCI deletions (`-9.83%` vs. `-2.70%` domestic).
+- **Pre-event liquidity:** `log(pre_ADV)` enters negatively on raw CAR (`-0.39` to `-0.85`, `p > 0.20`), showing that index-type passive AUM concentration—rather than baseline stock size alone—dominates rebalancing price impact.
+- **Deduplicated robustness (`M3`):** Dropping the `8` overlapping `IDX30` rows on dual `LQ45+IDX30` dates leaves coefficients virtually unchanged (`DEL = -6.85 pp`, `t = -6.75`; `MSCI × DEL = -7.51 pp`, `n = 206`).
+
+## Implications
+
+1. **Exchange operations (closing-auction capacity):** Close-auction surveillance should distinguish domestic reviews (`1.3×–2.3×` median `E_close` volume) from MSCI Global Standard reviews (`10.2×–29.8×` median, peaking at `180.8×` on `TPIA` in May 2026). Extending closing-auction indicative order-imbalance transparency or phased implementation windows for high-weight MSCI deletions directly mitigates closing-print dislocations.
+2. **Market makers and execution desks:** Supplying liquidity against forced `E_close` passive flow has historically earned positive compensation on `MSCI` deletions (`+6.82%` over `[E+1, E+20]`, `66.7%` win rate) and `IDX30` deletions (`+4.36%`, `63.9%` win rate), whereas chasing `MSCI` or `IDX30` additions into `E_close` faces post-effective mean reversion (`-5.85%` and `-2.92%`).
+3. **Listings and corporate actions teams:** The 2026 `HSC` rule exclusions (`LQ45` May & November 2026, `MSCI` May & November 2026) demonstrate that concentrated ownership triggers simultaneous multi-index deletions. Expanding verified public free float reduces single-session passive cliff risk.
+
+## Limitations
+
+1. **Small MSCI addition sample (`n = 13`) and 2026 regime shift:** MSCI froze new Indonesian additions throughout 2026 (`0` adds vs. `11` deletes), leaving `MSCI ADD` estimates noisy (`95%` CI `[-0.41%, +9.85%]`) and skewing `MSCI DEL` toward 2025–2026 HSC/free-float exits.
+2. **Pre-announcement leakage & selection bias:** MSCI index criteria are mechanical, allowing quant desks to front-run candidates before announcement (`[A-5, A+0]` averages `+5.25%` on MSCI adds and `-10.81%` on MSCI deletes). Part of `CAR` reflects fundamental momentum that qualified or disqualified the stock in the first place.
+3. **No intraday close-auction split or transaction-cost deduction:** Yahoo Finance provides daily aggregate volume rather than separate continuous-session vs. 15:50–16:00 WIB closing-auction prints, and our CARs exclude brokerage commissions, IDX levies, the `0.1%` equity sales tax, and bid-ask slippage.
+4. **Delisted tickers & cutoff truncation:** `SRIL` (`1`) and `WSKT` (`4`) are missing from Yahoo Finance, and November 2026 events (`8` events) lack full 20-day post-effective coverage prior to `2026-11-30`.
+
+## What would change my view
+
+- **If IDX expands domestic passive ETF AUM sharply:** Raising `LQ45`/`IDX30` passive ownership toward MSCI's share would push domestic `E_close` volume multiples above `5×` and turn `LQ45` into a mean-reverting liquidity event like `IDX30` and `MSCI`.
+- **If MSCI lifts Indonesia's 2026 addition freeze:** A renewed cycle of `MSCI` additions would test whether the `+5.2%` pre-announcement drift and `-5.8%` post-effective reversal replicate outside the 2021–2025 commodity/conglomerate cohort.
+- **If IDX shifts from a single close print to multi-day phased rebalancing:** Splitting passive execution across 3–5 closes would compress `E_close` volume spikes and flatten `[E+1, E+20]` reversals.
+
+## Appendix
+
+```{python}
+#| echo: false
+reg_show = reg.filter(~pl.col("term").str.starts_with("yr_"))
+rows_r = []
+for r in reg_show.iter_rows(named=True):
+    rows_r.append(
+        f"| `{r['model_name']}` | `{r['term']}` | {r['coef']:+.3f} | {r['se_hc3']:.3f} | {r['t_stat']:.2f} | {r['p_val']:.4f} | {r['n_obs']} | {r['r2']:.3f} |"
+    )
+display(
+    Markdown(
+        "| Model | Term | Coef | HC3 SE | t-stat | p-val | n | R² |\n"
+        "|---|---|---:|---:|---:|---:|---:|---:|\n"
+        + "\n".join(rows_r)
+    )
+)
+```
+
+[▶ Simulator](simulator.qmd) · [Story](story.qmd) · [← Study home](index.qmd)
+
+{{< include /_partials/disclaimer.md >}}

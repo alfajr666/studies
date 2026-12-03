@@ -1,0 +1,384 @@
+---
+title: "Case study · Market Quality Scoring for an Exchange: Concentration, Limits and Flags"
+subtitle: "Across 905 active IDX equities in 2026, how concentrated is value traded, how do ARA/ARB price limits interact with liquidity, and where do microstructure distress flags cluster?"
+date: 2027-01-22
+categories: [stocks, case-study]
+description: "Exchange-grade market quality scorecard across 905 IDX equities: Lorenz concentration, Amihud, Corwin-Schultz spread, ARA/ARB limits, and distress-flag clustering."
+image: figures/hero.png
+params:
+  cutoff: "2026-11-30"
+  window: "2026-01-02 → 2026-11-30"
+---
+
+<span class="piece-tag">Case study</span><span class="cutoff-badge">Data as of {{< meta params.cutoff >}} · Window {{< meta params.window >}}</span>
+
+```{python}
+#| include: false
+import numpy as np
+import polars as pl
+import plotly.graph_objects as go
+from plotly.subplots import make_subplots
+from scipy import stats as scipy_stats
+from IPython.display import Markdown
+from qlib.charts import apply_theme, GOLD, TEAL, GREEN, GREY, GREY_DARK, RED, BG, PANEL, TEXT
+
+CUTOFF = "2026-11-30"
+SOURCE = "PT KSEI BalanceposEfek & StatisEfek (2026-11-30); Yahoo Finance (.JK daily OHLCV, 2026-01-02 → 2026-11-30)"
+
+sc = pl.read_parquet("data/frozen/idx_scorecard.parquet")
+lor = pl.read_parquet("data/frozen/lorenz_curve.parquet")
+dec = pl.read_parquet("data/frozen/decile_summary.parquet")
+sec = pl.read_parquet("data/frozen/sector_liquidity.parquet")
+
+n_total = sc.height
+tot_val_t = float(sc["total_val_traded_t"].sum())
+vals_asc = np.sort(sc["total_val_traded_t"].to_numpy())
+gini = float((2.0 * np.sum(np.arange(1, n_total + 1) * vals_asc) / (n_total * np.sum(vals_asc))) - (n_total + 1) / n_total)
+
+sc_desc = sc.sort("total_val_traded_t", descending=True)
+top10_pct = 100.0 * float(sc_desc.head(10)["total_val_traded_t"].sum()) / tot_val_t
+top50_pct = 100.0 * float(sc_desc.head(50)["total_val_traded_t"].sum()) / tot_val_t
+top100_pct = 100.0 * float(sc_desc.head(100)["total_val_traded_t"].sum()) / tot_val_t
+
+# H2 stats
+act = sc.filter(pl.col("amihud_illiquidity").is_not_null())
+rho_am, p_am = scipy_stats.spearmanr(act["limit_hit_pct"].to_numpy(), act["amihud_illiquidity"].to_numpy())
+act_cs = act.filter(pl.col("cs_spread_bps").is_not_null())
+rho_cs, p_cs = scipy_stats.spearmanr(act_cs["limit_hit_pct"].to_numpy(), act_cs["cs_spread_bps"].to_numpy())
+rho_ara_am, p_ara_am = scipy_stats.spearmanr((act["ara_hits"] / act["n_days_2026"]).to_numpy(), act["amihud_illiquidity"].to_numpy())
+rho_arb_am, p_arb_am = scipy_stats.spearmanr((act["arb_hits"] / act["n_days_2026"]).to_numpy(), act["amihud_illiquidity"].to_numpy())
+
+lim_prone_act = act_cs.filter(pl.col("limit_prone_flag"))
+non_lim_act = act_cs.filter(~pl.col("limit_prone_flag"))
+med_cs_lim = float(lim_prone_act["cs_spread_bps"].median())
+med_cs_non = float(non_lim_act["cs_spread_bps"].median())
+med_am_lim = float(lim_prone_act["amihud_illiquidity"].median())
+med_am_non = float(non_lim_act["amihud_illiquidity"].median())
+med_rv_lim = float(lim_prone_act["realized_vol_ann_pct"].median())
+med_rv_non = float(non_lim_act["realized_vol_ann_pct"].median())
+
+# H3 stats
+n_dormant = sc.filter(pl.col("dormant_flag")).height
+n_dormant_d8_10 = sc.filter(pl.col("dormant_flag") & pl.col("decile").is_in(["D8", "D9", "D10"])).height
+n_dormant_d10 = sc.filter(pl.col("dormant_flag") & (pl.col("decile") == "D10")).height
+pct_dorm_d8_10 = 100.0 * n_dormant_d8_10 / n_dormant
+med_score_dorm = float(sc.filter(pl.col("dormant_flag"))["score"].median())
+med_score_nondorm = float(sc.filter(~pl.col("dormant_flag"))["score"].median())
+_, p_dorm_mw = scipy_stats.mannwhitneyu(
+    sc.filter(pl.col("dormant_flag"))["score"].to_numpy(),
+    sc.filter(~pl.col("dormant_flag"))["score"].to_numpy(),
+    alternative="less",
+)
+
+n_floor = sc.filter(pl.col("floor_price_flag")).height
+n_floor_d8_10 = sc.filter(pl.col("floor_price_flag") & pl.col("decile").is_in(["D8", "D9", "D10"])).height
+n_floor_dorm = sc.filter(pl.col("floor_price_flag") & pl.col("dormant_flag")).height
+n_floor_act = n_floor - n_floor_dorm
+med_score_floor = float(sc.filter(pl.col("floor_price_flag"))["score"].median())
+med_score_nonfloor = float(sc.filter(~pl.col("floor_price_flag"))["score"].median())
+
+# Sensitivity & practical exit stats
+rho_eq_wt = float(sc.select(pl.corr("score", "score_equal_wt", method="spearman")).item())
+n_le_5d = sc.filter(pl.col("median_adv_b") >= 50.0).height
+n_lt_1b = sc.filter(pl.col("median_adv_b") < 1.0).height
+n_zero_med = sc.filter(pl.col("median_adv_b") == 0.0).height
+
+d1 = dec.filter(pl.col("decile") == "D1").to_dicts()[0]
+d2 = dec.filter(pl.col("decile") == "D2").to_dicts()[0]
+d10 = dec.filter(pl.col("decile") == "D10").to_dicts()[0]
+sec_only = sec.filter(pl.col("group_type") == "Sector").sort("avg_zero_vol_pct", descending=True)
+top_zv_sec = sec_only.head(1).to_dicts()[0]
+bot_zv_sec = sec_only.tail(1).to_dicts()[0]
+```
+
+::: {.key-finding}
+**Summary**
+
+- **H1 confirmed — Extreme turnover concentration (`{python} f"Gini = {gini:.3f}"`):** Across `{python} f"{n_total}"` active IDX equities (`{python} f"Rp {tot_val_t:,.1f} T"` total 2026 value traded), the Top 10 stocks capture **`{python} f"{top10_pct:.1f}%"`**, the Top 50 capture **`{python} f"{top50_pct:.1f}%"`**, and the Top 100 capture **`{python} f"{top100_pct:.1f}%"`**. `D1` alone (`{python} f"{d1['n_stocks']}"` stocks) drives **`{python} f"{d1['share_of_total_val_pct']:.1f}%"`** of value traded, while **`{python} f"{n_lt_1b}"` stocks (`{python} f"{100*n_lt_1b/n_total:.1f}%"`)** post median ADV below `Rp 1.0 B`.
+- **H2 nuanced — Price-limit hits widen spreads (`{python} f"ρ = {rho_cs:+.3f}"`) without raising naive Amihud (`{python} f"ρ = {rho_am:+.3f}"`):** Frequent ARA/ARB limit-hitters (`>= 4.1%` of days) show `43%` wider Corwin-Schultz spread proxies (`{python} f"{med_cs_lim:.1f}"` vs `{python} f"{med_cs_non:.1f} bps"`) and double the volatility (`{python} f"{med_rv_lim:.1f}%"` vs `{python} f"{med_rv_non:.1f}%"`), yet do *not* exhibit higher Amihud illiquidity overall because dormant micro-caps never trade enough to trigger price limits while limit-hit events coincide with speculative volume surges.
+- **H3 split — Dormancy clusters in `D8–D10` (`{python} f"{pct_dorm_d8_10:.1f}%"`), while `<= Rp 50` names bifurcate:** `{python} f"{n_dormant_d8_10}"` of `{python} f"{n_dormant}"` dormant equities sit in `D8–D10` (median score `{python} f"{med_score_dorm:.1f}"` vs `{python} f"{med_score_nondorm:.1f}"`, $p < 10^{-40}$), whereas the `{python} f"{n_floor}"` floor-price (`<= Rp 50`) stocks divide between dead `Rp 50` tickers in `D10` (`{python} f"{n_floor_dorm}"` also dormant) and actively traded sub-`Rp 50` FCA names (`{python} f"{n_floor_act}"` non-dormant) in mid-to-upper deciles.
+:::
+
+## Context
+
+For an exchange operations team, a listings committee, or a market-maker desk, raw listing counts and market capitalization are poor proxies for market quality. An exchange can host nearly 1,000 equities on paper while institutional execution remains confined to a small core, dozens of tickers sit dormant with zero daily prints, and volatile small caps oscillate between auto-rejection (*Auto Rejection Atas / Bawah*, ARA/ARB) limits.
+
+This study applies an exchange-grade liquidity scorecard—mirroring the z-score framework in [Study 6 (Crypto Listing Readiness)](../2027-01-04-listing-readiness-scorecard/index.qmd)—to the Indonesia Stock Exchange (IDX). Rather than evaluating 14 days of crypto orderbook depth, we evaluate **full-2026 market quality across the entire KSEI-to-Yahoo matched equity universe (`2026-01-02 → 2026-11-30`)**, testing how tightly liquidity concentrates, how ARA/ARB price limits relate to transaction costs, and whether microstructure distress flags cluster in the bottom deciles.
+
+## Problem
+
+Evaluating IDX equity tradability raises three operational questions:
+
+1. **H1 (Turnover concentration):** How steeply does 2026 IDR value traded concentrate at the top (Top 10, Top 50, Top 100, Gini coefficient), and how many listed names can realistically absorb a mid-size institutional clip (`Rp 25 B`) inside a five-day exit window?
+2. **H2 (Limit-hit friction):** Do stocks that frequently hit IDX's 2026 ARA (`+20% / +25% / +35%`) and asymmetric ARB (`-15%`) daily price limits exhibit *worse* underlying liquidity (higher Amihud illiquidity and wider Corwin-Schultz spreads), or does limit-day volume mask thinness?
+3. **H3 (Distress-flag clustering):** Do verifiable microstructure distress flags—dormant trading (`>= 20%` zero-volume days), floor-price territory (`<= Rp 50` on `>= 20%` of days), and top-decile limit-hit frequency—cluster in the bottom liquidity deciles (`D8–D10`)?
+
+## Data
+
+Because `idx.co.id` endpoints (`S1` daily stock summary and `S4` UMA / *Papan Pemantauan Khusus* notices) are Cloudflare-blocked (`HTTP 403`), we construct the entire panel offline from two public, verifiable primary sources frozen under SHA-256 checksums in [`data/frozen/`](https://github.com/alfajr666/studies/tree/main/studies/2027-01-20-idx-liquidity-scorecard/data/frozen) (`manifest.json`, timezone `Asia/Jakarta`, cutoff `2026-11-30`):
+
+| Source | Coverage | Notes |
+|---|---|---|
+| PT KSEI `BalanceposEfek` & `StatisEfek` (`2025-12-30` & `2026-11-30`) | `974` active IDX equities | Official KSEI sub-sectors (mapped to 11 macro sectors), issued shares (`Sec. Num`), foreign/local ownership, implied market cap |
+| Yahoo Finance Daily `{CODE}.JK` & `^JKSE` (`2025-12-15 → 2026-11-30`) | `914` matched (`905` with `>= 120` trading days) | Split/dividend adjusted close for returns; unadjusted nominal closes recovered via Yahoo split events for `Rp 50` and ARA/ARB bands |
+
+**Universe funnel & exclusions:** Starting from `1,005` equity rows in KSEI `BalanceposEfek20261130` (`sec_num > 0`) and `975` IDX-listed equities in `StatisEfek20261130`, the intersection yields **`974` active IDX equities**. Of those, **`914`** resolved valid daily OHLCV histories on Yahoo Finance (`60` returned HTTP 404—predominantly suspended, delisted, or preferred/non-standard listings). Requiring **`>= 120` trading days** in `2026-01-02 → 2026-11-30` (out of `219` IHSG trading sessions) excludes `9` tickers (`6` mid-year 2026 listings with `100–103` bars plus `3` suspended names `BOSS`, `DEAL`, `ETWA` with `76–88` zero-volume bars), leaving a final universe of **`{python} f"{n_total}"` IDX equities**.
+
+## Approach
+
+For each equity, we compute median and mean daily IDR value traded (`close × volume`), median daily share turnover (`volume / KSEI sec_num`), Amihud illiquidity via `qlib.stats.amihud` ($\text{mean}(|r_t| / \text{value}_t) \times 10^9$ over positive-volume days), zero-volume day share (`%`), active-day Corwin-Schultz spread proxy in bps (`qlib.stats.corwin_schultz_spread`), realized volatility (`%` annualized), and 2026 ARA/ARB limit-hit frequency. We then standardize five liquidity dimensions using winsorized z-scores (`±3.0 SD`) into a `0–100` composite score and assign deciles `D1` (most liquid) to `D10` (least liquid).
+
+Because `S4` UMA / *Papan Pemantauan Khusus* board flags on `idx.co.id` are inaccessible (`403`), we overlay three transparent, OHLCV-verifiable microstructure flags: `dormant_flag` (`zero_vol_pct >= 20%`), `floor_price_flag` (`nom_close <= Rp 50` on `>= 20%` of days), and `limit_prone_flag` (top decile of `limit_hit_pct`, `>= 4.11%` of days).
+
+::: {.callout-note collapse="true"}
+## Method details: metrics, winsorized composite z-scores, and IDX price-limit rules
+
+- **Amihud & spread estimators:** `amihud` computes $\frac{1}{N_{\text{active}}}\sum_{v_t > 0} \frac{|r_t|}{\text{Rp Value}_t} \times 10^9$. Using the mean rather than the median avoids collapsing to zero on `Rp 20–50` tick-pinned stocks where over half of active sessions record `r_t = 0`. For `34` completely zero-volume equities (`0` active days), `amihud` and `cs_spread_bps` are undefined (`null` in frozen tables) and imputed at `1.1×` the worst observed value prior to `±3.0 SD` winsorization so completely untradable tickers do not receive artificial zero-spread bonuses.
+- **Composite Liquidity & Tradability Score (`0–100`):**
+  - $z_{\text{adv}} = z(\log_{10}(\max(\text{ADV}_{\text{med}},\, 0.5\,\text{min}_+)))$ (`weight = 0.30`)
+  - $z_{\text{amihud}} = -z(\log_{10}(\text{Amihud}))$ (`weight = 0.25`)
+  - $z_{\text{turnover}} = z(\log_{10}(\max(\text{Turnover}_{\text{med}},\, 0.5\,\text{min}_+)))$ (`weight = 0.20`)
+  - $z_{\text{zero\_vol}} = -z(\text{Zero-Volume Day Share \%})$ (`weight = 0.15`)
+  - $z_{\text{cs}} = -z(\text{Corwin-Schultz Spread bps})$ (`weight = 0.10`)
+  - $\text{Score} = \text{clip}(50 + 20 \sum_k w_k z_k,\, 0,\, 100)$. Sensitivity check against equal weights (`20/20/20/20/20`) yields Spearman $\rho = `{python} f"{rho_eq_wt:.3f}"`$.
+- **2026 IDX ARA/ARB proxy:** Reconstructed on split-unadjusted nominal prices (`nom_close`) using IDX tick ladders (`Rp 1 / 2 / 5 / 10 / 25`) with `35% / 25% / 20%` upper ARA bands (`< Rp 200`, `Rp 200–5,000`, `> Rp 5,000`) and the asymmetric `15%` lower ARB rule (effective April 2025, `Rp 50` regular floor), within a `2.5%` / 1-tick tolerance.
+:::
+
+## Analysis
+
+### 1. Extreme turnover concentration (H1)
+
+Total 2026 IDR value traded across the `{python} f"{n_total}"` matched stocks reached **`{python} f"Rp {tot_val_t:,.2f} T"`**. The **Gini coefficient is `{python} f"{gini:.4f}"`**: the Top 10 equities (`BBCA`, `BUMI`, `BBRI`, `BMRI`, `TPIA`, `ANTM`, `TLKM`, `PTRO`, `DEWA`, `BRPT`) account for **`{python} f"{top10_pct:.1f}%"`**, the Top 50 account for **`{python} f"{top50_pct:.1f}%"`**, and the Top 100 account for **`{python} f"{top100_pct:.1f}%"`**. Turnover concentration substantially exceeds KSEI implied market-cap concentration, underscoring how much listed equity capital sits largely inactive.
+
+```{python}
+#| label: fig-cs-1
+#| fig-cap: "H1 confirmed: 2026 IDX value traded exhibits a Gini coefficient of 0.889, with 73.9% concentrated in the Top 50 stocks and 85.8% in the Top 100."
+fig = go.Figure()
+fig.add_scatter(
+    x=[0, 100], y=[0, 100], mode="lines",
+    name="Equality line", line=dict(color=GREY_DARK, dash="dash", width=1.4),
+)
+fig.add_scatter(
+    x=lor["cum_stock_pct"].to_list(),
+    y=lor["cum_mcap_pct"].to_list(),
+    mode="lines",
+    name="Nov 2026 implied market cap",
+    line=dict(color=TEAL, width=2.2, dash="dot"),
+    hovertemplate="Bottom %{x:.1f}% of stocks<br>Market cap share: %{y:.1f}%<extra></extra>",
+)
+fig.add_scatter(
+    x=lor["cum_stock_pct"].to_list(),
+    y=lor["cum_val_pct"].to_list(),
+    mode="lines",
+    name=f"2026 value traded (Gini = {gini:.3f})",
+    line=dict(color=GOLD, width=3.0),
+    fill="tonexty",
+    fillcolor="rgba(245, 166, 35, 0.12)",
+    hovertemplate="Bottom %{x:.1f}% of stocks<br>2026 value share: %{y:.1f}%<extra></extra>",
+)
+for k_top, pct_v, ax_v, ay_v in [(10, top10_pct, -70, -30), (50, top50_pct, -75, -24), (100, top100_pct, -80, -24)]:
+    xk = 100.0 * (n_total - k_top) / n_total
+    yk = 100.0 - pct_v
+    fig.add_scatter(x=[xk], y=[yk], mode="markers", showlegend=False, marker=dict(color=RED, size=8))
+    fig.add_annotation(
+        x=xk, y=yk, text=f"Top {k_top}: {pct_v:.1f}%",
+        showarrow=True, arrowhead=2, ax=ax_v, ay=ay_v,
+        font=dict(size=11, color=TEXT), arrowcolor=GREY,
+    )
+fig.update_xaxes(title="Cumulative % of IDX stocks (least to most traded)", range=[0, 100])
+fig.update_yaxes(title="Cumulative % of 2026 value / mcap", range=[0, 100])
+fig.update_layout(height=440, margin=dict(l=64, r=24, t=60, b=95))
+apply_theme(fig, title="Lorenz Curve of 2026 Value Traded vs Market Capitalization", source=SOURCE, cutoff=CUTOFF).show()
+```
+
+### 2. Composite score distribution and microstructure flag overlays (H3)
+
+Plotting the `0–100` composite score distribution stacked by primary distress flag highlights a striking structural split across the exchange. Unflagged (`Clean`) equities form a unimodal distribution centered near **`54–58`**, peaking at `BBCA` (`84.6`), `BBRI` (`84.0`), and `BMRI` (`83.9`).
+
+By contrast, **`dormant_flag` stocks (`{python} f"{n_dormant}"` equities, `>= 20%` zero-volume days)** pile up at the extreme left tail: **`{python} f"{n_dormant_d8_10}"` of `{python} f"{n_dormant}"` (`{python} f"{pct_dorm_d8_10:.1f}%"`)** reside in `D8–D10`, and **`{python} f"{n_dormant_d10}"`** sit inside `D10` alone (median score `{python} f"{med_score_dorm:.1f}"` vs `{python} f"{med_score_nondorm:.1f}"`, Mann-Whitney $p < 10^{-40}$). Meanwhile, **`floor_price_flag` (`{python} f"{n_floor}"` equities)** split sharply: `{python} f"{n_floor_dorm}"` are dormant `Rp 50` zombies at the bottom, while `{python} f"{n_floor_act}"` are actively traded sub-`Rp 50` FCA stocks scattered through `D4–D7` (and `GOTO` in `D1`), keeping the overall floor-price median (`{python} f"{med_score_floor:.1f}"`) close to unflagged (`{python} f"{med_score_nonfloor:.1f}"`).
+
+```{python}
+#| label: fig-cs-2
+#| fig-cap: "Score distribution with flag overlays: dormant stocks (red) collapse into the <40 tail, whereas limit-prone (gold) and active <= Rp 50 names (teal) occupy the middle."
+sc_ov = sc.with_columns(
+    pl.when(pl.col("dormant_flag")).then(pl.lit("Dormant (>=20% 0-vol)"))
+    .when(pl.col("floor_price_flag")).then(pl.lit("Floor <= Rp 50 (Active)"))
+    .when(pl.col("limit_prone_flag")).then(pl.lit("Limit-Prone (Top-10%)"))
+    .otherwise(pl.lit("Clean (No flag)"))
+    .alias("overlay_grp")
+)
+bins = dict(start=0, end=90, size=3)
+fig = go.Figure()
+for grp, col in [
+    ("Clean (No flag)", GREY),
+    ("Limit-Prone (Top-10%)", GOLD),
+    ("Floor <= Rp 50 (Active)", TEAL),
+    ("Dormant (>=20% 0-vol)", RED),
+]:
+    sub = sc_ov.filter(pl.col("overlay_grp") == grp)
+    fig.add_histogram(
+        x=sub["score"].to_list(),
+        name=f"{grp} ({sub.height})",
+        xbins=bins,
+        marker_color=col,
+        opacity=0.88,
+    )
+fig.update_layout(barmode="stack", height=430, margin=dict(l=64, r=24, t=60, b=95))
+fig.update_xaxes(title="Composite Liquidity & Tradability Score (0–100)")
+fig.update_yaxes(title="Number of IDX equities")
+apply_theme(fig, title="Distribution of Liquidity Scores by Microstructure Distress Overlay", source=SOURCE, cutoff=CUTOFF).show()
+```
+
+### 3. ARA/ARB price-limit hits vs Amihud illiquidity and spread proxies (H2)
+
+Do frequent ARA/ARB limit-hitters have worse liquidity? The data shows why single-metric liquidity screens mislead. Across all `{python} f"{act.height}"` active equities, ARA/ARB hit frequency has a near-zero correlation with Amihud illiquidity (Spearman $\rho = `{python} f"{rho_am:+.3f}"`$, $p = `{python} f"{p_am:.3f}"`$)—breaking down into a slight positive link for upper-limit ARA hits ($\rho = `{python} f"{rho_ara_am:+.3f}"`$, $p = `{python} f"{p_ara_am:.4f}"`$) and a *negative* link for lower-limit ARB hits ($\rho = `{python} f"{rho_arb_am:+.3f}"`$, $p < 10^{-4}$). Why? Two mechanics collide: dormant small caps with extreme Amihud never trade enough to reach a `15%–35%` limit, while speculative mid/small caps hit limits on **volume spikes** that temporarily shrink $|r| / \text{Value}$.
+
+Switch to the **Corwin-Schultz spread proxy** (right panel) and the true execution friction appears immediately: limit-hit frequency correlates strongly positively with bid-ask spread proxies across the active universe ($\rho = `{python} f"{rho_cs:+.3f}"`$, $p < 10^{-60}$), with limit-prone stocks carrying a median CS spread of **`{python} f"{med_cs_lim:.1f} bps"`** versus **`{python} f"{med_cs_non:.1f} bps"`** for peers and nearly double the realized volatility (`{python} f"{med_rv_lim:.1f}%"` vs `{python} f"{med_rv_non:.1f}%"`).
+
+```{python}
+#| label: fig-cs-3
+#| fig-cap: "H2 nuanced: limit-prone stocks do not show higher Amihud illiquidity (left, rho = -0.033) because limit events require trading volume, yet exhibit markedly wider Corwin-Schultz spreads (right, rho = +0.551)."
+fig = make_subplots(
+    rows=1, cols=2,
+    subplot_titles=("Limit Hit % vs Amihud Illiquidity (Log)", "Limit Hit % vs Corwin-Schultz Spread (bps)"),
+    horizontal_spacing=0.10,
+)
+for flag_val, lbl, col in [(False, "Non-limit-prone", TEAL), (True, "Limit-prone (Top 10%)", GOLD)]:
+    sub = act_cs.filter(pl.col("limit_prone_flag") == flag_val)
+    fig.add_scatter(
+        x=sub["limit_hit_pct"].to_list(),
+        y=sub["amihud_illiquidity"].to_list(),
+        mode="markers", name=lbl, legendgroup=lbl,
+        marker=dict(color=col, size=5.5, opacity=0.68),
+        customdata=np.stack([sub["code"], sub["decile"], sub["mcap_t"]], axis=1),
+        hovertemplate="<b>%{customdata[0]}</b> (%{customdata[1]})<br>Limit hits: %{x:.1f}%<br>Amihud: %{y:.5f}<br>Mcap: Rp %{customdata[2]:.2f} T<extra></extra>",
+        row=1, col=1,
+    )
+    fig.add_scatter(
+        x=sub["limit_hit_pct"].to_list(),
+        y=sub["cs_spread_bps"].to_list(),
+        mode="markers", name=lbl, legendgroup=lbl, showlegend=False,
+        marker=dict(color=col, size=5.5, opacity=0.68),
+        customdata=np.stack([sub["code"], sub["decile"], sub["realized_vol_ann_pct"]], axis=1),
+        hovertemplate="<b>%{customdata[0]}</b> (%{customdata[1]})<br>Limit hits: %{x:.1f}%<br>CS Spread: %{y:.1f} bps<br>Ann Vol: %{customdata[2]:.1f}%<extra></extra>",
+        row=1, col=2,
+    )
+
+fig.update_yaxes(type="log", title="Amihud illiquidity (log scale)", row=1, col=1)
+fig.update_yaxes(title="Corwin-Schultz spread proxy (bps)", range=[0, 420], row=1, col=2)
+fig.update_xaxes(title="ARA + ARB limit-hit days (%)", row=1, col=1)
+fig.update_xaxes(title="ARA + ARB limit-hit days (%)", row=1, col=2)
+fig.update_layout(height=440, margin=dict(l=64, r=24, t=72, b=95))
+apply_theme(fig, title="Price-Limit Frequency vs Amihud Illiquidity and Spread Proxy (871 Active Stocks)", source=SOURCE, cutoff=CUTOFF).show()
+```
+
+### 4. Zero-volume day share across sectors and market-cap tiers
+
+Dormancy varies sharply by both **cap tier** and **KSEI sector**. Across market-cap buckets, **Small Caps (`< Rp 1 T`, `457` stocks)** average **`11.3%`** zero-volume trading days (`14.9%` flagged dormant), nearly triple **Mid Caps (`3.4%`)** and **Large Caps (`4.0%`)**. Across sectors, **`{python} f"{top_zv_sec['group']}"`** (`{python} f"{top_zv_sec['avg_zero_vol_pct']:.1f}%"` average zero-volume days, `{python} f"{top_zv_sec['dormant_flag_pct']:.1f}%"` dormant) and **`Basic Materials`** (`10.0%`) carry the heaviest dormancy drag, whereas **`{python} f"{bot_zv_sec['group']}"`** averages just **`{python} f"{bot_zv_sec['avg_zero_vol_pct']:.1f}%"`** zero-volume days.
+
+```{python}
+#| label: fig-cs-4
+#| fig-cap: "Zero-volume dormancy concentrates in Small Caps (< Rp 1 T, 11.3% avg zero-vol days) and legacy Infrastructure & Basic Materials listings, while Banks average just 2.2%."
+sec_plot = sec.sort(["group_type", "avg_zero_vol_pct"], descending=[True, False])
+bar_cols = [GOLD if gt == "Cap Tier" else TEAL for gt in sec_plot["group_type"].to_list()]
+fig = go.Figure()
+fig.add_bar(
+    y=[f"{g} (n={n})" for g, n in zip(sec_plot["group"].to_list(), sec_plot["n_stocks"].to_list(), strict=True)],
+    x=sec_plot["avg_zero_vol_pct"].to_list(),
+    orientation="h",
+    marker_color=bar_cols,
+    text=[f"{v:.1f}% ({d:.0f}% dormant)" for v, d in zip(sec_plot["avg_zero_vol_pct"].to_list(), sec_plot["dormant_flag_pct"].to_list(), strict=True)],
+    textposition="outside",
+    textfont=dict(size=10, color=TEXT),
+    customdata=np.stack([sec_plot["median_adv_b"], sec_plot["share_of_total_val_pct"], sec_plot["floor_flag_pct"]], axis=1),
+    hovertemplate="<b>%{y}</b><br>Avg zero-vol days: %{x:.1f}%<br>Median ADV: Rp %{customdata[0]:.2f} B<br>Value share: %{customdata[1]:.1f}%<br>Floor-price <=Rp50: %{customdata[2]:.1f}%<extra></extra>",
+)
+fig.update_xaxes(title="Mean zero-volume day share across constituents (%)", range=[0, 18.5])
+fig.update_yaxes(title="")
+fig.update_layout(height=500, margin=dict(l=215, r=36, t=60, b=95), showlegend=False)
+apply_theme(fig, title="Zero-Volume Day Share by KSEI Sector (Teal) and Cap Tier (Gold)", source=SOURCE, cutoff=CUTOFF).show()
+```
+
+### 5. Decile profile: value share vs distress flags
+
+Comparing value-traded share against flag incidence across `D1–D10` summarizes the IDX liquidity pyramid: **`D1` (`91` stocks)** generates **`{python} f"{d1['share_of_total_val_pct']:.2f}%"`** of total value traded with **`0.0%`** dormancy, while **`D10` (`90` stocks)** generates **`{python} f"{d10['share_of_total_val_pct']:.2f}%"`** of value traded and is **`{python} f"{d10['dormant_flag_pct']:.1f}%"`** dormant (`{python} f"{d10['floor_flag_pct']:.1f}%"` floor-price).
+
+```{python}
+#| label: fig-cs-5
+#| fig-cap: "D1 delivers 82.0% of 2026 IDX value traded with 0% dormancy; by D10, value share drops to 0.06% while 75.6% of stocks are dormant and 26.7% sit at <= Rp 50."
+fig = make_subplots(specs=[[{"secondary_y": True}]])
+fig.add_bar(
+    x=dec["decile"].to_list(),
+    y=dec["share_of_total_val_pct"].to_list(),
+    name="Share of 2026 value traded (%)",
+    marker_color=GOLD,
+    opacity=0.88,
+    secondary_y=False,
+)
+fig.add_scatter(
+    x=dec["decile"].to_list(),
+    y=dec["dormant_flag_pct"].to_list(),
+    name="Dormant flag >=20% 0-vol (%)",
+    mode="lines+markers",
+    line=dict(color=RED, width=2.5),
+    marker=dict(size=7),
+    secondary_y=True,
+)
+fig.add_scatter(
+    x=dec["decile"].to_list(),
+    y=dec["floor_flag_pct"].to_list(),
+    name="Floor price <=Rp 50 (%)",
+    mode="lines+markers",
+    line=dict(color=TEAL, width=2.2, dash="dot"),
+    marker=dict(size=6),
+    secondary_y=True,
+)
+fig.update_yaxes(title_text="Share of 2026 value traded (%)", secondary_y=False)
+fig.update_yaxes(title_text="Distress-flagged stocks in decile (%)", range=[0, 85], secondary_y=True)
+fig.update_xaxes(title="Liquidity Decile (D1 = most liquid → D10 = least liquid)")
+fig.update_layout(height=440, margin=dict(l=64, r=64, t=60, b=95))
+apply_theme(fig, title="2026 Value Traded Share vs Distress Flag Incidence across Deciles D1–D10", source=SOURCE, cutoff=CUTOFF).show()
+```
+
+```{python}
+#| echo: false
+lines = [
+    "| Decile | N | Med Score | Med ADV (Rp B) | Value Share (%) | Med Amihud | CS Spread (bps) | Avg 0-Vol (%) | Limit Hit (%) | Dormant (%) | Floor <=Rp50 (%) | Days Exit Rp25B (10% ADV) |",
+    "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|",
+]
+for r in dec.to_dicts():
+    am_s = f"{r['median_amihud']:.5f}" if r["median_amihud"] is not None else "—"
+    cs_s = f"{r['median_cs_spread_bps']:.1f}" if r["median_cs_spread_bps"] is not None else "—"
+    ex_s = f"{r['days_to_exit_25b_10pct']:,.1f}" if r["days_to_exit_25b_10pct"] is not None else "∞"
+    lines.append(
+        f"| **{r['decile']}** | {r['n_stocks']} | {r['median_score']:.1f} | {r['median_adv_b']:.3f} | "
+        f"{r['share_of_total_val_pct']:.2f}% | {am_s} | {cs_s} | {r['avg_zero_vol_pct']:.1f}% | "
+        f"{r['avg_limit_hit_pct']:.2f}% | {r['dormant_flag_pct']:.1f}% | {r['floor_flag_pct']:.1f}% | {ex_s} |"
+    )
+Markdown("\n".join(lines))
+```
+
+## Results
+
+1. **H1 is strongly supported:** Turnover concentration (`{python} f"Gini = {gini:.4f}"`, Top 50 = `{python} f"{top50_pct:.1f}%"`) is so steep that only **`{python} f"{n_le_5d}"` stocks (`{python} f"{100*n_le_5d/n_total:.1f}%"`)** can unwind a `Rp 25 B` position inside five trading days at 10% ADV participation, while `{python} f"{n_lt_1b}"` stocks trade under `Rp 1.0 B` on a median session (including `{python} f"{n_zero_med}"` with zero median daily volume).
+2. **H2 is nuanced and metric-dependent:** Frequent ARA/ARB limit hits do **not** raise Amihud illiquidity in cross-section ($\rho = `{python} f"{rho_am:+.3f}"`$, $p = `{python} f"{p_am:.3f}"`$) because limit-hit episodes require active turnover; however, they strongly predict **wider Corwin-Schultz spread proxies** ($\rho = `{python} f"{rho_cs:+.3f}"`$) and elevated volatility.
+3. **H3 holds cleanly for dormancy, while floor-price names split:** `84.1%` of dormant stocks sit in `D8–D10`, whereas `<= Rp 50` stocks split between dead `D10` listings (`{python} f"{n_floor_dorm}"`) and volatile sub-`Rp 50` FCA equities (`{python} f"{n_floor_act}"`).
+
+## Implications
+
+- **Exchange surveillance & listings:** Market-quality monitoring should treat *zero-volume persistence* and *spread/limit fragility* as separate risks. Dormant `D9–D10` stocks warrant continuous liquidity-provider obligations or delisting/special-board review, whereas active limit-prone `D3–D5` names require intraday volatility/spread surveillance rather than volume-floor checks.
+- **Institutional execution & risk:** Mandates should enforce hard median-ADV exit-horizon caps (`<= 5–10` days at `10%` participation) rather than mean-ADV or market-cap screens, and treat Corwin-Schultz spread proxies alongside Amihud when sizing small- and mid-cap Indonesian sleeves.
+
+## Limitations
+
+1. **Quote-free spread proxy (`Corwin-Schultz`):** Without millisecond L1 bid-ask quotes (`idx.co.id` orderbook feeds are unavailable), the Corwin-Schultz high-low estimator approximates effective spreads and can be compressed on tick-pinned `Rp 18–50` stocks with zero or 1-tick intraday range.
+2. **Board aggregation in Yahoo volume:** Yahoo Finance daily volume aggregates Regular, Cash, and Negotiated (*Pasar Negosiasi*) boards. Although median ADV filters out isolated crossings far better than mean ADV, recurring negotiated activity cannot be separated cleanly.
+3. **Cloudflare-blocked `S4` UMA / PPK tags & survivorship:** Direct `idx.co.id` UMA and *Papan Pemantauan Khusus* tags (`HTTP 403`) were substituted with reproducible OHLCV flags; additionally, requiring `>= 120` trading days in 2026 excludes `9` late-year IPOs and long-suspended tickers plus `60` KSEI equities unmatched on Yahoo Finance.
+
+## What would change my view
+
+If IDX's post-2025 *Papan Pemantauan Khusus* / Full Call Auction reforms or dedicated market-maker incentive programs shifted substantial institutional volume into `D2–D4` mid-caps—pushing Top-50 turnover concentration below `60%` and cutting `D8–D10` dormancy below `5%`—or if regular-board L1 quote data revealed tight spreads on limit-prone mid-caps despite high intraday ranges, the liquidity cliff documented here would narrow materially.
+
+[▶ Simulator](simulator.qmd) · [Story](story.qmd) · [← Study home](index.qmd)
+
+{{< include /_partials/disclaimer.md >}}

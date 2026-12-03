@@ -1,0 +1,633 @@
+{
+  "study_slug": "2027-02-01-idr-credit-spreads",
+  "data_cutoff": "2026-12-01",
+  "window_start": "2021-01-04",
+  "window_end": "2026-12-01",
+  "timezone": "Asia/Jakarta",
+  "synthetic": false,
+  "sources": [
+    {
+      "name": "PHEI Credit Spread Matrix (AAA/AA/A/BBB by tenor 0.1Y-10Y)",
+      "url": "https://www.phei.co.id/Data/Credit-Spread-Matrix",
+      "retrieved_at": "2026-12-03T03:02:43.511453Z",
+      "terms_note": "Public daily spread matrix published by PT Penilai Harga Efek Indonesia (PHEI)."
+    },
+    {
+      "name": "PHEI HPW & IGSYC Sovereign/Corporate Par Yield Curves",
+      "url": "https://www.phei.co.id/Data/HPW-dan-Imbal-Hasil",
+      "retrieved_at": "2026-12-03T03:02:43.517125Z",
+      "terms_note": "Public daily curve snapshot published by PT Penilai Harga Efek Indonesia (PHEI)."
+    },
+    {
+      "name": "PHEI Indonesia Bond Indexes (INDOBeX & ISIX Landing)",
+      "url": "https://www.phei.co.id/Data/Indeks",
+      "retrieved_at": "2026-12-03T03:02:49.367343Z",
+      "terms_note": "Public bond index page published by PHEI."
+    },
+    {
+      "name": "PHEI ICBI (INDOBeX Composite Total Return) 1Y Daily",
+      "url": "https://www.phei.co.id/Data/Indeks#indobex=INDOBex-TR&range=1Y",
+      "retrieved_at": "2026-12-03T03:02:50.323427Z",
+      "terms_note": "Public 12-month daily INDOBeX chart series published by PHEI."
+    },
+    {
+      "name": "PHEI INDOBeX Government Total Return 1Y Daily",
+      "url": "https://www.phei.co.id/Data/Indeks#indobex=INDOBexG-TR&range=1Y",
+      "retrieved_at": "2026-12-03T03:02:51.144760Z",
+      "terms_note": "Public 12-month daily INDOBeX chart series published by PHEI."
+    },
+    {
+      "name": "PHEI INDOBeX Corporate Total Return 1Y Daily",
+      "url": "https://www.phei.co.id/Data/Indeks#indobex=INDOBexC-TR&range=1Y",
+      "retrieved_at": "2026-12-03T03:02:51.956377Z",
+      "terms_note": "Public 12-month daily INDOBeX chart series published by PHEI."
+    },
+    {
+      "name": "PHEI Indonesia Government Sukuk Index TR 1Y Daily",
+      "url": "https://www.phei.co.id/Data/Indeks#isix=INDOBeXSG-TR&range=1Y",
+      "retrieved_at": "2026-12-03T03:02:52.829669Z",
+      "terms_note": "Public 12-month daily ISIX sukuk index series published by PHEI."
+    },
+    {
+      "name": "PHEI Indonesia Corporate Sukuk Index TR 1Y Daily",
+      "url": "https://www.phei.co.id/Data/Indeks#isix=INDOBeXSC-TR&range=1Y",
+      "retrieved_at": "2026-12-03T03:02:53.891892Z",
+      "terms_note": "Public 12-month daily ISIX sukuk index series published by PHEI."
+    },
+    {
+      "name": "PHEI INDOBeX Fact Sheet October 2026",
+      "url": "https://www.phei.co.id/Data/Indeks#indobex_fs_2026_10.pdf",
+      "retrieved_at": "2026-12-03T03:02:54.966032Z",
+      "terms_note": "Public monthly INDOBeX Fact Sheet PDF published by PHEI."
+    },
+    {
+      "name": "PHEI INDOBeX Fact Sheet September 2026",
+      "url": "https://www.phei.co.id/Data/Indeks#indobex_fs_2026_09.pdf",
+      "retrieved_at": "2026-12-03T03:02:56.083836Z",
+      "terms_note": "Public monthly INDOBeX Fact Sheet PDF published by PHEI."
+    },
+    {
+      "name": "PHEI INDOBeX Fact Sheet August 2026",
+      "url": "https://www.phei.co.id/Data/Indeks#indobex_fs_2026_08.pdf",
+      "retrieved_at": "2026-12-03T03:02:57.418841Z",
+      "terms_note": "Public monthly INDOBeX Fact Sheet PDF published by PHEI."
+    },
+    {
+      "name": "Sucorinvest PHEI AAA Corporate Bond Index Fact Sheet October 2026",
+      "url": "https://www.phei.co.id/Data/Indeks#sucor_aaa_fs_2026_10.pdf",
+      "retrieved_at": "2026-12-03T03:02:58.517395Z",
+      "terms_note": "Public monthly INDOBeX Fact Sheet PDF published by PHEI."
+    },
+    {
+      "name": "PEFINDO Default Study Landing Page",
+      "url": "https://www.pefindo.com/default-study",
+      "retrieved_at": "2026-12-03T03:03:03.453859Z",
+      "terms_note": "Public default study landing page published by PT Pemeringkat Efek Indonesia (PEFINDO)."
+    },
+    {
+      "name": "PEFINDO Default Study 2007-2025 Report (PDF)",
+      "url": "https://www.pefindo.com/download/?file=2689934ff2b5561bd1994eb88b286619776949eaf98e380cf1744e5b09927bb9bc73d3847832a86ca92a11903e5b5c1fef2c2846684a7a55a1630a7b8d27fa4eGNdJ9l8LpYq62qzmw34W%2FbYVnaIjPEDICpID3kUsh3m7UUK5ghsOBt3Jn21psVguUQl9LhetZa7KpaWfjgEyQ5P8DziyUSU%3D&preview=1",
+      "retrieved_at": "2026-12-03T03:03:07.871079Z",
+      "terms_note": "Public annual corporate default & rating transition study published by PEFINDO (Aug 2026)."
+    },
+    {
+      "name": "DJPPR Sovereign Benchmark Series Catalog API",
+      "url": "https://api-djppr.kemenkeu.go.id/web/api/v1/page?url=daftarkuotasihargasbnseribenchmarkmingguan",
+      "retrieved_at": "2026-12-03T03:03:07.877667Z",
+      "terms_note": "Public catalog metadata published by DJPPR, Ministry of Finance."
+    },
+    {
+      "name": "DJPPR SUN Benchmark Daily Quotes 2021",
+      "url": "https://api-djppr.kemenkeu.go.id/web/api/v1/media/63899C28-E95E-4984-9EBC-C2E6E0B0A637",
+      "retrieved_at": "2026-12-03T03:03:07.879858Z",
+      "terms_note": "Public primary-dealer benchmark quotes published by DJPPR, Ministry of Finance."
+    },
+    {
+      "name": "DJPPR SUN Benchmark Daily Quotes 2022",
+      "url": "https://api-djppr.kemenkeu.go.id/web/api/v1/media/F75CAB5D-72C9-40D8-9766-E810B27BA24F",
+      "retrieved_at": "2026-12-03T03:03:07.880342Z",
+      "terms_note": "Public primary-dealer benchmark quotes published by DJPPR, Ministry of Finance."
+    },
+    {
+      "name": "DJPPR SUN Benchmark Daily Quotes 2023",
+      "url": "https://api-djppr.kemenkeu.go.id/web/api/v1/media/47013C28-D48E-4049-B083-148147C038A1",
+      "retrieved_at": "2026-12-03T03:03:07.880599Z",
+      "terms_note": "Public primary-dealer benchmark quotes published by DJPPR, Ministry of Finance."
+    },
+    {
+      "name": "DJPPR SUN Benchmark Daily Quotes 2024",
+      "url": "https://api-djppr.kemenkeu.go.id/web/api/v1/media/365E46F3-1E88-4BBF-8FE1-751C9F76A830",
+      "retrieved_at": "2026-12-03T03:03:07.881044Z",
+      "terms_note": "Public primary-dealer benchmark quotes published by DJPPR, Ministry of Finance."
+    },
+    {
+      "name": "DJPPR SUN Benchmark Daily Quotes 2025",
+      "url": "https://api-djppr.kemenkeu.go.id/web/api/v1/media/6AFE5AF2-CD9C-406C-8D0F-9DBCD6DF1830",
+      "retrieved_at": "2026-12-03T03:03:07.881980Z",
+      "terms_note": "Public primary-dealer benchmark quotes published by DJPPR, Ministry of Finance."
+    },
+    {
+      "name": "DJPPR SUN Benchmark Daily Quotes 2026",
+      "url": "https://api-djppr.kemenkeu.go.id/web/api/v1/media/67EFDEC1-4693-4CAB-BF8F-088B61CD17B3",
+      "retrieved_at": "2026-12-03T03:03:07.882825Z",
+      "terms_note": "Public primary-dealer benchmark quotes published by DJPPR, Ministry of Finance."
+    },
+    {
+      "name": "DJPPR SBSN Benchmark Daily Quotes 2022",
+      "url": "https://api-djppr.kemenkeu.go.id/web/api/v1/media/1064E4CE-F8AE-4AD0-80E9-D47FC0B146AB",
+      "retrieved_at": "2026-12-03T03:03:07.883538Z",
+      "terms_note": "Public primary-dealer benchmark quotes published by DJPPR, Ministry of Finance."
+    },
+    {
+      "name": "DJPPR SBSN Benchmark Daily Quotes 2023",
+      "url": "https://api-djppr.kemenkeu.go.id/web/api/v1/media/DD017C83-E1F2-4AFD-81A0-4EEC9443F681",
+      "retrieved_at": "2026-12-03T03:03:07.884390Z",
+      "terms_note": "Public primary-dealer benchmark quotes published by DJPPR, Ministry of Finance."
+    },
+    {
+      "name": "DJPPR SBSN Benchmark Daily Quotes 2024",
+      "url": "https://api-djppr.kemenkeu.go.id/web/api/v1/media/6C9E8B5E-A05B-41A3-91B7-80A08965FB51",
+      "retrieved_at": "2026-12-03T03:03:07.885288Z",
+      "terms_note": "Public primary-dealer benchmark quotes published by DJPPR, Ministry of Finance."
+    },
+    {
+      "name": "DJPPR SBSN Benchmark Daily Quotes 2025",
+      "url": "https://api-djppr.kemenkeu.go.id/web/api/v1/media/904DE3F2-E84B-490B-98A7-C130C440DEC3",
+      "retrieved_at": "2026-12-03T03:03:07.886072Z",
+      "terms_note": "Public primary-dealer benchmark quotes published by DJPPR, Ministry of Finance."
+    },
+    {
+      "name": "DJPPR SBSN Benchmark Daily Quotes 2026",
+      "url": "https://api-djppr.kemenkeu.go.id/web/api/v1/media/8A6D20EB-ACC8-47C8-B1AE-1B3C2C6EE7E8",
+      "retrieved_at": "2026-12-03T03:03:07.886890Z",
+      "terms_note": "Public primary-dealer benchmark quotes published by DJPPR, Ministry of Finance."
+    },
+    {
+      "name": "Yahoo Finance IHSG / Jakarta Composite Index (^JKSE, 2021-2026)",
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/%5EJKSE?period1=1609459200&period2=1796256000&interval=1d",
+      "retrieved_at": "2026-12-03T03:03:11.892669Z",
+      "terms_note": "Public market index series via Yahoo Finance chart API."
+    },
+    {
+      "name": "USD/IDR Daily Reference Rate (2021-2026, ECB via Frankfurter API)",
+      "url": "https://api.frankfurter.app/2021-01-01..2026-12-01?from=USD&to=IDR",
+      "retrieved_at": "2026-12-03T03:03:21.582307Z",
+      "terms_note": "European Central Bank reference rates via api.frankfurter.app."
+    },
+    {
+      "name": "Bank Indonesia BI-Rate Policy Rate History",
+      "url": "https://www.bi.go.id/en/statistik/indikator/bi-rate.aspx",
+      "retrieved_at": "2026-12-03T03:03:21.589062Z",
+      "terms_note": "Public monetary policy rate published by Bank Indonesia."
+    },
+    {
+      "name": "KSEI Static Securities Master (20211230)",
+      "url": "https://www.ksei.co.id/storage/Download/StatisEfek20211230.txt.zip",
+      "retrieved_at": "2026-12-03T03:03:43.790011Z",
+      "terms_note": "Public monthly securities master published by PT Kustodian Sentral Efek Indonesia (KSEI)."
+    },
+    {
+      "name": "KSEI Securities Ownership Balance (20211231)",
+      "url": "https://www.ksei.co.id/storage/Download/BalanceposEfek20211231.zip",
+      "retrieved_at": "2026-12-03T03:03:51.324304Z",
+      "terms_note": "Public monthly investor ownership breakdown published by KSEI."
+    },
+    {
+      "name": "KSEI Static Securities Master (20221230)",
+      "url": "https://www.ksei.co.id/storage/Download/StatisEfek20221230.txt.zip",
+      "retrieved_at": "2026-12-03T03:03:57.633335Z",
+      "terms_note": "Public monthly securities master published by PT Kustodian Sentral Efek Indonesia (KSEI)."
+    },
+    {
+      "name": "KSEI Securities Ownership Balance (20221230)",
+      "url": "https://www.ksei.co.id/storage/Download/BalanceposEfek20221230.zip",
+      "retrieved_at": "2026-12-03T03:04:03.936057Z",
+      "terms_note": "Public monthly investor ownership breakdown published by KSEI."
+    },
+    {
+      "name": "KSEI Static Securities Master (20231229)",
+      "url": "https://www.ksei.co.id/storage/Download/StatisEfek20231229.txt.zip",
+      "retrieved_at": "2026-12-03T03:04:12.167948Z",
+      "terms_note": "Public monthly securities master published by PT Kustodian Sentral Efek Indonesia (KSEI)."
+    },
+    {
+      "name": "KSEI Securities Ownership Balance (20231229)",
+      "url": "https://www.ksei.co.id/storage/Download/BalanceposEfek20231229.zip",
+      "retrieved_at": "2026-12-03T03:04:17.723916Z",
+      "terms_note": "Public monthly investor ownership breakdown published by KSEI."
+    },
+    {
+      "name": "KSEI Static Securities Master (20241230)",
+      "url": "https://www.ksei.co.id/storage/Download/StatisEfek20241230.txt.zip",
+      "retrieved_at": "2026-12-03T03:04:23.502120Z",
+      "terms_note": "Public monthly securities master published by PT Kustodian Sentral Efek Indonesia (KSEI)."
+    },
+    {
+      "name": "KSEI Securities Ownership Balance (20241230)",
+      "url": "https://www.ksei.co.id/storage/Download/BalanceposEfek20241230.zip",
+      "retrieved_at": "2026-12-03T03:04:29.583638Z",
+      "terms_note": "Public monthly investor ownership breakdown published by KSEI."
+    },
+    {
+      "name": "KSEI Static Securities Master (20251230)",
+      "url": "https://www.ksei.co.id/storage/Download/StatisEfek20251230.txt.zip",
+      "retrieved_at": "2026-12-03T03:04:34.740852Z",
+      "terms_note": "Public monthly securities master published by PT Kustodian Sentral Efek Indonesia (KSEI)."
+    },
+    {
+      "name": "KSEI Securities Ownership Balance (20251230)",
+      "url": "https://www.ksei.co.id/storage/Download/BalanceposEfek20251230.zip",
+      "retrieved_at": "2026-12-03T03:04:41.260569Z",
+      "terms_note": "Public monthly investor ownership breakdown published by KSEI."
+    },
+    {
+      "name": "KSEI Static Securities Master (20261130)",
+      "url": "https://www.ksei.co.id/storage/Download/StatisEfek20261130.txt.zip",
+      "retrieved_at": "2026-12-03T03:04:45.714161Z",
+      "terms_note": "Public monthly securities master published by PT Kustodian Sentral Efek Indonesia (KSEI)."
+    },
+    {
+      "name": "KSEI Securities Ownership Balance (20261130)",
+      "url": "https://www.ksei.co.id/storage/Download/BalanceposEfek20261130.zip",
+      "retrieved_at": "2026-12-03T03:04:52.478981Z",
+      "terms_note": "Public monthly investor ownership breakdown published by KSEI."
+    }
+  ],
+  "files": [
+    {
+      "path": "credit_spread_matrix.parquet",
+      "sha256": "994ca001acc8a410ad0d1fd48728fd35bd254dbe4dea2d05de709eec642bcb88",
+      "rows": 44,
+      "columns": [
+        "snapshot_date",
+        "tenor_y",
+        "rating",
+        "spread_bps",
+        "igsyc_yield_pct",
+        "igsyc_yest_pct",
+        "corp_yield_pct",
+        "horizon_y",
+        "pefindo_cum_pd_pct",
+        "pefindo_ann_pd_pct",
+        "be_ann_pd_r40_pct",
+        "indobex_n_bonds",
+        "indobex_mv_rp_t",
+        "indobex_corp_share_pct",
+        "indobex_avg_dur",
+        "indobex_avg_ytm_pct"
+      ]
+    },
+    {
+      "path": "credit_spread_matrix.csv",
+      "sha256": "d1c9884b84c1d51103a70f6a6b6b8dfbd26ed94987ce88258b201655aac74484",
+      "rows": 44,
+      "columns": [
+        "snapshot_date",
+        "tenor_y",
+        "rating",
+        "spread_bps",
+        "igsyc_yield_pct",
+        "igsyc_yest_pct",
+        "corp_yield_pct",
+        "horizon_y",
+        "pefindo_cum_pd_pct",
+        "pefindo_ann_pd_pct",
+        "be_ann_pd_r40_pct",
+        "indobex_n_bonds",
+        "indobex_mv_rp_t",
+        "indobex_corp_share_pct",
+        "indobex_avg_dur",
+        "indobex_avg_ytm_pct"
+      ]
+    },
+    {
+      "path": "breakeven_default_table.parquet",
+      "sha256": "bf79845c90f7624f258a9b3c057dc7d1ca57de276169dad7f33c87a06db645a3",
+      "rows": 144,
+      "columns": [
+        "rating",
+        "tenor_y",
+        "recovery_pct",
+        "spread_bps",
+        "igsyc_yield_pct",
+        "corp_yield_pct",
+        "breakeven_ann_pd_pct",
+        "breakeven_cum_pd_pct",
+        "pefindo_ann_pd_pct",
+        "pefindo_cum_pd_pct",
+        "empirical_el_bps",
+        "after_tax_pickup_bps",
+        "net_spread_over_el_bps"
+      ]
+    },
+    {
+      "path": "breakeven_default_table.csv",
+      "sha256": "e5f68d1d9a9412d2534f44f7cf49144a6db07d185187b8fb3dd156ecbc8ba9c1",
+      "rows": 144,
+      "columns": [
+        "rating",
+        "tenor_y",
+        "recovery_pct",
+        "spread_bps",
+        "igsyc_yield_pct",
+        "corp_yield_pct",
+        "breakeven_ann_pd_pct",
+        "breakeven_cum_pd_pct",
+        "pefindo_ann_pd_pct",
+        "pefindo_cum_pd_pct",
+        "empirical_el_bps",
+        "after_tax_pickup_bps",
+        "net_spread_over_el_bps"
+      ]
+    },
+    {
+      "path": "pefindo_default_rates.parquet",
+      "sha256": "34286523143cee273136085c881bb2912719fb66088d6739fd630d7296971bde",
+      "rows": 50,
+      "columns": [
+        "rating",
+        "horizon_y",
+        "marginal_pd_pct",
+        "cum_pd_pct",
+        "ann_pd_pct",
+        "source_sample"
+      ]
+    },
+    {
+      "path": "pefindo_default_rates.csv",
+      "sha256": "b71e449a87a141292a4d925efb7db5302e53eb9c381df5eaacee378ce07ac5e7",
+      "rows": 50,
+      "columns": [
+        "rating",
+        "horizon_y",
+        "marginal_pd_pct",
+        "cum_pd_pct",
+        "ann_pd_pct",
+        "source_sample"
+      ]
+    },
+    {
+      "path": "pefindo_transition_2025.parquet",
+      "sha256": "539a922de32a3d4f3a17c27c7cf503d70b3bb9572c4677f9b32224d858d86930",
+      "rows": 28,
+      "columns": [
+        "study_year",
+        "basis",
+        "from_rating",
+        "pool_size",
+        "to_aaa_pct",
+        "to_aa_pct",
+        "to_a_pct",
+        "to_bbb_pct",
+        "to_bb_pct",
+        "to_b_pct",
+        "to_ccc_pct",
+        "to_d_pct",
+        "to_nr_pct"
+      ]
+    },
+    {
+      "path": "pefindo_transition_2025.csv",
+      "sha256": "2aed6cc6bd518afcfb565ff8bea26691d3cd96f77b2bab464fbc5b8cef5d2b22",
+      "rows": 28,
+      "columns": [
+        "study_year",
+        "basis",
+        "from_rating",
+        "pool_size",
+        "to_aaa_pct",
+        "to_aa_pct",
+        "to_a_pct",
+        "to_bbb_pct",
+        "to_bb_pct",
+        "to_b_pct",
+        "to_ccc_pct",
+        "to_d_pct",
+        "to_nr_pct"
+      ]
+    },
+    {
+      "path": "indobex_rating_profile.parquet",
+      "sha256": "bd97e41244240023e3064a82f6621eab960ed4af3c6cb4d668877f9352088974",
+      "rows": 12,
+      "columns": [
+        "group_type",
+        "segment",
+        "as_of_date",
+        "n_bonds",
+        "market_value_rp_b",
+        "market_value_rp_t",
+        "icbi_weight_pct",
+        "avg_coupon_pct",
+        "avg_ytm_pct",
+        "avg_tenure_days",
+        "avg_tenure_y",
+        "avg_duration",
+        "avg_convexity",
+        "corp_share_pct"
+      ]
+    },
+    {
+      "path": "indobex_rating_profile.csv",
+      "sha256": "698b782012981d3c0482a3faf9f8e762ca3903cfe323be30cdbeb43ab225ec1a",
+      "rows": 12,
+      "columns": [
+        "group_type",
+        "segment",
+        "as_of_date",
+        "n_bonds",
+        "market_value_rp_b",
+        "market_value_rp_t",
+        "icbi_weight_pct",
+        "avg_coupon_pct",
+        "avg_ytm_pct",
+        "avg_tenure_days",
+        "avg_tenure_y",
+        "avg_duration",
+        "avg_convexity",
+        "corp_share_pct"
+      ]
+    },
+    {
+      "path": "indobex_daily.parquet",
+      "sha256": "f71daa3c3f507b75cf9334f791d2e8b4170af46b67c20b7a01642de775d4bced",
+      "rows": 365,
+      "columns": [
+        "date",
+        "icbi",
+        "indobex_govt",
+        "indobex_corp",
+        "isix_govt",
+        "isix_corp",
+        "cum_govt_pct",
+        "cum_corp_pct",
+        "cum_icbi_pct",
+        "cum_isix_govt_pct",
+        "cum_isix_corp_pct",
+        "dd_govt_pct",
+        "dd_corp_pct",
+        "cum_excess_pct",
+        "cum_isix_excess_pct",
+        "y_2y",
+        "y_5y",
+        "y_10y",
+        "slope_2s10s_bps",
+        "jkse_close",
+        "jkse_ret_pct",
+        "jkse_dd_pct",
+        "usdidr",
+        "bi_rate_pct",
+        "ret_govt_bps",
+        "ret_corp_bps",
+        "excess_corp_govt_bps",
+        "dy10_bps",
+        "dfx_pct"
+      ]
+    },
+    {
+      "path": "indobex_daily.csv",
+      "sha256": "8d0fc44562935853f7e9d9f1a7d79015d7183b1cf31aa02933ba3f279caf4fbb",
+      "rows": 365,
+      "columns": [
+        "date",
+        "icbi",
+        "indobex_govt",
+        "indobex_corp",
+        "isix_govt",
+        "isix_corp",
+        "cum_govt_pct",
+        "cum_corp_pct",
+        "cum_icbi_pct",
+        "cum_isix_govt_pct",
+        "cum_isix_corp_pct",
+        "dd_govt_pct",
+        "dd_corp_pct",
+        "cum_excess_pct",
+        "cum_isix_excess_pct",
+        "y_2y",
+        "y_5y",
+        "y_10y",
+        "slope_2s10s_bps",
+        "jkse_close",
+        "jkse_ret_pct",
+        "jkse_dd_pct",
+        "usdidr",
+        "bi_rate_pct",
+        "ret_govt_bps",
+        "ret_corp_bps",
+        "excess_corp_govt_bps",
+        "dy10_bps",
+        "dfx_pct"
+      ]
+    },
+    {
+      "path": "stress_betas.parquet",
+      "sha256": "09c882816f023f8c02c6c56b6a45940213b7fed23d8006f2505b33bccae4023b",
+      "rows": 24,
+      "columns": [
+        "frequency",
+        "dependent",
+        "factor",
+        "unit",
+        "n_obs",
+        "beta",
+        "se_hc3",
+        "t_stat",
+        "p_value",
+        "r2"
+      ]
+    },
+    {
+      "path": "stress_betas.csv",
+      "sha256": "0bc53d29cbbe73cf393adc4f323c1018bcadedf68e33b1d4cde504e8478f5dfb",
+      "rows": 24,
+      "columns": [
+        "frequency",
+        "dependent",
+        "factor",
+        "unit",
+        "n_obs",
+        "beta",
+        "se_hc3",
+        "t_stat",
+        "p_value",
+        "r2"
+      ]
+    },
+    {
+      "path": "corp_bond_universe.parquet",
+      "sha256": "6668c729a80e0df566d52184aae0dc093bc9d9b1830e35ce15c9ddef103bc749",
+      "rows": 1376,
+      "columns": [
+        "code",
+        "issuer",
+        "sector",
+        "is_financial",
+        "listing_date",
+        "maturity_date",
+        "issue_year",
+        "issue_quarter",
+        "orig_tenor_y",
+        "tenor_bucket",
+        "coupon_pct",
+        "matched_sbn_pct",
+        "primary_spread_bps",
+        "orig_amt_rp_b",
+        "curr_amt_rp_b",
+        "status"
+      ]
+    },
+    {
+      "path": "corp_bond_universe.csv",
+      "sha256": "d3644ce3ccf8877e0c8065b806ec99447d3a182b733725c2c3ae0993b5a0090c",
+      "rows": 1376,
+      "columns": [
+        "code",
+        "issuer",
+        "sector",
+        "is_financial",
+        "listing_date",
+        "maturity_date",
+        "issue_year",
+        "issue_quarter",
+        "orig_tenor_y",
+        "tenor_bucket",
+        "coupon_pct",
+        "matched_sbn_pct",
+        "primary_spread_bps",
+        "orig_amt_rp_b",
+        "curr_amt_rp_b",
+        "status"
+      ]
+    },
+    {
+      "path": "holder_breakdown.parquet",
+      "sha256": "84bc35be0e646569586ef9d3e2b7972ec7d106a5a893dc5c1bafad80bcc67035",
+      "rows": 120,
+      "columns": [
+        "snapshot_date",
+        "asset_class",
+        "holder_type",
+        "n_securities",
+        "amount_rp_t",
+        "total_rp_t",
+        "share_pct"
+      ]
+    },
+    {
+      "path": "holder_breakdown.csv",
+      "sha256": "0351e5f7d1bc0502578aecb0bf9b2b382541264719b68e71df0226b612aa8fca",
+      "rows": 120,
+      "columns": [
+        "snapshot_date",
+        "asset_class",
+        "holder_type",
+        "n_securities",
+        "amount_rp_t",
+        "total_rp_t",
+        "share_pct"
+      ]
+    }
+  ],
+  "notes": "Public PHEI Credit Spread Matrix & HPW curves reflect PHEI's live snapshot (2026-12-03, as public PHEI gates multi-year historical ICBYC daily rating curves behind subscription). Historical series combine: (1) PHEI 1Y daily INDOBeX & ISIX Corporate vs Government Total Return (2025-12-02 to 2026-12-01), (2) PHEI October 2026 INDOBeX Fact Sheet rating/sector weights, (3) PEFINDO Default Study (2007-2025, Aug 2026) empirical cumulative default & 2025 transition rates, (4) KSEI StatisEfek & BalanceposEfek corporate bond universe (2021-2026) paired with DJPPR Nelson-Siegel sovereign yields for primary-market new-issue spreads, and (5) ^JKSE, BI Rate, and ECB USD/IDR."
+}

@@ -1,0 +1,321 @@
+{
+  "study_slug": "2027-02-05-ihsg-equity-risk-premium",
+  "data_cutoff": "2026-11-30",
+  "window_start": "2010-01-04",
+  "window_end": "2026-11-30",
+  "timezone": "Asia/Jakarta",
+  "synthetic": false,
+  "sources": [
+    {
+      "name": "DJPPR Sovereign Benchmark Series Catalog API",
+      "url": "https://api-djppr.kemenkeu.go.id/web/api/v1/page?url=daftarkuotasihargasbnseribenchmarkmingguan",
+      "retrieved_at": "2026-12-03T03:17:14.722727Z",
+      "terms_note": "Public catalog metadata published by DJPPR, Ministry of Finance."
+    },
+    {
+      "name": "DJPPR SUN Benchmark Daily Quotes 2010 - 2015",
+      "url": "https://api-djppr.kemenkeu.go.id/web/api/v1/media/05F00F8F-9246-48F8-BB49-FE32E16A4382",
+      "retrieved_at": "2026-12-03T03:17:14.723589Z",
+      "terms_note": "Public primary-dealer benchmark quotes published by DJPPR, Ministry of Finance."
+    },
+    {
+      "name": "DJPPR SUN Benchmark Daily Quotes 2016 (per 30 Desember 2016)",
+      "url": "https://api-djppr.kemenkeu.go.id/web/api/v1/media/510A426F-8734-4F59-8C52-A55CF116E362",
+      "retrieved_at": "2026-12-03T03:17:14.723621Z",
+      "terms_note": "Public primary-dealer benchmark quotes published by DJPPR, Ministry of Finance."
+    },
+    {
+      "name": "DJPPR SUN Benchmark Daily Quotes 2017 (per 29 Desember 2017)",
+      "url": "https://api-djppr.kemenkeu.go.id/web/api/v1/media/FA998AF4-B1CF-46C4-ABEB-1125E5EB3B93",
+      "retrieved_at": "2026-12-03T03:17:14.723644Z",
+      "terms_note": "Public primary-dealer benchmark quotes published by DJPPR, Ministry of Finance."
+    },
+    {
+      "name": "DJPPR SUN Benchmark Daily Quotes 2018 (per 31 Desember 2018)",
+      "url": "https://api-djppr.kemenkeu.go.id/web/api/v1/media/2E9DC75A-2921-4980-8818-9A9A71EB57E7",
+      "retrieved_at": "2026-12-03T03:17:14.723664Z",
+      "terms_note": "Public primary-dealer benchmark quotes published by DJPPR, Ministry of Finance."
+    },
+    {
+      "name": "DJPPR SUN Benchmark Daily Quotes 2019 (per 31 Desember 2019)",
+      "url": "https://api-djppr.kemenkeu.go.id/web/api/v1/media/84D2E746-5192-49B5-BEB5-AA5BEDFE01FB",
+      "retrieved_at": "2026-12-03T03:17:14.723684Z",
+      "terms_note": "Public primary-dealer benchmark quotes published by DJPPR, Ministry of Finance."
+    },
+    {
+      "name": "DJPPR SUN Benchmark Daily Quotes 2020 (per 30 Desember 2020)",
+      "url": "https://api-djppr.kemenkeu.go.id/web/api/v1/media/66FFCA7E-BABF-42C3-9E09-BD53B78E67E2",
+      "retrieved_at": "2026-12-03T03:17:14.723702Z",
+      "terms_note": "Public primary-dealer benchmark quotes published by DJPPR, Ministry of Finance."
+    },
+    {
+      "name": "DJPPR SUN Benchmark Daily Quotes 2021 (per 30 Desember 2021)",
+      "url": "https://api-djppr.kemenkeu.go.id/web/api/v1/media/63899C28-E95E-4984-9EBC-C2E6E0B0A637",
+      "retrieved_at": "2026-12-03T03:17:14.723719Z",
+      "terms_note": "Public primary-dealer benchmark quotes published by DJPPR, Ministry of Finance."
+    },
+    {
+      "name": "DJPPR SUN Benchmark Daily Quotes 2022 (per 30 Desember 2022)",
+      "url": "https://api-djppr.kemenkeu.go.id/web/api/v1/media/F75CAB5D-72C9-40D8-9766-E810B27BA24F",
+      "retrieved_at": "2026-12-03T03:17:14.723741Z",
+      "terms_note": "Public primary-dealer benchmark quotes published by DJPPR, Ministry of Finance."
+    },
+    {
+      "name": "DJPPR SUN Benchmark Daily Quotes 2023 (per 29 Desember 2023)",
+      "url": "https://api-djppr.kemenkeu.go.id/web/api/v1/media/47013C28-D48E-4049-B083-148147C038A1",
+      "retrieved_at": "2026-12-03T03:17:14.723757Z",
+      "terms_note": "Public primary-dealer benchmark quotes published by DJPPR, Ministry of Finance."
+    },
+    {
+      "name": "DJPPR SUN Benchmark Daily Quotes 2024 (per 31 Desember 2024)",
+      "url": "https://api-djppr.kemenkeu.go.id/web/api/v1/media/365E46F3-1E88-4BBF-8FE1-751C9F76A830",
+      "retrieved_at": "2026-12-03T03:17:14.723772Z",
+      "terms_note": "Public primary-dealer benchmark quotes published by DJPPR, Ministry of Finance."
+    },
+    {
+      "name": "DJPPR SUN Benchmark Daily Quotes 2025 (per 31 Desember 2025)",
+      "url": "https://api-djppr.kemenkeu.go.id/web/api/v1/media/6AFE5AF2-CD9C-406C-8D0F-9DBCD6DF1830",
+      "retrieved_at": "2026-12-03T03:17:14.723787Z",
+      "terms_note": "Public primary-dealer benchmark quotes published by DJPPR, Ministry of Finance."
+    },
+    {
+      "name": "DJPPR SUN Benchmark Daily Quotes 2026 (per 27 November 2026)",
+      "url": "https://api-djppr.kemenkeu.go.id/web/api/v1/media/67EFDEC1-4693-4CAB-BF8F-088B61CD17B3",
+      "retrieved_at": "2026-12-03T03:17:14.723801Z",
+      "terms_note": "Public primary-dealer benchmark quotes published by DJPPR, Ministry of Finance."
+    },
+    {
+      "name": "Yahoo Finance IHSG (^JKSE) Daily Prices (2010–2026)",
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/%5EJKSE?period1=1262304000&period2=1796169600&interval=1d",
+      "retrieved_at": "2026-12-03T03:17:14.723835Z",
+      "terms_note": "Public market index OHLCV via Yahoo Finance chart API."
+    },
+    {
+      "name": "Yahoo Finance iShares MSCI Indonesia ETF (EIDO) Daily Prices & Dividends (2010–2026)",
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/EIDO?period1=1262304000&period2=1796169600&interval=1d&events=div",
+      "retrieved_at": "2026-12-03T03:17:14.723850Z",
+      "terms_note": "Public ETF prices and dividend distribution events via Yahoo Finance chart API."
+    },
+    {
+      "name": "WorldPERatio Indonesia Monthly Trailing P/E Ratio (MSCI Indonesia / EIDO, 1995–2026)",
+      "url": "https://worldperatio.com/area/indonesia/",
+      "retrieved_at": "2026-12-03T03:17:14.723864Z",
+      "terms_note": "Public historical market P/E dataset tracking MSCI Indonesia / EIDO."
+    },
+    {
+      "name": "iShares MSCI Indonesia ETF (EIDO) Official Product Characteristics Snapshot",
+      "url": "https://www.ishares.com/us/products/239661/ishares-msci-indonesia-etf",
+      "retrieved_at": "2026-12-03T03:17:14.723877Z",
+      "terms_note": "Public ETF product page published by BlackRock / iShares for cutoff P/E and DY verification."
+    },
+    {
+      "name": "NYU Stern Damodaran Country Default Spreads & Risk Premiums (ctryprem.xlsx)",
+      "url": "https://www.stern.nyu.edu/~adamodar/pc/datasets/ctryprem.xlsx",
+      "retrieved_at": "2026-12-03T03:17:14.723890Z",
+      "terms_note": "Public academic dataset published by Prof. Aswath Damodaran, NYU Stern."
+    },
+    {
+      "name": "ECB/Frankfurter USD/IDR Daily Reference Rate (Nov 2026 cutoff)",
+      "url": "https://api.frankfurter.app/2026-11-01..2026-11-30?from=USD&to=IDR",
+      "retrieved_at": "2026-12-03T03:17:33.121430Z",
+      "terms_note": "European Central Bank reference rates via api.frankfurter.app (open public data)."
+    },
+    {
+      "name": "Bank Indonesia BI-Rate Policy Rate History (2016–2026)",
+      "url": "https://www.bi.go.id/en/statistik/indikator/bi-rate.aspx",
+      "retrieved_at": "2026-12-03T03:17:33.121497Z",
+      "terms_note": "Public monetary policy rate published by Bank Indonesia."
+    },
+    {
+      "name": "Bank Indonesia Monthly CPI Inflation YoY (2009–2026)",
+      "url": "https://www.bi.go.id/en/statistik/indikator/data-inflasi.aspx",
+      "retrieved_at": "2026-12-03T03:17:33.121957Z",
+      "terms_note": "Public monthly headline YoY CPI inflation published by Bank Indonesia."
+    },
+    {
+      "name": "KSEI Monthly Securities Balance & Ownership Registry (BalanceposEfek20261130.zip)",
+      "url": "https://www.ksei.co.id/storage/Download/BalanceposEfek20261130.zip",
+      "retrieved_at": "2026-12-03T03:17:33.121998Z",
+      "terms_note": "Public monthly central securities depository registry published by KSEI."
+    },
+    {
+      "name": "Yahoo Finance Top-35 IDX Equity Prices, Dividends & Net Income (BBCA..MORA)",
+      "url": "https://query1.finance.yahoo.com/ws/fundamentals-timeseries/v1/finance/timeseries/{CODE}.JK",
+      "retrieved_at": "2026-12-03T03:17:33.133925Z",
+      "terms_note": "Public market price, dividend, and financial statement series via Yahoo Finance API."
+    }
+  ],
+  "files": [
+    {
+      "path": "erp_monthly.parquet",
+      "sha256": "318393417e553f5d84c1bb75cda007cded7e40b0edb89460b32e85173267c19c",
+      "rows": 203,
+      "columns": [
+        "year_month",
+        "date",
+        "ihsg_close",
+        "ihsg_trailing_12m_ret_pct",
+        "ihsg_fwd_12m_ret_pct",
+        "pe_trailing",
+        "sbn_date",
+        "sbn_10y_pct",
+        "sbn_10y_mavg_pct",
+        "eido_close",
+        "eido_div_12m_usd",
+        "dividend_yield_pct",
+        "cpi_yoy_pct",
+        "bi_rate_pct",
+        "earnings_yield_pct",
+        "erp_pct",
+        "erp_bps",
+        "div_spread_pct",
+        "div_spread_bps",
+        "real_earnings_yield_pct",
+        "real_sbn_10y_pct",
+        "real_erp_pct",
+        "erp_percentile",
+        "erp_quintile"
+      ]
+    },
+    {
+      "path": "erp_monthly.csv",
+      "sha256": "f3fa496aef350cccf4c6703dd883958a177a6d812bfa27726b56276326776711",
+      "rows": 203,
+      "columns": [
+        "year_month",
+        "date",
+        "ihsg_close",
+        "ihsg_trailing_12m_ret_pct",
+        "ihsg_fwd_12m_ret_pct",
+        "pe_trailing",
+        "sbn_date",
+        "sbn_10y_pct",
+        "sbn_10y_mavg_pct",
+        "eido_close",
+        "eido_div_12m_usd",
+        "dividend_yield_pct",
+        "cpi_yoy_pct",
+        "bi_rate_pct",
+        "earnings_yield_pct",
+        "erp_pct",
+        "erp_bps",
+        "div_spread_pct",
+        "div_spread_bps",
+        "real_earnings_yield_pct",
+        "real_sbn_10y_pct",
+        "real_erp_pct",
+        "erp_percentile",
+        "erp_quintile"
+      ]
+    },
+    {
+      "path": "erp_quintiles.parquet",
+      "sha256": "fd0b7f1532d518ed441cb18bb46a8c130d13b432d897b0dc004a5cf6ddf2db50",
+      "rows": 10,
+      "columns": [
+        "metric",
+        "quintile_rank",
+        "quintile_label",
+        "n_months",
+        "spread_min_pct",
+        "spread_max_pct",
+        "spread_median_pct",
+        "fwd_12m_mean_pct",
+        "fwd_12m_nw_se_pct",
+        "fwd_12m_ci95_lo_pct",
+        "fwd_12m_ci95_hi_pct",
+        "fwd_12m_median_pct",
+        "fwd_12m_p25_pct",
+        "fwd_12m_p75_pct",
+        "fwd_12m_win_rate_pct"
+      ]
+    },
+    {
+      "path": "erp_quintiles.csv",
+      "sha256": "9ff145f712643adebf3cc3b420c864ee8b7e6829cc0146184c7539b057fef5f6",
+      "rows": 10,
+      "columns": [
+        "metric",
+        "quintile_rank",
+        "quintile_label",
+        "n_months",
+        "spread_min_pct",
+        "spread_max_pct",
+        "spread_median_pct",
+        "fwd_12m_mean_pct",
+        "fwd_12m_nw_se_pct",
+        "fwd_12m_ci95_lo_pct",
+        "fwd_12m_ci95_hi_pct",
+        "fwd_12m_median_pct",
+        "fwd_12m_p25_pct",
+        "fwd_12m_p75_pct",
+        "fwd_12m_win_rate_pct"
+      ]
+    },
+    {
+      "path": "constituent_valuations.parquet",
+      "sha256": "7dbc452ea037c00a50f399f4c2ad6a7777220673edd40050952e97bfb70c7cf9",
+      "rows": 35,
+      "columns": [
+        "rank",
+        "code",
+        "price_idr",
+        "shares_b",
+        "market_cap_t",
+        "net_income_ttm_t",
+        "reporting_ccy",
+        "ni_basis",
+        "pe_ttm",
+        "earnings_yield_pct",
+        "div_12m_idr",
+        "dividend_yield_pct",
+        "foreign_share_pct",
+        "weight_top35_pct"
+      ]
+    },
+    {
+      "path": "constituent_valuations.csv",
+      "sha256": "3f2e6c7dddb6abd9b0189c23ef75400dc9a5a1a86d1a3001a53f619796dc5333",
+      "rows": 35,
+      "columns": [
+        "rank",
+        "code",
+        "price_idr",
+        "shares_b",
+        "market_cap_t",
+        "net_income_ttm_t",
+        "reporting_ccy",
+        "ni_basis",
+        "pe_ttm",
+        "earnings_yield_pct",
+        "div_12m_idr",
+        "dividend_yield_pct",
+        "foreign_share_pct",
+        "weight_top35_pct"
+      ]
+    },
+    {
+      "path": "erp_summary.parquet",
+      "sha256": "5731dc7e6c1a9873c797f32e2f07550239620c5d24b4dab1b2c52939f01563cb",
+      "rows": 38,
+      "columns": [
+        "metric",
+        "value",
+        "unit",
+        "note"
+      ]
+    },
+    {
+      "path": "erp_summary.csv",
+      "sha256": "39e5a88f31555743eec0ac26f028c3ece3302e82887c0f5bb5164d4f5d0448b8",
+      "rows": 38,
+      "columns": [
+        "metric",
+        "value",
+        "unit",
+        "note"
+      ]
+    }
+  ],
+  "notes": "17-year monthly Indonesian Equity Risk Premium panel (2010-01 to 2026-11, 203 months). 10Y SBN yield is month-end DJPPR primary-dealer SUN benchmark quotes (2010-2024 XLSX, 2025-2026 PDF). IHSG (^JKSE) closes and forward/trailing 12M price returns from Yahoo Finance. Equity trailing P/E (MSCI Indonesia / EIDO proxy) from WorldPERatio cross-verified against iShares EIDO product page (9.28x P/E) and bottom-up KSEI/Yahoo Top-35 IDX constituent valuations (USD reporters converted at ECB/Frankfurter Nov 2026 USD/IDR). Dividend yield is rolling 12M trailing EIDO distributions / price (2011-05 to 2026-11, matching iShares Oct 2026 4.09% within 2 bps). Real yields subtract BI monthly headline CPI YoY (2010-01 to 2026-09). Quintile means and regressions report Newey-West (lag=12) HAC standard errors."
+}

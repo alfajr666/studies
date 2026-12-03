@@ -1,0 +1,553 @@
+{
+  "study_slug": "2027-01-08-idx-foreign-flow-regimes",
+  "data_cutoff": "2026-11-30",
+  "window_start": "2021-01-01",
+  "window_end": "2026-11-30",
+  "timezone": "Asia/Jakarta",
+  "synthetic": false,
+  "sources": [
+    {
+      "name": "KSEI Monthly Securities Ownership (BalanceposEfek, 72 monthly ZIPs: 20201230–20261130)",
+      "url": "https://www.ksei.co.id/id/publikasi/data-dan-statistik/kepemilikan-efek",
+      "retrieved_at": "2026-12-03T02:58:42.153713Z",
+      "terms_note": "Public statistical download from PT KSEI (BalanceposEfekYYYYMMDD.zip); attribution to PT KSEI."
+    },
+    {
+      "name": "KSEI Monthly Static Securities Data (StatisEfek, 72 monthly ZIPs: 20201230–20261130)",
+      "url": "https://www.ksei.co.id/id/publikasi/data-dan-statistik/statik-efek",
+      "retrieved_at": "2026-12-03T02:58:42.153737Z",
+      "terms_note": "Public statistical download from PT KSEI (StatisEfekYYYYMMDD.txt.zip); attribution to PT KSEI."
+    },
+    {
+      "name": "DJPPR SBN Ownership Daily 2020 (XLSX)",
+      "url": "https://api-djppr.kemenkeu.go.id/web/api/v1/media/BB865060-7790-46A6-AC04-2AB6B0DDBD88",
+      "retrieved_at": "2026-12-03T02:58:42.159608Z",
+      "terms_note": "Public SBN ownership data published by DJPPR, Ministry of Finance of the Republic of Indonesia."
+    },
+    {
+      "name": "DJPPR SBN Ownership Daily 2021 (XLSX)",
+      "url": "https://api-djppr.kemenkeu.go.id/web/api/v1/media/C8530C7E-2C06-4D27-A571-D1A9417B683A",
+      "retrieved_at": "2026-12-03T02:58:42.159638Z",
+      "terms_note": "Public SBN ownership data published by DJPPR, Ministry of Finance of the Republic of Indonesia."
+    },
+    {
+      "name": "DJPPR SBN Ownership Daily 2022 (XLSX)",
+      "url": "https://api-djppr.kemenkeu.go.id/web/api/v1/media/482356CB-E592-4F53-B7B3-B337A8E59392",
+      "retrieved_at": "2026-12-03T02:58:42.159654Z",
+      "terms_note": "Public SBN ownership data published by DJPPR, Ministry of Finance of the Republic of Indonesia."
+    },
+    {
+      "name": "DJPPR SBN Ownership Daily 2023 (XLSX)",
+      "url": "https://api-djppr.kemenkeu.go.id/web/api/v1/media/624C824E-AB0E-450E-9FD2-1782350DE0AB",
+      "retrieved_at": "2026-12-03T02:58:42.159667Z",
+      "terms_note": "Public SBN ownership data published by DJPPR, Ministry of Finance of the Republic of Indonesia."
+    },
+    {
+      "name": "DJPPR SBN Ownership Daily 2024 (XLSX)",
+      "url": "https://api-djppr.kemenkeu.go.id/web/api/v1/media/B2E477EE-E69E-4B94-A643-E31D928EE80A",
+      "retrieved_at": "2026-12-03T02:58:42.159680Z",
+      "terms_note": "Public SBN ownership data published by DJPPR, Ministry of Finance of the Republic of Indonesia."
+    },
+    {
+      "name": "DJPPR SBN Ownership Daily 2025-01 (PDF)",
+      "url": "https://api-djppr.kemenkeu.go.id/web/api/v1/media/863CD8EA-3EA2-4FFF-8C76-973A576F4B87",
+      "retrieved_at": "2026-12-03T02:58:42.159692Z",
+      "terms_note": "Public SBN ownership data published by DJPPR, Ministry of Finance of the Republic of Indonesia."
+    },
+    {
+      "name": "DJPPR SBN Ownership Daily 2025-02 (PDF)",
+      "url": "https://api-djppr.kemenkeu.go.id/web/api/v1/media/FECE56B8-4157-4220-9D7E-C97B34DDE564",
+      "retrieved_at": "2026-12-03T02:58:42.159706Z",
+      "terms_note": "Public SBN ownership data published by DJPPR, Ministry of Finance of the Republic of Indonesia."
+    },
+    {
+      "name": "DJPPR SBN Ownership Daily 2025-03 (PDF)",
+      "url": "https://api-djppr.kemenkeu.go.id/web/api/v1/media/9307F479-B643-42D1-A23F-898ABD5017F8",
+      "retrieved_at": "2026-12-03T02:58:42.159727Z",
+      "terms_note": "Public SBN ownership data published by DJPPR, Ministry of Finance of the Republic of Indonesia."
+    },
+    {
+      "name": "DJPPR SBN Ownership Daily 2025-04 (PDF)",
+      "url": "https://api-djppr.kemenkeu.go.id/web/api/v1/media/019C973C-BF6F-4812-B591-BEA305CB52D4",
+      "retrieved_at": "2026-12-03T02:58:42.159751Z",
+      "terms_note": "Public SBN ownership data published by DJPPR, Ministry of Finance of the Republic of Indonesia."
+    },
+    {
+      "name": "DJPPR SBN Ownership Daily 2025-05 (PDF)",
+      "url": "https://api-djppr.kemenkeu.go.id/web/api/v1/media/DBE2DE67-0459-4A4E-B55B-39FBD041C8BA",
+      "retrieved_at": "2026-12-03T02:58:42.159782Z",
+      "terms_note": "Public SBN ownership data published by DJPPR, Ministry of Finance of the Republic of Indonesia."
+    },
+    {
+      "name": "DJPPR SBN Ownership Daily 2025-06 (PDF)",
+      "url": "https://api-djppr.kemenkeu.go.id/web/api/v1/media/A991A80E-158E-48ED-8024-1AA050B18E80",
+      "retrieved_at": "2026-12-03T02:58:42.159806Z",
+      "terms_note": "Public SBN ownership data published by DJPPR, Ministry of Finance of the Republic of Indonesia."
+    },
+    {
+      "name": "DJPPR SBN Ownership Daily 2025-07 (PDF)",
+      "url": "https://api-djppr.kemenkeu.go.id/web/api/v1/media/4FD8260B-742C-42A6-ACAE-844A2845B65B",
+      "retrieved_at": "2026-12-03T02:58:42.159834Z",
+      "terms_note": "Public SBN ownership data published by DJPPR, Ministry of Finance of the Republic of Indonesia."
+    },
+    {
+      "name": "DJPPR SBN Ownership Daily 2025-08 (PDF)",
+      "url": "https://api-djppr.kemenkeu.go.id/web/api/v1/media/294358E4-3282-44F7-BE27-772B66430BD8",
+      "retrieved_at": "2026-12-03T02:58:42.159867Z",
+      "terms_note": "Public SBN ownership data published by DJPPR, Ministry of Finance of the Republic of Indonesia."
+    },
+    {
+      "name": "DJPPR SBN Ownership Daily 2025-09 (PDF)",
+      "url": "https://api-djppr.kemenkeu.go.id/web/api/v1/media/8474F1AE-B6BA-4C30-8D51-8417732C15E8",
+      "retrieved_at": "2026-12-03T02:58:42.159888Z",
+      "terms_note": "Public SBN ownership data published by DJPPR, Ministry of Finance of the Republic of Indonesia."
+    },
+    {
+      "name": "DJPPR SBN Ownership Daily 2025-10 (PDF)",
+      "url": "https://api-djppr.kemenkeu.go.id/web/api/v1/media/8ADD4D04-7C0A-49FD-ABAC-E343156829D6",
+      "retrieved_at": "2026-12-03T02:58:42.159901Z",
+      "terms_note": "Public SBN ownership data published by DJPPR, Ministry of Finance of the Republic of Indonesia."
+    },
+    {
+      "name": "DJPPR SBN Ownership Daily 2025-11 (PDF)",
+      "url": "https://api-djppr.kemenkeu.go.id/web/api/v1/media/B86E8AD6-E0EC-4605-A701-408939712618",
+      "retrieved_at": "2026-12-03T02:58:42.159912Z",
+      "terms_note": "Public SBN ownership data published by DJPPR, Ministry of Finance of the Republic of Indonesia."
+    },
+    {
+      "name": "DJPPR SBN Ownership Daily 2025-12 (PDF)",
+      "url": "https://api-djppr.kemenkeu.go.id/web/api/v1/media/2CF5C29C-969A-414E-A54F-9FD03174AAEA",
+      "retrieved_at": "2026-12-03T02:58:42.159923Z",
+      "terms_note": "Public SBN ownership data published by DJPPR, Ministry of Finance of the Republic of Indonesia."
+    },
+    {
+      "name": "DJPPR SBN Ownership Daily 2026-01 (PDF)",
+      "url": "https://api-djppr.kemenkeu.go.id/web/api/v1/media/AE60747A-F94F-42F2-8880-AFD997962C7C",
+      "retrieved_at": "2026-12-03T02:58:42.159935Z",
+      "terms_note": "Public SBN ownership data published by DJPPR, Ministry of Finance of the Republic of Indonesia."
+    },
+    {
+      "name": "DJPPR SBN Ownership Daily 2026-02 (PDF)",
+      "url": "https://api-djppr.kemenkeu.go.id/web/api/v1/media/34E3D7EE-FAAE-441D-BDE8-A6B2F46D5FBC",
+      "retrieved_at": "2026-12-03T02:58:42.159947Z",
+      "terms_note": "Public SBN ownership data published by DJPPR, Ministry of Finance of the Republic of Indonesia."
+    },
+    {
+      "name": "DJPPR SBN Ownership Daily 2026-03 (PDF)",
+      "url": "https://api-djppr.kemenkeu.go.id/web/api/v1/media/2C0BC84D-ECBD-490E-8535-DA6B54350B8C",
+      "retrieved_at": "2026-12-03T02:58:42.159956Z",
+      "terms_note": "Public SBN ownership data published by DJPPR, Ministry of Finance of the Republic of Indonesia."
+    },
+    {
+      "name": "DJPPR SBN Ownership Daily 2026-04 (PDF)",
+      "url": "https://api-djppr.kemenkeu.go.id/web/api/v1/media/5659735F-304E-4DD4-8ADC-454548E605C9",
+      "retrieved_at": "2026-12-03T02:58:42.159966Z",
+      "terms_note": "Public SBN ownership data published by DJPPR, Ministry of Finance of the Republic of Indonesia."
+    },
+    {
+      "name": "DJPPR SBN Ownership Daily 2026-05 (PDF)",
+      "url": "https://api-djppr.kemenkeu.go.id/web/api/v1/media/9ACE7315-9B96-468A-96BD-7ADBD1449AF4",
+      "retrieved_at": "2026-12-03T02:58:42.159976Z",
+      "terms_note": "Public SBN ownership data published by DJPPR, Ministry of Finance of the Republic of Indonesia."
+    },
+    {
+      "name": "DJPPR SBN Ownership Daily 2026-06 (PDF)",
+      "url": "https://api-djppr.kemenkeu.go.id/web/api/v1/media/5D435E2F-99FC-47CC-8273-7F6A05A8F577",
+      "retrieved_at": "2026-12-03T02:58:42.159985Z",
+      "terms_note": "Public SBN ownership data published by DJPPR, Ministry of Finance of the Republic of Indonesia."
+    },
+    {
+      "name": "DJPPR SBN Ownership Daily 2026-07 (PDF)",
+      "url": "https://api-djppr.kemenkeu.go.id/web/api/v1/media/C817CBBB-D591-4BBC-B281-2E0A0B5864F8",
+      "retrieved_at": "2026-12-03T02:58:42.159993Z",
+      "terms_note": "Public SBN ownership data published by DJPPR, Ministry of Finance of the Republic of Indonesia."
+    },
+    {
+      "name": "DJPPR SBN Ownership Daily 2026-08 (PDF)",
+      "url": "https://api-djppr.kemenkeu.go.id/web/api/v1/media/79C73046-3D84-49BB-A371-A7799A65A5B9",
+      "retrieved_at": "2026-12-03T02:58:42.160002Z",
+      "terms_note": "Public SBN ownership data published by DJPPR, Ministry of Finance of the Republic of Indonesia."
+    },
+    {
+      "name": "DJPPR SBN Ownership Daily 2026-09 (PDF)",
+      "url": "https://api-djppr.kemenkeu.go.id/web/api/v1/media/B6EAE7B0-788B-4FA3-AC8B-6D9C6EF1EB4A",
+      "retrieved_at": "2026-12-03T02:58:42.160013Z",
+      "terms_note": "Public SBN ownership data published by DJPPR, Ministry of Finance of the Republic of Indonesia."
+    },
+    {
+      "name": "DJPPR SBN Ownership Daily 2026-10 (PDF)",
+      "url": "https://api-djppr.kemenkeu.go.id/web/api/v1/media/A0C9238A-35A2-4682-9391-5C672E58ADAF",
+      "retrieved_at": "2026-12-03T02:58:42.160022Z",
+      "terms_note": "Public SBN ownership data published by DJPPR, Ministry of Finance of the Republic of Indonesia."
+    },
+    {
+      "name": "DJPPR SBN Ownership Daily 2026-11 (PDF)",
+      "url": "https://api-djppr.kemenkeu.go.id/web/api/v1/media/A3DD993F-7469-4805-895A-14BA47CDAA2D",
+      "retrieved_at": "2026-12-03T02:58:42.160031Z",
+      "terms_note": "Public SBN ownership data published by DJPPR, Ministry of Finance of the Republic of Indonesia."
+    },
+    {
+      "name": "Bank Indonesia Monetary Operations Position (daily SRBI & Reverse Repo SBN, 2021-2026)",
+      "url": "https://www.bi.go.id/id/fungsi-utama/moneter/operasi-moneter/Documents/Posisi-Operasi-Moneter%20-%2001122026.zip",
+      "retrieved_at": "2026-12-03T02:58:42.160109Z",
+      "terms_note": "Public statistical data published by Bank Indonesia (Operasi Moneter)."
+    },
+    {
+      "name": "BI SEKI Table V.7 Financial Account: Portfolio Investment (quarterly BOP debt & equity flows)",
+      "url": "https://www.bi.go.id/SEKI/tabel/TABEL5_7.pdf",
+      "retrieved_at": "2026-12-03T02:58:42.160122Z",
+      "terms_note": "Indonesian Economic and Financial Statistics (SEKI), Bank Indonesia."
+    },
+    {
+      "name": "Yahoo Finance IHSG (^JKSE) daily benchmark (2020-12-01–2026-11-30)",
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/%5EJKSE?period1=1606780800&period2=1796169600&interval=1d",
+      "retrieved_at": "2026-12-03T02:58:46.393685Z",
+      "terms_note": "Public market data for non-commercial research; cross-check against IDX official index summary."
+    },
+    {
+      "name": "USD/IDR daily reference rate (ECB via Frankfurter API, 2020-12-01–2026-11-30)",
+      "url": "https://api.frankfurter.app/2020-12-01..2026-11-30?from=USD&to=IDR",
+      "retrieved_at": "2026-12-03T02:58:53.985398Z",
+      "terms_note": "European Central Bank reference rates via api.frankfurter.app (CC0 open fallback for BI JISDOR)."
+    }
+  ],
+  "files": [
+    {
+      "path": "monthly_flows.parquet",
+      "sha256": "2f896ececeb64db38e944c9ac20c727a1663e9e9d1d7eb631f021facda34cc10",
+      "rows": 71,
+      "columns": [
+        "year_month",
+        "date",
+        "n_idx_stocks",
+        "idx_mcap_idr_t",
+        "eq_foreign_val_idr_t",
+        "eq_foreign_share_issued_pct",
+        "eq_foreign_share_scripless_pct",
+        "eq_flow_idr_t",
+        "eq_core_flow_idr_t",
+        "eq_gross_abs_flow_idr_t",
+        "eq_core_gross_abs_flow_idr_t",
+        "sbn_foreign_idr_t",
+        "sbn_total_idr_t",
+        "sbn_foreign_pct",
+        "sbn_flow_idr_t",
+        "srbi_idr_t",
+        "d_srbi_idr_t",
+        "rr_sbn_idr_t",
+        "ihsg_close",
+        "usdidr",
+        "eq_crossing_flow_idr_t",
+        "eq_foreign_share_mcap_pct",
+        "ihsg_ret_1m_pct",
+        "ihsg_ret_3m_pct",
+        "ihsg_fwd_1m_pct",
+        "ihsg_fwd_3m_pct",
+        "ihsg_fwd_6m_pct",
+        "usdidr_ret_1m_pct",
+        "usdidr_ret_3m_pct",
+        "year",
+        "eq_flow_3m_t",
+        "eq_flow_6m_t",
+        "eq_cum_flow_idr_t",
+        "eq_core_flow_3m_t",
+        "eq_core_flow_6m_t",
+        "eq_core_cum_flow_idr_t",
+        "sbn_flow_3m_t",
+        "sbn_cum_flow_idr_t",
+        "eq_flow_pct_mcap",
+        "eq_core_flow_pct_mcap",
+        "thresh_regime",
+        "core_thresh_regime",
+        "hmm2_core_prob_inflow",
+        "hmm2_core_prob_outflow",
+        "hmm2_core_regime",
+        "hmm3_all_prob_outflow",
+        "hmm3_all_prob_moderate",
+        "hmm3_all_prob_surge",
+        "hmm3_all_regime"
+      ]
+    },
+    {
+      "path": "monthly_flows.csv",
+      "sha256": "16a0c6723b370459c65589821e0afe5089e0e64ad8595c186e7c683a8bb00d2d",
+      "rows": 71,
+      "columns": [
+        "year_month",
+        "date",
+        "n_idx_stocks",
+        "idx_mcap_idr_t",
+        "eq_foreign_val_idr_t",
+        "eq_foreign_share_issued_pct",
+        "eq_foreign_share_scripless_pct",
+        "eq_flow_idr_t",
+        "eq_core_flow_idr_t",
+        "eq_gross_abs_flow_idr_t",
+        "eq_core_gross_abs_flow_idr_t",
+        "sbn_foreign_idr_t",
+        "sbn_total_idr_t",
+        "sbn_foreign_pct",
+        "sbn_flow_idr_t",
+        "srbi_idr_t",
+        "d_srbi_idr_t",
+        "rr_sbn_idr_t",
+        "ihsg_close",
+        "usdidr",
+        "eq_crossing_flow_idr_t",
+        "eq_foreign_share_mcap_pct",
+        "ihsg_ret_1m_pct",
+        "ihsg_ret_3m_pct",
+        "ihsg_fwd_1m_pct",
+        "ihsg_fwd_3m_pct",
+        "ihsg_fwd_6m_pct",
+        "usdidr_ret_1m_pct",
+        "usdidr_ret_3m_pct",
+        "year",
+        "eq_flow_3m_t",
+        "eq_flow_6m_t",
+        "eq_cum_flow_idr_t",
+        "eq_core_flow_3m_t",
+        "eq_core_flow_6m_t",
+        "eq_core_cum_flow_idr_t",
+        "sbn_flow_3m_t",
+        "sbn_cum_flow_idr_t",
+        "eq_flow_pct_mcap",
+        "eq_core_flow_pct_mcap",
+        "thresh_regime",
+        "core_thresh_regime",
+        "hmm2_core_prob_inflow",
+        "hmm2_core_prob_outflow",
+        "hmm2_core_regime",
+        "hmm3_all_prob_outflow",
+        "hmm3_all_prob_moderate",
+        "hmm3_all_prob_surge",
+        "hmm3_all_regime"
+      ]
+    },
+    {
+      "path": "regime_transitions.parquet",
+      "sha256": "1d7cfd010131d5bdb792946ae6d4794f1a1caa4e1f95b69cbab21df01dc5ee55",
+      "rows": 31,
+      "columns": [
+        "model",
+        "from_regime",
+        "to_regime",
+        "transition_count",
+        "from_transitions_total",
+        "empirical_prob_pct",
+        "hmm_prob_pct",
+        "n_months_in_from",
+        "share_of_months_pct",
+        "avg_empirical_duration_m",
+        "hmm_expected_duration_m",
+        "hmm_state_mean_3m_t",
+        "mean_eq_flow_1m_t",
+        "mean_core_flow_1m_t",
+        "mean_sbn_flow_1m_t",
+        "mean_usdidr_1m_pct",
+        "mean_ihsg_fwd_1m_pct",
+        "nw_se_ihsg_fwd_1m_pct",
+        "boot95_lo_1m_pct",
+        "boot95_hi_1m_pct",
+        "mean_ihsg_fwd_3m_pct",
+        "nw_se_ihsg_fwd_3m_pct",
+        "boot95_lo_3m_pct",
+        "boot95_hi_3m_pct"
+      ]
+    },
+    {
+      "path": "regime_transitions.csv",
+      "sha256": "d0f74c13dc21c34028592e18a05f123eaa95a30c80403351a68b3bde973e30ae",
+      "rows": 31,
+      "columns": [
+        "model",
+        "from_regime",
+        "to_regime",
+        "transition_count",
+        "from_transitions_total",
+        "empirical_prob_pct",
+        "hmm_prob_pct",
+        "n_months_in_from",
+        "share_of_months_pct",
+        "avg_empirical_duration_m",
+        "hmm_expected_duration_m",
+        "hmm_state_mean_3m_t",
+        "mean_eq_flow_1m_t",
+        "mean_core_flow_1m_t",
+        "mean_sbn_flow_1m_t",
+        "mean_usdidr_1m_pct",
+        "mean_ihsg_fwd_1m_pct",
+        "nw_se_ihsg_fwd_1m_pct",
+        "boot95_lo_1m_pct",
+        "boot95_hi_1m_pct",
+        "mean_ihsg_fwd_3m_pct",
+        "nw_se_ihsg_fwd_3m_pct",
+        "boot95_lo_3m_pct",
+        "boot95_hi_3m_pct"
+      ]
+    },
+    {
+      "path": "concentration_monthly.parquet",
+      "sha256": "b857ed1cf21788a882f755fb833b3f68d696beab497943f5d92a758104748e5d",
+      "rows": 71,
+      "columns": [
+        "year_month",
+        "date",
+        "n_flow_stocks",
+        "net_flow_idr_t",
+        "gross_abs_flow_idr_t",
+        "core_net_flow_idr_t",
+        "core_gross_abs_flow_idr_t",
+        "top1_code",
+        "top1_flow_idr_t",
+        "top1_abs_share_pct",
+        "top5_abs_share_pct",
+        "top10_abs_share_pct",
+        "top20_abs_share_pct",
+        "core_top10_abs_share_pct",
+        "hhi_abs_flow",
+        "effective_n_stocks",
+        "core_hhi_abs_flow",
+        "core_effective_n_stocks",
+        "banks_net_flow_idr_t",
+        "banks_abs_share_pct"
+      ]
+    },
+    {
+      "path": "concentration_monthly.csv",
+      "sha256": "d1be8d5df6cc3cbb8b243c926bf12be0e7a3a3869f6400b51debe97783d5c885",
+      "rows": 71,
+      "columns": [
+        "year_month",
+        "date",
+        "n_flow_stocks",
+        "net_flow_idr_t",
+        "gross_abs_flow_idr_t",
+        "core_net_flow_idr_t",
+        "core_gross_abs_flow_idr_t",
+        "top1_code",
+        "top1_flow_idr_t",
+        "top1_abs_share_pct",
+        "top5_abs_share_pct",
+        "top10_abs_share_pct",
+        "top20_abs_share_pct",
+        "core_top10_abs_share_pct",
+        "hhi_abs_flow",
+        "effective_n_stocks",
+        "core_hhi_abs_flow",
+        "core_effective_n_stocks",
+        "banks_net_flow_idr_t",
+        "banks_abs_share_pct"
+      ]
+    },
+    {
+      "path": "top_movers_stocks.parquet",
+      "sha256": "65d1280536892f29f8e9dc7505722d71c883c9ecb9abc66853ebcc9b0223954b",
+      "rows": 100,
+      "columns": [
+        "rank_abs_flow",
+        "code",
+        "issuer",
+        "ksei_sector",
+        "macro_sector",
+        "n_months",
+        "cum_net_flow_idr_t",
+        "cum_core_flow_idr_t",
+        "cum_abs_flow_idr_t",
+        "n_crossing_months",
+        "max_monthly_inflow_idr_t",
+        "max_monthly_outflow_idr_t",
+        "start_foreign_pct",
+        "end_foreign_pct",
+        "end_mcap_idr_t",
+        "end_foreign_val_idr_t",
+        "share_of_market_abs_flow_pct"
+      ]
+    },
+    {
+      "path": "top_movers_stocks.csv",
+      "sha256": "a3cb0181d8818ab4981823cbf9d675453f2a4cfa9fc4e31dc69b7871f734fc38",
+      "rows": 100,
+      "columns": [
+        "rank_abs_flow",
+        "code",
+        "issuer",
+        "ksei_sector",
+        "macro_sector",
+        "n_months",
+        "cum_net_flow_idr_t",
+        "cum_core_flow_idr_t",
+        "cum_abs_flow_idr_t",
+        "n_crossing_months",
+        "max_monthly_inflow_idr_t",
+        "max_monthly_outflow_idr_t",
+        "start_foreign_pct",
+        "end_foreign_pct",
+        "end_mcap_idr_t",
+        "end_foreign_val_idr_t",
+        "share_of_market_abs_flow_pct"
+      ]
+    },
+    {
+      "path": "cross_asset_quarterly.parquet",
+      "sha256": "2c6b153df0fb0a0968a21f6b575a08b062e99d5dccdb5861a7ab58a598157c27",
+      "rows": 24,
+      "columns": [
+        "quarter",
+        "period_end",
+        "n_months",
+        "eq_flow_idr_t",
+        "eq_core_flow_idr_t",
+        "sbn_flow_idr_t",
+        "d_srbi_idr_t",
+        "srbi_end_idr_t",
+        "usdidr_start",
+        "usdidr_end",
+        "usdidr_avg",
+        "ihsg_start",
+        "ihsg_end",
+        "ihsg_q_ret_pct",
+        "usdidr_q_chg_pct",
+        "eq_flow_usd_m_est",
+        "eq_core_flow_usd_m_est",
+        "sbn_flow_usd_m_est",
+        "bop_granularity",
+        "bop_cb_debt_usd_m",
+        "bop_govt_debt_usd_m",
+        "bop_govt_idr_debt_usd_m",
+        "bop_private_equity_usd_m"
+      ]
+    },
+    {
+      "path": "cross_asset_quarterly.csv",
+      "sha256": "2b602ef51d755d8821b0a2c413abcc5d5c8b63ea133836cccfb1b5c63425ad25",
+      "rows": 24,
+      "columns": [
+        "quarter",
+        "period_end",
+        "n_months",
+        "eq_flow_idr_t",
+        "eq_core_flow_idr_t",
+        "sbn_flow_idr_t",
+        "d_srbi_idr_t",
+        "srbi_end_idr_t",
+        "usdidr_start",
+        "usdidr_end",
+        "usdidr_avg",
+        "ihsg_start",
+        "ihsg_end",
+        "ihsg_q_ret_pct",
+        "usdidr_q_chg_pct",
+        "eq_flow_usd_m_est",
+        "eq_core_flow_usd_m_est",
+        "sbn_flow_usd_m_est",
+        "bop_granularity",
+        "bop_cb_debt_usd_m",
+        "bop_govt_debt_usd_m",
+        "bop_govt_idr_debt_usd_m",
+        "bop_private_equity_usd_m"
+      ]
+    }
+  ],
+  "notes": "71 monthly IDX equity flow observations (2021-01..2026-11 from 2020-12-30 baseline; 717..962 active IDX equities). Daily IDX broker flow (S1) is Cloudflare-blocked, so flows use PT KSEI BalanceposEfek split-adjusted monthly ownership changes with a denominator-lag guard against KSEI sec_num reporting mismatches, and separately isolate 23 mega-crossings/lock-up dematerializations (eq_core_flow_idr_t). Core 1M AR(1)=+0.277 (Ljung-Box Q(3) p=0.0862); Core 3M AR(1)=+0.743. 2-state HMM Core 3M AIC=631.32; 3-state HMM All 3M AIC=724.78."
+}

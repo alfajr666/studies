@@ -1,0 +1,442 @@
+---
+title: "Case Study · Rating-Bucket Spreads, Primary Issuance, and Stress Betas for IDR Credit"
+subtitle: "How are IDR corporate credit spreads priced across AAA–BBB at cutoff, how do implied breakeven hazards compare against PEFINDO empirical default history, and how did IDR credit respond to 2026 rate, FX, and equity stress?"
+date: 2027-02-03
+categories: [bonds, case-study]
+description: "Practitioner study of IDR corporate credit: PHEI AAA–BBB spread matrix (49–321 bps), PEFINDO 2007–2025 default/transition rates, 2026 INDOBeX stress betas, and 1,269 KSEI primary-issue spreads."
+image: figures/hero.png
+params:
+  cutoff: "2026-12-01"
+  window: "2021-01-04 → 2026-12-01"
+---
+
+<span class="piece-tag">Case study</span><span class="cutoff-badge">Data as of {{< meta params.cutoff >}} · Window {{< meta params.window >}}</span>
+
+```{python}
+#| include: false
+import polars as pl
+import plotly.graph_objects as go
+from plotly.subplots import make_subplots
+from IPython.display import Markdown
+from qlib.charts import apply_theme, shade_period, GOLD, TEAL, GREEN, GREY, RED
+
+CUTOFF = "2026-12-01"
+SRC_CSM = "PHEI Credit Spread Matrix, HPW IGSYC & PEFINDO Default Study (2007–2025)"
+SRC_IDX = "PHEI INDOBeX 1Y Daily Series, DJPPR Benchmarks, Yahoo ^JKSE & ECB USD/IDR"
+SRC_KSEI = "KSEI StatisEfek & BalanceposEfek (2021–2026) & DJPPR Sovereign Benchmarks"
+
+csm = pl.read_parquet("data/frozen/credit_spread_matrix.parquet")
+be = pl.read_parquet("data/frozen/breakeven_default_table.parquet")
+pef = pl.read_parquet("data/frozen/pefindo_default_rates.parquet")
+trans = pl.read_parquet("data/frozen/pefindo_transition_2025.parquet")
+ind_prof = pl.read_parquet("data/frozen/indobex_rating_profile.parquet")
+ind_d = pl.read_parquet("data/frozen/indobex_daily.parquet")
+sb = pl.read_parquet("data/frozen/stress_betas.parquet")
+univ = pl.read_parquet("data/frozen/corp_bond_universe.parquet")
+hb = pl.read_parquet("data/frozen/holder_breakdown.parquet")
+
+csm5 = {r["rating"]: r for r in csm.filter(pl.col("tenor_y") == 5.0).iter_rows(named=True)}
+be5 = {r["rating"]: r for r in be.filter((pl.col("tenor_y") == 5) & (pl.col("recovery_pct") == 40)).iter_rows(named=True)}
+prof_r = {r["segment"]: r for r in ind_prof.filter(pl.col("group_type") == "Rating").iter_rows(named=True)}
+prof_h = {r["segment"]: r for r in ind_prof.filter(pl.col("group_type") == "Headline").iter_rows(named=True)}
+
+end_idx = ind_d.tail(1).row(0, named=True)
+min_govt = ind_d.sort("dd_govt_pct").head(1).row(0, named=True)
+min_corp = ind_d.sort("dd_corp_pct").head(1).row(0, named=True)
+
+sb_wk = {
+    (r["dependent"], r["factor"]): r
+    for r in sb.filter(pl.col("frequency") == "Weekly (5td)").iter_rows(named=True)
+}
+
+univ_sp = univ.filter(pl.col("primary_spread_bps").is_not_null())
+fin_med = float(univ_sp.filter(pl.col("is_financial"))["primary_spread_bps"].median())
+nonfin_med = float(univ_sp.filter(~pl.col("is_financial"))["primary_spread_bps"].median())
+n_fin = univ_sp.filter(pl.col("is_financial")).height
+n_nonfin = univ_sp.filter(~pl.col("is_financial")).height
+
+q1_26 = univ_sp.filter(pl.col("issue_quarter") == "2026-Q1")
+q2_26 = univ_sp.filter(pl.col("issue_quarter") == "2026-Q2")
+q3_26 = univ_sp.filter(pl.col("issue_quarter") == "2026-Q3")
+
+hb26 = {
+    r["holder_type"]: r
+    for r in hb.filter((pl.col("snapshot_date") == pl.date(2026, 11, 30)) & (pl.col("asset_class") == "Corporate Bond Only")).iter_rows(named=True)
+}
+hb22 = {
+    r["holder_type"]: r
+    for r in hb.filter((pl.col("snapshot_date") == pl.date(2022, 12, 30)) & (pl.col("asset_class") == "Corporate Bond Only")).iter_rows(named=True)
+}
+inst_26 = (
+    hb26["Mutual Funds (MF)"]["share_pct"]
+    + hb26["Banks (IB)"]["share_pct"]
+    + hb26["Insurance (IS)"]["share_pct"]
+    + hb26["Pension Funds (PF)"]["share_pct"]
+)
+```
+
+::: {.key-finding}
+**Summary**
+
+- **H1 confirmed — Non-linear credit cliff between `A` and `BBB`:** At PHEI's cutoff spread matrix, 5-year spreads jump from **`{python} f"+{csm5['AAA']['spread_bps']:.1f}"` bps (`AAA`)** and **`{python} f"+{csm5['AA']['spread_bps']:.1f}"` bps (`AA`)** to **`{python} f"+{csm5['A']['spread_bps']:.1f}"` bps (`A`)** and **`{python} f"+{csm5['BBB']['spread_bps']:.1f}"` bps (`BBB`)**. Yet PEFINDO's 2007–2025 static pool shows `BBB` cumulative defaults reaching **`5.67%`** in Y1 and **`19.34%`** by Y6 (vs `0.00%` `AAA`, `0.20%` `AA`, `5.49%` `A`). Under `40%` recovery and `10%` PP 91/2021 withholding tax, 5Y `BBB` delivers only **`{python} f"+{be5['BBB']['net_spread_over_el_bps']:.1f}"` bps** of net excess spread over historical expected credit loss — below `AAA` (`{python} f"+{be5['AAA']['net_spread_over_el_bps']:.1f}"` bps), `AA` (`{python} f"+{be5['AA']['net_spread_over_el_bps']:.1f}"` bps), and `A` (`{python} f"+{be5['A']['net_spread_over_el_bps']:.1f}"` bps).
+- **H2 confirmed — Domestic institutional bid concentrates the market in `AAA–A`:** KSEI `BalanceposEfek` (`2026-11-30`) shows mutual funds (`{python} f"{hb26['Mutual Funds (MF)']['share_pct']:.1f}%"`), banks (`{python} f"{hb26['Banks (IB)']['share_pct']:.1f}%"`), insurance (`{python} f"{hb26['Insurance (IS)']['share_pct']:.1f}%"`), and pension funds (`{python} f"{hb26['Pension Funds (PF)']['share_pct']:.1f}%"`) hold **`{python} f"{inst_26:.1f}%"`** of Rp **`{python} f"{hb26['Banks (IB)']['total_rp_t']:.1f}"` T** custodied corporate bonds, while foreign ownership fell from `{python} f"{hb22['Foreign (All)']['share_pct']:.2f}%"` (2022) to **`{python} f"{hb26['Foreign (All)']['share_pct']:.2f}%"`**. In `INDOBeX Corporate`, `AAA–A` command **`98.8%`** of market value while `BBB` holds just **`{python} f"{prof_r['BBB']['corp_share_pct']:.1f}%"`** (`9` bonds, Rp `3.69 T`). Across `1,269` KSEI primary corporate bond issues (`2021–2026`), financial issuers priced at **`{python} f"+{fin_med:.1f}"` bps** median spread over matched DJPPR SBN versus **`{python} f"+{nonfin_med:.1f}"` bps** for non-financials.
+- **H3 confirmed with nuance — Short duration cushioned `INDOBeX Corporate`, while Q2 stress froze primary supply:** Over the 12 months ending `2026-12-01`, `INDOBeX Corporate TR` returned **`{python} f"+{end_idx['cum_corp_pct']:.2f}%"`** (max drawdown `{python} f"{min_corp['dd_corp_pct']:.2f}%"`) vs **`{python} f"{end_idx['cum_govt_pct']:.2f}%"`** for `INDOBeX Government TR` (max drawdown `{python} f"{min_govt['dd_govt_pct']:.2f}%"`). Weekly HC3 OLS confirms `INDOBeX Corporate` carried half the sovereign rate beta (`{python} f"{sb_wk[('INDOBeX Corporate TR (bps)', 'dy10_bps')]['beta']:.2f}"` vs `{python} f"{sb_wk[('INDOBeX Government TR (bps)', 'dy10_bps')]['beta']:.2f}"` bps per `+1 bp` 10Y SBN) plus a modest equity sensitivity (`{python} f"{sb_wk[('INDOBeX Corporate TR (bps)', 'djkse_pct')]['beta']:+.2f}"` bps per `+1%` JCI, $p = `{python} f"{sb_wk[('INDOBeX Corporate TR (bps)', 'djkse_pct')]['p_value']:.3f}"`$). During 2026-Q2's FX/SRBI shock, primary corporate issuance halved (`{python} f"{q1_26.height}"` → `{python} f"{q2_26.height}"` tranches) as median new-issue spreads widened from `{python} f"+{q1_26['primary_spread_bps'].median():.1f}"` to **`{python} f"+{q2_26['primary_spread_bps'].median():.1f}"` bps**.
+:::
+
+## Context
+
+Indonesia's rupiah corporate bond market sits in the shadow of sovereign issuance. In PHEI's October 2026 `INDOBeX` composition, government bonds and sukuk represent **`{python} f"{prof_h['Government']['icbi_weight_pct']:.2f}%"`** (**Rp `{python} f"{prof_h['Government']['market_value_rp_t']:,.1f}"` T**) of the composite index, leaving corporate debt at **`{python} f"{prof_h['Corporate']['icbi_weight_pct']:.2f}%"`** (**Rp `{python} f"{prof_h['Corporate']['market_value_rp_t']:.1f}"` T** across `{python} f"{prof_h['Corporate']['n_bonds']}"` eligible series). Because secondary trading in corporate series is episodic and over-the-counter, institutional desks rely heavily on PT Penilai Harga Efek Indonesia (`PHEI`) matrix valuations (`ICBYC` / `Credit Spread Matrix`) and primary-market coupon clearing levels against `INDOGB` benchmarks.
+
+Between late 2025 and December 2026, Indonesian fixed income experienced a sharp domestic tightening regime: Bank Indonesia raised its policy rate back to `6.00%`, 10-year `DJPPR` sovereign yields climbed above `7.7%`, and the Jakarta Composite Index (`JCI`) suffered a deep mid-year and Q4 drawdown. Meanwhile, high-profile corporate distress — led by construction SOE `PT Wijaya Karya (Persero) Tbk` (`WIKA`, IDR `7.54 T` defaulted instruments in 2024–2025) — kept credit-risk differentiation acute.
+
+## Problem
+
+Credit risk, treasury, and asset-allocation desks evaluating IDR corporate debt face three operational questions — complicated by the fact that PHEI gates multi-year historical daily `ICBYC` rating curves behind a commercial subscription:
+
+1. **Spread-to-default adequacy (H1):** How steep is the current `AAA → BBB` spread curve at cutoff, and do `BBB` spreads actually clear PEFINDO's empirical Indonesian default and rating-migration experience once realistic recovery (`20%–70%`) and `PP 91/2021` `10%` withholding tax are applied?
+2. **Market segmentation & demand compression (H2):** Who actually holds IDR corporate bonds in `KSEI`, how concentrated is index market value across `AAA–BBB`, and how much tighter do financial issuers clear primary deals relative to non-financial corporates?
+3. **Stress transmission & duration buffer (H3):** When sovereign yields sell off, the rupiah weakens, and `JCI` sells off, do IDR corporate bonds compound losses via wider credit risk or cushion portfolios via shorter duration and coupon carry — and how did primary-market supply respond in 2026?
+
+## Data
+
+| Source | Coverage | Frequency & Format | Notes |
+|---|---|---|---|
+| PHEI Credit Spread Matrix & HPW (`S10`) | Live cutoff snapshot (`2026-12-03` / `2026-12-02`) | HTML tables (`0.1Y–10Y`) | Exact `AAA`, `AA`, `A`, `BBB` spreads & par yields vs `IGSYC` |
+| PHEI INDOBeX & ISIX Daily Total Return | `2025-12-02` → `2026-12-01` (`365` daily points) | ASP.NET chart image-map | `ICBI`, `INDOBeXG-TR`, `INDOBeXC-TR`, `ISIX Govt`, `ISIX Corp` |
+| PHEI INDOBeX Fact Sheet (`Oct 2026`) | `2026-10-30` | PDF (`6` pp.) | Rating (`AAA–BBB`) & sector weights, YTM, duration, convexity |
+| PEFINDO Default Study (`2007–2025`) | `2007` → `2025` (`19` yrs; Aug 2026 release) | PDF (`35` pp.) | Debt-instrument cumulative PDs (`Y1–Y18`) & 2025/2024 transition matrices |
+| KSEI `StatisEfek` & `BalanceposEfek` | `2021-12` → `2026-11-30` | Pipe-delimited TXT ZIPs | `1,376` fixed-coupon `CORPORATE BOND`s (`1,269` matched); `2022–2026` holders |
+| DJPPR SUN & SBSN Benchmarks (`S10` fallback) | `2021-01-04` → `2026-11-27` | Daily XLSX (`2021–24`) & PDF (`2022–26`) | `2Y–25Y` sovereign curve for primary spread matching & stress regressions |
+| Yahoo `^JKSE`, BI Rate & ECB USD/IDR | `2021-01-04` → `2026-12-01` | JSON / HTML | Equity drawdown, policy rate, and FX controls |
+
+**Universe & hygiene rules:**
+
+- **Primary-market corporate bond sample (`corp_bond_universe`):** From `2,979` deduplicated `CORPORATE BOND`, `SUKUK`, and `TERM NOTES` series across `2021–2026` KSEI `StatisEfek` archives, we isolate `CORPORATE BOND` issues excluding explicit `FLOATING` coupons, requiring valid listing date (`2021-01-01` to `2026-11-30`), maturity date (`0.7Y–15.0Y` original tenor), and coupon in `[3.5%, 16.0%]` (`1,376` tranches). For `2022–2026` (`1,214` tranches), each tranche is matched against a daily fixed-$\lambda$ Diebold-Li sovereign curve ($\lambda = 2.0\text{Y}$) fit to DJPPR `2Y–25Y` benchmarks; for `2021` (`55` matched tranches), only bonds with `≥4.5Y` tenor are linearly matched against DJPPR's `5Y–20Y` SUN curve so short-end extrapolation never distorts spreads.
+- **KSEI custody scope (`holder_breakdown`):** KSEI `BalanceposEfek` is the central depository for corporate debt (`Rp 466.3 T` across `929` `CORPORATE BOND` series on `2026-11-30`), whereas sovereign SBN is predominantly held in Bank Indonesia's `BI-SSSS` system (making KSEI's SBN slice partial). Ownership shares are therefore reported strictly within KSEI-custodied corporate debt (`2022-12-30` through `2026-11-30`, skipping `2021-12-31`'s `52`-line holiday stub).
+
+Frozen files: [`data/frozen/`](https://github.com/alfajr666/studies/tree/main/studies/2027-02-01-idr-credit-spreads/data/frozen).
+
+## Approach
+
+We pair cross-sectional credit pricing at cutoff with historical empirical default, index return, and primary-issuance evidence:
+
+1. **Reduced-form breakeven vs PEFINDO empirical loss:** Using PHEI's `Credit Spread Matrix` (`s` in decimal over `IGSYC`) and `PP 91/2021` resident bond tax ($\tau = 10\%$), we compute implied annual breakeven hazard rates $h_{\text{be}} = s / (1 - R)$ and cumulative $T$-year breakeven default probabilities across $R \in [20\%, 70\%]$, benchmarking them directly against PEFINDO's 2007–2025 Debt Instrument Cumulative Average Default Rates.
+2. **Market-return stress betas:** On the 1-year `INDOBeX Corporate` vs `INDOBeX Government` daily panel (`2025-12-02` → `2026-12-01`), we align trading-day observations with DJPPR `10Y SBN`, `^JKSE`, and `USD/IDR` and estimate non-overlapping weekly (`5`-trading-day) OLS regressions with `HC3` heteroskedasticity-robust standard errors.
+3. **Primary-market spread & holder structure:** We measure primary clearing spreads (`coupon − matched DJPPR SBN`) across `1,269` KSEI tranches (`2021–2026`) by financial vs non-financial issuer sector and across 2026 quarters, alongside KSEI investor ownership concentration.
+
+::: {.callout-note collapse="true"}
+## Method details: Breakeven hazard, Diebold-Li curve matching, and stress OLS
+
+- **Breakeven default & net excess spread:** Under constant hazard $h$ and recovery $R$, survival over $T$ years is $S(T) = (1 - h)^T$ and $\text{PD}_{\text{be}}(T) = 1 - S(T)$. Empirical annualized hazard from PEFINDO's $T$-year cumulative default rate $\text{PD}_{\text{emp}}(T)$ is $h_{\text{emp}}(T) = 1 - (1 - \text{PD}_{\text{emp}}(T))^{1/T}$. Net excess spread after tax and empirical expected loss is:
+  $$\text{Net Excess} = s \cdot (1 - \tau) - h_{\text{emp}}(T) \cdot (1 - R)$$
+- **Primary SBN yield matching:** Fixed-$\lambda$ Diebold-Li OLS ($\lambda = 2.0\text{Y}$) fits $\beta_0, \beta_1, \beta_2$ daily on `[2Y, 4Y, 5Y, 10Y, 15Y, 20Y, 25Y]` DJPPR quotes (`2022–2026`), guaranteeing smooth, bounded yields without the short-end instability of free-$\lambda$ optimization.
+- **Weekly stress-beta specification:** For dependent returns $r_t$ (`INDOBeXC`, `INDOBeXG`, `INDOBeXC − INDOBeXG`, `ISIX Corp − ISIX Govt`, in bps over 5 trading days):
+  $$r_t = \alpha + \beta_{\text{SBN}}\,\Delta y_{10,t} + \beta_{\text{FX}}\,\%\Delta\text{USD/IDR}_t + \beta_{\text{EQ}}\,\%\Delta\text{JCI}_t + \varepsilon_t$$
+  estimated via OLS with `HC3` covariance (`n = 47` non-overlapping weeks).
+:::
+
+## Analysis
+
+### 1. Cutoff spread curves vs PEFINDO empirical default reality
+
+```{python}
+#| label: fig-cs-1
+#| fig-cap: "PHEI spreads (left) rise from +49–69 bps on AAA to +274–321 bps on BBB across 1Y–10Y, yet BBB's 1Y–6Y empirical default curve (right) rises so steeply (5.67% → 19.34%) that 5Y net excess spread after tax and EL (R=40%) shrinks to +29.5 bps."
+fig1 = make_subplots(
+    rows=1, cols=2,
+    subplot_titles=("PHEI spread term structure (bps)", "Cumulative PD: Market breakeven (R=40%) vs PEFINDO"),
+    horizontal_spacing=0.11,
+)
+rtg_cols = {"AAA": GREEN, "AA": TEAL, "A": GOLD, "BBB": RED}
+for rtg in ["AAA", "AA", "A", "BBB"]:
+    sub = csm.filter((pl.col("rating") == rtg) & (pl.col("tenor_y") >= 1.0)).sort("tenor_y")
+    fig1.add_trace(
+        go.Scatter(
+            x=sub["tenor_y"].to_list(),
+            y=sub["spread_bps"].to_list(),
+            name=f"{rtg} spread",
+            line=dict(color=rtg_cols[rtg], width=2.5),
+            hovertemplate="%{x:.0f}Y " + rtg + ": +%{y:.1f} bps<extra></extra>",
+        ),
+        row=1, col=1,
+    )
+
+# Right panel: A & BBB breakeven (R=40%) vs PEFINDO empirical cum PD across 1Y..10Y
+for rtg, col in [("A", GOLD), ("BBB", RED)]:
+    sub_be = be.filter((pl.col("rating") == rtg) & (pl.col("recovery_pct") == 40)).sort("tenor_y")
+    fig1.add_trace(
+        go.Scatter(
+            x=sub_be["tenor_y"].to_list(),
+            y=sub_be["breakeven_cum_pd_pct"].to_list(),
+            name=f"{rtg} breakeven (R=40%)",
+            line=dict(color=col, width=2.0, dash="dash"),
+            hovertemplate="%{x:.0f}Y " + rtg + " BE: %{y:.2f}%<extra></extra>",
+        ),
+        row=1, col=2,
+    )
+    fig1.add_trace(
+        go.Scatter(
+            x=sub_be["tenor_y"].to_list(),
+            y=sub_be["pefindo_cum_pd_pct"].to_list(),
+            name=f"{rtg} PEFINDO 2007–25",
+            line=dict(color=col, width=2.8),
+            mode="lines+markers",
+            hovertemplate="%{x:.0f}Y " + rtg + " Emp: %{y:.2f}%<extra></extra>",
+        ),
+        row=1, col=2,
+    )
+
+fig1.update_xaxes(title_text="Tenor (years)", tickvals=[1, 3, 5, 7, 10], row=1, col=1)
+fig1.update_xaxes(title_text="Horizon (years)", tickvals=[1, 2, 3, 5, 7, 10], row=1, col=2)
+fig1.update_yaxes(title_text="Spread over IGSYC (bps)", row=1, col=1)
+fig1.update_yaxes(title_text="Cumulative default prob (%)", row=1, col=2)
+fig1.update_layout(height=430, margin=dict(l=55, r=25, t=75, b=95))
+apply_theme(
+    fig1,
+    title="IDR credit pricing vs empirical default curves (AAA–BBB)",
+    source=SRC_CSM,
+    cutoff=CUTOFF,
+).show()
+```
+
+A granular check across tenors highlights why credit desks treat `A → BBB` as a regime boundary rather than a smooth slope:
+
+- **At `1Y` and `3Y`:** `BBB` trades at **`+274.0 bps`** (`1Y`) and **`+299.9 bps`** (`3Y`), implying annualized breakeven hazards of **`4.57%/yr`** (`1Y`) and **`5.00%/yr`** (`3Y`, or `14.26%` cumulative over 3 years) at `40%` recovery. Yet PEFINDO's empirical `BBB` cumulative default rates are **`5.67%`** at `1Y` and **`17.34%`** at `3Y` (`6.15%/yr` annualized) — meaning short-dated `BBB` spreads sit *below* historical breakeven expected loss.
+- **Rating migration asymmetry:** In PEFINDO's 2025 Debt Instrument One-Year Transition Matrix, `AA` instruments saw **`6.16%`** upgraded to `AAA` versus **`1.07%`** downgraded to `A` and **`0.00%`** defaulting. `BBB` instruments saw **`4.31%`** upgraded to `A`, **`3.24%`** downgraded to `BB/B/CCC`, and **`4.62%`** migrating directly to `D` (`default`).
+
+### 2. 2026 market stress: INDOBeX Corporate vs Government and weekly stress betas
+
+```{python}
+#| label: fig-cs-2
+#| fig-cap: "During 2026's May–Jul FX/SRBI shock and Oct–Nov sell-off, INDOBeX Corporate suffered less than half the maximum drawdown of INDOBeX Government (-1.93% vs -4.54%) and finished +3.76% vs -1.63%."
+fig2 = make_subplots(
+    rows=2, cols=1,
+    shared_xaxes=True,
+    row_heights=[0.62, 0.38],
+    vertical_spacing=0.09,
+    subplot_titles=("Cumulative total return (2025-12-02 = 0%)", "Running drawdown from trailing peak (%)"),
+)
+shade_period(fig2, "2026-05-01", "2026-07-15", label="May–Jul FX/SRBI stress")
+shade_period(fig2, "2026-10-15", "2026-11-25", label="Oct–Nov sell-off")
+
+fig2.add_trace(
+    go.Scatter(x=ind_d["date"].to_list(), y=ind_d["cum_corp_pct"].to_list(),
+               name="INDOBeX Corporate TR", line=dict(color=GOLD, width=2.6)),
+    row=1, col=1,
+)
+fig2.add_trace(
+    go.Scatter(x=ind_d["date"].to_list(), y=ind_d["cum_govt_pct"].to_list(),
+               name="INDOBeX Government TR", line=dict(color=TEAL, width=2.2)),
+    row=1, col=1,
+)
+fig2.add_trace(
+    go.Scatter(x=ind_d["date"].to_list(), y=ind_d["cum_isix_corp_pct"].to_list(),
+               name="ISIX Corporate Sukuk TR", line=dict(color=GREEN, width=1.6, dash="dot")),
+    row=1, col=1,
+)
+fig2.add_trace(
+    go.Scatter(x=ind_d["date"].to_list(), y=ind_d["dd_corp_pct"].to_list(),
+               name="Corp drawdown", line=dict(color=GOLD, width=2.0), showlegend=False),
+    row=2, col=1,
+)
+fig2.add_trace(
+    go.Scatter(x=ind_d["date"].to_list(), y=ind_d["dd_govt_pct"].to_list(),
+               name="Govt drawdown", line=dict(color=RED, width=1.8), showlegend=False),
+    row=2, col=1,
+)
+fig2.update_yaxes(title_text="Return (%)", row=1, col=1)
+fig2.update_yaxes(title_text="Drawdown (%)", row=2, col=1)
+fig2.update_layout(height=490, margin=dict(l=60, r=25, t=75, b=90))
+apply_theme(
+    fig2,
+    title="2026 total return & drawdown resilience: Corporate vs Sovereign",
+    source=SRC_IDX,
+    cutoff=CUTOFF,
+).show()
+```
+
+```{python}
+#| label: fig-cs-3
+#| fig-cap: "Weekly HC3 regressions (n=47) show INDOBeX Corporate carries half the 10Y SBN duration sensitivity of INDOBeX Government (-1.98 vs -3.85 bps/bp) alongside a small positive JCI equity beta (+1.87 bps per +1% JCI)."
+deps = ["INDOBeX Corporate TR (bps)", "INDOBeX Government TR (bps)", "Corp minus Govt Excess (bps)"]
+short_deps = ["Corp TR", "Govt TR", "Corp − Govt Excess"]
+fig3 = make_subplots(
+    rows=1, cols=2,
+    subplot_titles=("Beta to +1 bp Δ10Y SBN (bps)", "Beta to +1% ΔJCI equity return (bps)"),
+    horizontal_spacing=0.14,
+)
+for col_idx, (fac, col_hex) in enumerate([("dy10_bps", GOLD), ("djkse_pct", TEAL)], start=1):
+    betas = [sb_wk[(d, fac)]["beta"] for d in deps]
+    errs = [1.96 * sb_wk[(d, fac)]["se_hc3"] for d in deps]
+    fig3.add_trace(
+        go.Bar(
+            x=short_deps,
+            y=betas,
+            error_y=dict(type="data", array=errs, color=GREY),
+            marker_color=[GOLD, TEAL, GREEN],
+            showlegend=False,
+            hovertemplate="%{x}: %{y:+.2f} bps<extra></extra>",
+        ),
+        row=1, col=col_idx,
+    )
+    fig3.add_hline(y=0, line=dict(color=GREY, width=1, dash="dot"), row=1, col=col_idx)
+
+fig3.update_yaxes(title_text="Weekly return beta (bps)", row=1, col=1)
+fig3.update_yaxes(title_text="Weekly return beta (bps)", row=1, col=2)
+fig3.update_layout(height=400, margin=dict(l=60, r=25, t=75, b=90))
+apply_theme(
+    fig3,
+    title="Weekly stress betas (HC3 95% CIs, Dec 2025 – Dec 2026)",
+    source=SRC_IDX,
+    cutoff=CUTOFF,
+).show()
+```
+
+In the weekly `HC3` OLS regressions (`n = 47` non-overlapping 5-trading-day blocks):
+
+- **Sovereign duration dominates (`R^2 = 0.718` Corp, `0.815` Govt):** A `+1 bp` rise in `10Y SBN` moves `INDOBeX Government TR` by **`{python} f"{sb_wk[('INDOBeX Government TR (bps)', 'dy10_bps')]['beta']:.2f}"` bps** ($t = `{python} f"{sb_wk[('INDOBeX Government TR (bps)', 'dy10_bps')]['t_stat']:.2f}"`$) versus **`{python} f"{sb_wk[('INDOBeX Corporate TR (bps)', 'dy10_bps')]['beta']:.2f}"` bps** ($t = `{python} f"{sb_wk[('INDOBeX Corporate TR (bps)', 'dy10_bps')]['t_stat']:.2f}"`$) for `INDOBeX Corporate TR`. Consequently, `Corp − Govt` excess return gains **`{python} f"+{sb_wk[('Corp minus Govt Excess (bps)', 'dy10_bps')]['beta']:.2f}"` bps** per `+1 bp` sovereign sell-off ($t = `{python} f"{sb_wk[('Corp minus Govt Excess (bps)', 'dy10_bps')]['t_stat']:.2f}"`$, $p < 10^{-6}$).
+- **Equity risk-off beta is detectable but secondary:** Controlling for `10Y SBN` and `USD/IDR`, a `-1%` drop in `JCI` trims `INDOBeX Corporate TR` by **`{python} f"{sb_wk[('INDOBeX Corporate TR (bps)', 'djkse_pct')]['beta']:.2f}"` bps** ($t = `{python} f"{sb_wk[('INDOBeX Corporate TR (bps)', 'djkse_pct')]['t_stat']:.2f}"`$, $p = `{python} f"{sb_wk[('INDOBeX Corporate TR (bps)', 'djkse_pct')]['p_value']:.3f}"`$), compared with an insignificant `{python} f"{sb_wk[('INDOBeX Government TR (bps)', 'djkse_pct')]['beta']:.2f}"` bps ($p = `{python} f"{sb_wk[('INDOBeX Government TR (bps)', 'djkse_pct')]['p_value']:.3f}"`$) on sovereigns.
+
+### 3. KSEI primary-market spreads (2021–2026) and holder structure
+
+```{python}
+#| label: fig-cs-4
+#| fig-cap: "Across 1,269 KSEI corporate bond tranches (2021–2026), financial issuers consistently cleared primary deals ~170 bps tighter than non-financial corporates (+27.8 vs +199.4 bps median), backed by an 81.5% domestic institutional investor base."
+ann_fin = (
+    univ_sp.group_by(["issue_year", "is_financial"])
+    .agg(
+        pl.len().alias("n"),
+        pl.col("primary_spread_bps").median().alias("med_sp"),
+        pl.col("orig_amt_rp_b").sum().alias("amt_b"),
+    )
+    .sort("issue_year")
+)
+fin_yr = ann_fin.filter(pl.col("is_financial"))
+nonfin_yr = ann_fin.filter(~pl.col("is_financial"))
+
+hb_26_df = hb.filter((pl.col("snapshot_date") == pl.date(2026, 11, 30)) & (pl.col("asset_class") == "Corporate Bond Only")).sort("share_pct", descending=True)
+
+fig4 = make_subplots(
+    rows=1, cols=2,
+    subplot_titles=("KSEI primary-issue median spread over SBN (bps)", "Corporate bond holders (KSEI, Nov 2026)"),
+    horizontal_spacing=0.14,
+)
+fig4.add_trace(
+    go.Scatter(
+        x=nonfin_yr["issue_year"].to_list(),
+        y=nonfin_yr["med_sp"].to_list(),
+        name=f"Non-Financial (n={n_nonfin})",
+        mode="lines+markers",
+        line=dict(color=GOLD, width=2.8),
+        marker=dict(size=7),
+        hovertemplate="%{x}: +%{y:.1f} bps<extra></extra>",
+    ),
+    row=1, col=1,
+)
+fig4.add_trace(
+    go.Scatter(
+        x=fin_yr["issue_year"].to_list(),
+        y=fin_yr["med_sp"].to_list(),
+        name=f"Financials / Banks (n={n_fin})",
+        mode="lines+markers",
+        line=dict(color=TEAL, width=2.8),
+        marker=dict(size=7),
+        hovertemplate="%{x}: +%{y:.1f} bps<extra></extra>",
+    ),
+    row=1, col=1,
+)
+fig4.add_trace(
+    go.Bar(
+        x=hb_26_df["share_pct"].to_list()[::-1],
+        y=hb_26_df["holder_type"].to_list()[::-1],
+        orientation="h",
+        marker_color=GOLD,
+        showlegend=False,
+        hovertemplate="%{y}: %{x:.1f}%<extra></extra>",
+    ),
+    row=1, col=2,
+)
+fig4.update_xaxes(title_text="Listing year", dtick=1, row=1, col=1)
+fig4.update_xaxes(title_text="Share of Rp 466.3 T corporate bonds (%)", row=1, col=2)
+fig4.update_yaxes(title_text="Median coupon minus SBN (bps)", row=1, col=1)
+fig4.update_layout(height=420, margin=dict(l=60, r=25, t=75, b=90))
+apply_theme(
+    fig4,
+    title="Primary corporate bond pricing & institutional ownership (2021–2026)",
+    source=SRC_KSEI,
+    cutoff=CUTOFF,
+).show()
+```
+
+Two structural mechanisms explain why `AAA–AA` spreads stay tightly anchored even during rate shocks:
+
+- **Captive bank & financial issuance dominance:** Financial institutions and banks accounted for **`502`** of the `1,269` matched tranches (`Rp 330.5 T` combined original issuance), clearing at a median primary spread of just **`{python} f"+{fin_med:.1f}"` bps** — compared with **`{python} f"+{nonfin_med:.1f}"` bps** across `767` non-financial tranches (led by pulp & paper at `+228.3 bps` and metals mining at `+243.9 bps`).
+- **2026 primary supply elasticity:** Rather than paying distressed spreads during `2026-Q2`'s sovereign/SRBI spike, issuers stepped back: quarterly corporate issuance fell from **`{python} f"{q1_26.height}"` tranches (Rp `{python} f"{q1_26['orig_amt_rp_b'].sum()/1000:.1f}"` T)** in `2026-Q1` (`{python} f"+{q1_26['primary_spread_bps'].median():.1f}"` bps median spread) to **`{python} f"{q2_26.height}"` tranches (Rp `{python} f"{q2_26['orig_amt_rp_b'].sum()/1000:.1f}"` T)** in `2026-Q2` (`{python} f"+{q2_26['primary_spread_bps'].median():.1f}"` bps), before rebounding to **`{python} f"{q3_26.height}"` tranches (Rp `{python} f"{q3_26['orig_amt_rp_b'].sum()/1000:.1f}"` T)** in `2026-Q3` at `7.95%` median coupons (`+71.7 bps`).
+
+## Results
+
+```{python}
+#| echo: false
+rows_md = [
+    "| Rating | 5Y PHEI Spread (bps) | 5Y Corp Yield | Breakeven Ann. PD (R=40%) | PEFINDO 5Y Cum. PD | PEFINDO 6Y Cum. PD | Empirical EL (bps/yr) | Net Excess after Tax & EL (bps) | INDOBeX Weight |",
+    "|---|---:|---:|---:|---:|---:|---:|---:|---:|",
+]
+for rtg in ["AAA", "AA", "A", "BBB"]:
+    r5 = csm5[rtg]
+    b5 = be5[rtg]
+    p6 = float(pef.filter((pl.col("rating") == rtg) & (pl.col("horizon_y") == 6))["cum_pd_pct"][0])
+    sh = prof_r[rtg]["corp_share_pct"]
+    rows_md.append(
+        f"| **{rtg}** | +{r5['spread_bps']:.1f} | {r5['corp_yield_pct']:.2f}% | "
+        f"{b5['breakeven_ann_pd_pct']:.2f}% | {b5['pefindo_cum_pd_pct']:.2f}% | {p6:.2f}% | "
+        f"{b5['empirical_el_bps']:.1f} | {b5['net_spread_over_el_bps']:+.1f} | {sh:.1f}% |"
+    )
+Markdown("\n".join(rows_md))
+```
+
+Taken together, our hypotheses resolve cleanly:
+
+- **H1 (Credit cliff):** Confirmed. `BBB` offers `+243 bps` more headline spread than `AAA` at 5Y, but `94%` of the incremental after-tax pickup is consumed by PEFINDO's historical default loss (`242.8 bps/yr` at `40%` recovery), leaving `BBB` with lower net excess compensation than `AA` or `A`.
+- **H2 (Institutional bid):** Confirmed. `81.5%` domestic institutional ownership (and `<0.9%` foreign share) anchors `AAA–A` (`98.8%` of `INDOBeX Corporate`) and compresses financial-sector primary spreads to `+27.8 bps`.
+- **H3 (Stress beta):** Confirmed with an important duration nuance. `INDOBeX Corporate` cushioned 2026 rate sell-offs (`+5.39` pp vs `INDOBeX Government`) because short `2.67Y` duration halved sovereign beta, while primary borrowers rationed supply in `Q2` when spreads widened.
+
+## Implications
+
+1. **Risk-budgeting credit vs duration:** Treasury and fixed-income desks should decompose IDR corporate spread pickup after `10%` tax and recovery-adjusted expected loss rather than ranking buckets by nominal YTM; on historical PEFINDO loss rates, `A` and `AA` offer superior risk-adjusted net carry over `BBB`.
+2. **Liquidity & concentration limits for `BBB`:** With only `9` `BBB` bonds (`Rp 3.69 T`) in `INDOBeX` and construction/engineering defaults driving multi-trillion-rupiah losses, `BBB` sleeves require issuer-level underwriting and haircut buffers well above `40%` LGD assumptions.
+3. **Portfolio rate-hedge sizing:** Because `INDOBeX Corporate` exhibits half the sovereign `10Y` sensitivity of `INDOBeX Government`, pairing short-dated `AAA–A` corporate sleeves with sovereign duration hedges avoids over-hedging rate moves.
+
+## Limitations
+
+1. **Commercial gating of multi-year PHEI rating curves:** Public `phei.co.id` exposes only live `Today`/`Yesterday` `Credit Spread Matrix` (`AAA–BBB`) curves while multi-year daily `ICBYC` rating histories are behind a commercial subscriber paywall. Historical 2026 stress betas therefore rely on PHEI's public 1-year `INDOBeX Corporate` vs `Government` daily total-return series (`2025-12-02` → `2026-12-01`) and KSEI primary-market issuance spreads (`2021–2026`) rather than daily secondary `BBB − AAA` time series.
+2. **Primary-spread timing & missing bond-level ratings in KSEI:** KSEI `StatisEfek` reports listing dates rather than bookbuilding dates (usually `2–4` weeks earlier), which can create slight timing mismatches (`< 0 bps` outliers when sovereign yields spike between pricing and listing), and KSEI does not publish bond-level credit ratings, requiring sector grouping (`Financials` vs `Non-Financials`) as a structural proxy.
+3. **Backward-looking static-pool default rates & constant recovery:** PEFINDO's `2007–2025` cumulative default rates reflect historical sector cycles (such as shipping in 2012 and SOE construction in 2024–2025) and aggregate `+/-` rating notches (`BBB+`, `BBB`, `BBB-`) into broad categories; actual `PKPU` restructuring recoveries also vary significantly between secured financials and subordinated/project issuers.
+
+## What would change my view
+
+- **Verified `BBB` spread expansion past `+425–450 bps`:** At `+450 bps`, 5Y `BBB` after-tax pickup (`405 bps`) would clear PEFINDO's historical `40%`-recovery expected loss (`243 bps`) by more than `+160 bps`, restoring meaningful default compensation.
+- **Structural shift in `BBB` index depth & non-SOE recovery:** Broadening `BBB` issuance beyond cyclical construction names with higher secured recovery rates (`55%–60%`) would compress empirical expected loss below `150 bps/yr`.
+- **Licensed multi-year `ICBYC` panel:** Obtaining PHEI's historical daily `BBB − AAA` series would allow direct estimation of rating-bucket spread-widening betas during rupiah and equity drawdowns.
+
+## Appendix: PEFINDO 2025 One-Year Rating Transition Matrix (Debt Issuance Value, %)
+
+```{python}
+#| echo: false
+t25 = trans.filter((pl.col("study_year") == 2025) & (pl.col("basis") == "Issuance Value (IDR B)") & (pl.col("from_rating").is_in(["AAA", "AA", "A", "BBB", "BB"])))
+cols_show = ["from_rating", "pool_size", "to_aaa_pct", "to_aa_pct", "to_a_pct", "to_bbb_pct", "to_bb_pct", "to_ccc_pct", "to_d_pct", "to_nr_pct"]
+md_lines = [
+    "| From \\ To | Pool (IDR B) | AAA | AA | A | BBB | BB | CCC | D (Default) | NR |",
+    "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|",
+]
+for r in t25.iter_rows(named=True):
+    md_lines.append(
+        f"| **{r['from_rating']}** | {r['pool_size']:,.0f} | {r['to_aaa_pct']:.2f}% | {r['to_aa_pct']:.2f}% | "
+        f"{r['to_a_pct']:.2f}% | {r['to_bbb_pct']:.2f}% | {r['to_bb_pct']:.2f}% | {r['to_ccc_pct']:.2f}% | "
+        f"**{r['to_d_pct']:.2f}%** | {r['to_nr_pct']:.2f}% |"
+    )
+Markdown("\n".join(md_lines))
+```
+
+[▶ Simulator](simulator.qmd) · [Story](story.qmd) · [← Study home](index.qmd)
+
+{{< include /_partials/disclaimer.md >}}

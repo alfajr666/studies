@@ -1,0 +1,121 @@
+snapshot_date,asset_class,holder_type,n_securities,amount_rp_t,total_rp_t,share_pct
+2022-12-30,Corporate Bond Only,Mutual Funds (MF),723,103.71,405.28,25.59
+2022-12-30,Corporate Bond Only,Insurance (IS),723,97.0,405.28,23.93
+2022-12-30,Corporate Bond Only,Banks (IB),723,87.36,405.28,21.55
+2022-12-30,Corporate Bond Only,Pension Funds (PF),723,58.13,405.28,14.34
+2022-12-30,Corporate Bond Only,Individuals (ID),723,25.08,405.28,6.19
+2022-12-30,Corporate Bond Only,Corporates (CP),723,12.03,405.28,2.97
+2022-12-30,Corporate Bond Only,Foreign (All),723,11.81,405.28,2.92
+2022-12-30,Corporate Bond Only,Securities & Others,723,10.16,405.28,2.51
+2022-12-30,Corporate Debt (All),Mutual Funds (MF),1187,137.1,500.05,27.42
+2022-12-30,Corporate Debt (All),Insurance (IS),1187,118.39,500.05,23.68
+2022-12-30,Corporate Debt (All),Banks (IB),1187,105.56,500.05,21.11
+2022-12-30,Corporate Debt (All),Pension Funds (PF),1187,64.1,500.05,12.82
+2022-12-30,Corporate Debt (All),Individuals (ID),1187,27.45,500.05,5.49
+2022-12-30,Corporate Debt (All),Securities & Others,1187,18.56,500.05,3.71
+2022-12-30,Corporate Debt (All),Corporates (CP),1187,16.22,500.05,3.24
+2022-12-30,Corporate Debt (All),Foreign (All),1187,12.67,500.05,2.53
+2022-12-30,Government (SBN),Individuals (ID),99,150.93,246.29,61.28
+2022-12-30,Government (SBN),Securities & Others,99,62.9,246.29,25.54
+2022-12-30,Government (SBN),Mutual Funds (MF),99,16.42,246.29,6.67
+2022-12-30,Government (SBN),Corporates (CP),99,9.55,246.29,3.88
+2022-12-30,Government (SBN),Insurance (IS),99,2.97,246.29,1.2
+2022-12-30,Government (SBN),Banks (IB),99,1.5,246.29,0.61
+2022-12-30,Government (SBN),Pension Funds (PF),99,1.1,246.29,0.45
+2022-12-30,Government (SBN),Foreign (All),99,0.91,246.29,0.37
+2023-12-29,Corporate Bond Only,Insurance (IS),741,100.83,417.11,24.17
+2023-12-29,Corporate Bond Only,Mutual Funds (MF),741,96.25,417.11,23.08
+2023-12-29,Corporate Bond Only,Banks (IB),741,90.35,417.11,21.66
+2023-12-29,Corporate Bond Only,Pension Funds (PF),741,60.37,417.11,14.47
+2023-12-29,Corporate Bond Only,Individuals (ID),741,30.37,417.11,7.28
+2023-12-29,Corporate Bond Only,Corporates (CP),741,16.06,417.11,3.85
+2023-12-29,Corporate Bond Only,Securities & Others,741,12.54,417.11,3.01
+2023-12-29,Corporate Bond Only,Foreign (All),741,10.35,417.11,2.48
+2023-12-29,Corporate Debt (All),Mutual Funds (MF),1200,127.09,511.33,24.85
+2023-12-29,Corporate Debt (All),Insurance (IS),1200,119.86,511.33,23.44
+2023-12-29,Corporate Debt (All),Banks (IB),1200,110.39,511.33,21.59
+2023-12-29,Corporate Debt (All),Pension Funds (PF),1200,66.52,511.33,13.01
+2023-12-29,Corporate Debt (All),Individuals (ID),1200,32.82,511.33,6.42
+2023-12-29,Corporate Debt (All),Securities & Others,1200,22.59,511.33,4.42
+2023-12-29,Corporate Debt (All),Corporates (CP),1200,20.58,511.33,4.03
+2023-12-29,Corporate Debt (All),Foreign (All),1200,11.49,511.33,2.25
+2023-12-29,Government (SBN),Individuals (ID),106,221.02,329.85,67.01
+2023-12-29,Government (SBN),Securities & Others,106,63.27,329.85,19.18
+2023-12-29,Government (SBN),Mutual Funds (MF),106,20.02,329.85,6.07
+2023-12-29,Government (SBN),Corporates (CP),106,15.08,329.85,4.57
+2023-12-29,Government (SBN),Insurance (IS),106,5.24,329.85,1.59
+2023-12-29,Government (SBN),Pension Funds (PF),106,2.05,329.85,0.62
+2023-12-29,Government (SBN),Foreign (All),106,1.66,329.85,0.5
+2023-12-29,Government (SBN),Banks (IB),106,1.5,329.85,0.45
+2024-12-30,Corporate Bond Only,Mutual Funds (MF),805,102.33,421.4,24.28
+2024-12-30,Corporate Bond Only,Insurance (IS),805,94.66,421.4,22.46
+2024-12-30,Corporate Bond Only,Banks (IB),805,90.69,421.4,21.52
+2024-12-30,Corporate Bond Only,Pension Funds (PF),805,56.14,421.4,13.32
+2024-12-30,Corporate Bond Only,Individuals (ID),805,34.82,421.4,8.26
+2024-12-30,Corporate Bond Only,Corporates (CP),805,19.39,421.4,4.6
+2024-12-30,Corporate Bond Only,Securities & Others,805,17.47,421.4,4.14
+2024-12-30,Corporate Bond Only,Foreign (All),805,5.89,421.4,1.4
+2024-12-30,Corporate Debt (All),Mutual Funds (MF),1247,134.62,514.67,26.16
+2024-12-30,Corporate Debt (All),Insurance (IS),1247,110.49,514.67,21.47
+2024-12-30,Corporate Debt (All),Banks (IB),1247,110.25,514.67,21.42
+2024-12-30,Corporate Debt (All),Pension Funds (PF),1247,62.48,514.67,12.14
+2024-12-30,Corporate Debt (All),Individuals (ID),1247,37.01,514.67,7.19
+2024-12-30,Corporate Debt (All),Securities & Others,1247,29.53,514.67,5.74
+2024-12-30,Corporate Debt (All),Corporates (CP),1247,23.54,514.67,4.57
+2024-12-30,Corporate Debt (All),Foreign (All),1247,6.75,514.67,1.31
+2024-12-30,Government (SBN),Individuals (ID),114,286.11,427.81,66.88
+2024-12-30,Government (SBN),Securities & Others,114,79.72,427.81,18.63
+2024-12-30,Government (SBN),Mutual Funds (MF),114,27.02,427.81,6.31
+2024-12-30,Government (SBN),Corporates (CP),114,22.99,427.81,5.37
+2024-12-30,Government (SBN),Insurance (IS),114,5.97,427.81,1.4
+2024-12-30,Government (SBN),Foreign (All),114,2.31,427.81,0.54
+2024-12-30,Government (SBN),Pension Funds (PF),114,2.23,427.81,0.52
+2024-12-30,Government (SBN),Banks (IB),114,1.47,427.81,0.34
+2025-12-30,Corporate Bond Only,Mutual Funds (MF),868,126.98,451.91,28.1
+2025-12-30,Corporate Bond Only,Banks (IB),868,97.83,451.91,21.65
+2025-12-30,Corporate Bond Only,Insurance (IS),868,94.23,451.91,20.85
+2025-12-30,Corporate Bond Only,Pension Funds (PF),868,57.91,451.91,12.81
+2025-12-30,Corporate Bond Only,Individuals (ID),868,34.68,451.91,7.68
+2025-12-30,Corporate Bond Only,Corporates (CP),868,19.03,451.91,4.21
+2025-12-30,Corporate Bond Only,Securities & Others,868,16.74,451.91,3.7
+2025-12-30,Corporate Bond Only,Foreign (All),868,4.5,451.91,1.0
+2025-12-30,Corporate Debt (All),Mutual Funds (MF),1374,186.96,640.44,29.19
+2025-12-30,Corporate Debt (All),Banks (IB),1374,121.32,640.44,18.94
+2025-12-30,Corporate Debt (All),Insurance (IS),1374,112.9,640.44,17.63
+2025-12-30,Corporate Debt (All),Corporates (CP),1374,79.76,640.44,12.45
+2025-12-30,Corporate Debt (All),Pension Funds (PF),1374,65.75,640.44,10.27
+2025-12-30,Corporate Debt (All),Individuals (ID),1374,39.88,640.44,6.23
+2025-12-30,Corporate Debt (All),Securities & Others,1374,28.63,640.44,4.47
+2025-12-30,Corporate Debt (All),Foreign (All),1374,5.24,640.44,0.82
+2025-12-30,Government (SBN),Individuals (ID),123,240.94,384.92,62.59
+2025-12-30,Government (SBN),Securities & Others,123,92.04,384.92,23.91
+2025-12-30,Government (SBN),Mutual Funds (MF),123,24.51,384.92,6.37
+2025-12-30,Government (SBN),Corporates (CP),123,13.81,384.92,3.59
+2025-12-30,Government (SBN),Insurance (IS),123,7.28,384.92,1.89
+2025-12-30,Government (SBN),Pension Funds (PF),123,2.82,384.92,0.73
+2025-12-30,Government (SBN),Banks (IB),123,2.32,384.92,0.6
+2025-12-30,Government (SBN),Foreign (All),123,1.2,384.92,0.31
+2026-11-30,Corporate Bond Only,Mutual Funds (MF),929,120.71,466.32,25.89
+2026-11-30,Corporate Bond Only,Banks (IB),929,104.59,466.32,22.43
+2026-11-30,Corporate Bond Only,Insurance (IS),929,97.43,466.32,20.89
+2026-11-30,Corporate Bond Only,Pension Funds (PF),929,57.38,466.32,12.31
+2026-11-30,Corporate Bond Only,Individuals (ID),929,39.48,466.32,8.47
+2026-11-30,Corporate Bond Only,Securities & Others,929,22.27,466.32,4.77
+2026-11-30,Corporate Bond Only,Corporates (CP),929,20.37,466.32,4.37
+2026-11-30,Corporate Bond Only,Foreign (All),929,4.09,466.32,0.88
+2026-11-30,Corporate Debt (All),Mutual Funds (MF),1471,181.02,674.07,26.85
+2026-11-30,Corporate Debt (All),Banks (IB),1471,129.26,674.07,19.18
+2026-11-30,Corporate Debt (All),Insurance (IS),1471,121.02,674.07,17.95
+2026-11-30,Corporate Debt (All),Corporates (CP),1471,90.47,674.07,13.42
+2026-11-30,Corporate Debt (All),Pension Funds (PF),1471,65.61,674.07,9.73
+2026-11-30,Corporate Debt (All),Individuals (ID),1471,45.38,674.07,6.73
+2026-11-30,Corporate Debt (All),Securities & Others,1471,36.55,674.07,5.42
+2026-11-30,Corporate Debt (All),Foreign (All),1471,4.77,674.07,0.71
+2026-11-30,Government (SBN),Individuals (ID),128,262.58,429.39,61.15
+2026-11-30,Government (SBN),Securities & Others,128,111.88,429.39,26.06
+2026-11-30,Government (SBN),Mutual Funds (MF),128,21.96,429.39,5.11
+2026-11-30,Government (SBN),Corporates (CP),128,14.4,429.39,3.35
+2026-11-30,Government (SBN),Insurance (IS),128,9.84,429.39,2.29
+2026-11-30,Government (SBN),Banks (IB),128,3.98,429.39,0.93
+2026-11-30,Government (SBN),Pension Funds (PF),128,3.59,429.39,0.84
+2026-11-30,Government (SBN),Foreign (All),128,1.16,429.39,0.27

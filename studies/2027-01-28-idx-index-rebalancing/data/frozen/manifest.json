@@ -1,0 +1,591 @@
+{
+  "study_slug": "2027-01-28-idx-index-rebalancing",
+  "data_cutoff": "2026-11-30",
+  "window_start": "2021-01-01",
+  "window_end": "2026-11-30",
+  "timezone": "Asia/Jakarta",
+  "synthetic": false,
+  "sources": [
+    {
+      "name": "Yahoo Finance IHSG (^JKSE) daily OHLCV",
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/%5EJKSE?period1=1577836800&period2=1796083200&interval=1d",
+      "retrieved_at": "2026-12-03T03:09:21.136295Z",
+      "terms_note": "Public Yahoo Finance chart API; 1666 daily bars (2020-01-02 .. 2026-11-30 WIB)."
+    },
+    {
+      "name": "Yahoo Finance daily OHLCV (74/76 IDX .JK tickers)",
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/{CODE}.JK?period1=1577836800&period2=1796083200&interval=1d",
+      "retrieved_at": "2026-12-03T03:09:31.604486Z",
+      "terms_note": "Matched 74/76 tickers; missing: SRIL, WSKT."
+    },
+    {
+      "name": "Finansialku (IDX Peng-00021/BEI.POP/01-2021)",
+      "url": "https://www.finansialku.com/saham/daftar-lengkap-saham-saham-lq45/",
+      "retrieved_at": "2026-12-03T03:09:42.033033Z",
+      "terms_note": "Verified public news source (HTTP 200)."
+    },
+    {
+      "name": "Kontan (LQ45 Aug 2021-Jan 2022)",
+      "url": "https://investasi.kontan.co.id/news/ini-daftar-lengkap-saham-saham-lq45-periode-agustus-2021-januari-2022-1",
+      "retrieved_at": "2026-12-03T03:09:53.531771Z",
+      "terms_note": "Verified public news source (HTTP 200)."
+    },
+    {
+      "name": "Kontan (LQ45 Feb-Jul 2022)",
+      "url": "https://investasi.kontan.co.id/news/ini-daftar-lengkap-saham-saham-lq45-periode-februari-juli-2022",
+      "retrieved_at": "2026-12-03T03:09:53.733421Z",
+      "terms_note": "Verified public news source (HTTP 200)."
+    },
+    {
+      "name": "Kontan (GOTO Fast Entry LQ45/IDX30)",
+      "url": "https://investasi.kontan.co.id/news/bei-masukkan-saham-goto-ke-indeks-idx30-lq45-dan-idx80-lewat-jalur-cepat",
+      "retrieved_at": "2026-12-03T03:09:53.928521Z",
+      "terms_note": "Verified public news source (HTTP 200)."
+    },
+    {
+      "name": "CNBC Indonesia (LQ45 Aug 2022-Jan 2023)",
+      "url": "https://www.cnbcindonesia.com/market/20220726105211-17-358590/pengumuman-arto-bris-indy-masuk-deretan-saham-lq45",
+      "retrieved_at": "2026-12-03T03:10:05.650016Z",
+      "terms_note": "Verified public news source (HTTP 200)."
+    },
+    {
+      "name": "Kontan via TradingView (LQ45 Feb-Jul 2023)",
+      "url": "https://id.tradingview.com/news/kontan:d5fb15c7d87ea:0/",
+      "retrieved_at": "2026-12-03T03:10:18.156559Z",
+      "terms_note": "Verified public news source (HTTP 200)."
+    },
+    {
+      "name": "Kontan (LQ45 Aug 2023-Jan 2024)",
+      "url": "https://investasi.kontan.co.id/news/berlaku-mulai-hari-ini-catat-saham-lq45-terbaru-periode-agustus-2023-januari2024",
+      "retrieved_at": "2026-12-03T03:10:28.878841Z",
+      "terms_note": "Verified public news source (HTTP 200)."
+    },
+    {
+      "name": "Liputan6 (LQ45 Feb-Jul 2024)",
+      "url": "https://www.liputan6.com/saham/read/5513965/daftar-terbaru-saham-indeks-lq45-ada-pgeo-hingga-mtel",
+      "retrieved_at": "2026-12-03T03:10:38.421297Z",
+      "terms_note": "Verified public news source (HTTP 200)."
+    },
+    {
+      "name": "Kontan (LQ45 May-Jul 2024)",
+      "url": "https://investasi.kontan.co.id/news/indeks-lq45-dirombak-ini-saham-yang-masuk-dan-keluar-berlaku-mulai-2-mei-2024",
+      "retrieved_at": "2026-12-03T03:10:46.385026Z",
+      "terms_note": "Verified public news source (HTTP 200)."
+    },
+    {
+      "name": "IndoPremier (LQ45 Aug-Oct 2024)",
+      "url": "https://www.indopremier.com/ipotnews/newsDetail.php?jdl=Jasa_Marga_(JSMR)_Jadi_Penghuni_Baru_Indeks_LQ45__SRTG_Keluar&news_id=448859&group_news=RESEARCHNEWS",
+      "retrieved_at": "2026-12-03T03:10:54.446464Z",
+      "terms_note": "Verified public news source (HTTP 200)."
+    },
+    {
+      "name": "Kontan (LQ45 Nov 2024-Jan 2025)",
+      "url": "https://pusatdata.kontan.co.id/news/amdr-smra-masuk-ini-daftar-saham-lq45-lengkap-1-november-2024-31-januari-2025",
+      "retrieved_at": "2026-12-03T03:11:01.998180Z",
+      "terms_note": "Verified public news source (HTTP 200)."
+    },
+    {
+      "name": "Kontan (LQ45 Feb-Apr 2025)",
+      "url": "https://pusatdata.kontan.co.id/news/tiga-saham-masuk-ini-daftar-saham-lq45-lengkap-periode-3-februari-30-april-2025",
+      "retrieved_at": "2026-12-03T03:11:02.368741Z",
+      "terms_note": "Verified public news source (HTTP 200)."
+    },
+    {
+      "name": "Liputan6 (LQ45 Aug-Oct 2025)",
+      "url": "https://www.liputan6.com/saham/read/6115449/bei-rombak-penghuni-indeks-lq45-ini-daftar-saham-terbarunya",
+      "retrieved_at": "2026-12-03T03:11:08.709910Z",
+      "terms_note": "Verified public news source (HTTP 200)."
+    },
+    {
+      "name": "Kontan (LQ45 Nov 2025-Jan 2026)",
+      "url": "https://stocksetup.kontan.co.id/news/berlaku-hari-ini-311-saham-bumi-emtk-dssa-heal-nckl-jadi-anggota-baru-indeks-lq45",
+      "retrieved_at": "2026-12-03T03:11:13.983389Z",
+      "terms_note": "Verified public news source (HTTP 200)."
+    },
+    {
+      "name": "Kontan (LQ45 Feb-Apr 2026)",
+      "url": "https://pusatdata.kontan.co.id/news/saham-prajogo-pangestu-masuk-ini-daftar-lengkap-indeks-lq45-berlaku-2-februari-2026",
+      "retrieved_at": "2026-12-03T03:11:18.402323Z",
+      "terms_note": "Verified public news source (HTTP 200)."
+    },
+    {
+      "name": "Liputan6 (LQ45 May-Jul 2026)",
+      "url": "https://www.liputan6.com/saham/read/6322886/daftar-saham-indeks-lq45-terbaru-berlaku-4-mei-2026",
+      "retrieved_at": "2026-12-03T03:11:22.028437Z",
+      "terms_note": "Verified public news source (HTTP 200)."
+    },
+    {
+      "name": "Ajaib (LQ45 Aug-Oct 2026)",
+      "url": "https://ajaib.co.id/belajar/saham/rebalancing-lq45-idx30-dan-idx80",
+      "retrieved_at": "2026-12-03T03:11:24.459887Z",
+      "terms_note": "Verified public news source (HTTP 200)."
+    },
+    {
+      "name": "IDXChannel (LQ45 Nov 2026-Jan 2027)",
+      "url": "https://www.idxchannel.com/market-news/bei-evaluasi-indeks-lq45-dan-idx80-ini-daftar-saham-penghuni-terbaru",
+      "retrieved_at": "2026-12-03T03:11:26.374273Z",
+      "terms_note": "Verified public news source (HTTP 200)."
+    },
+    {
+      "name": "CNBC Indonesia (LQ45 Incidental HSC Nov 2026)",
+      "url": "https://www.cnbcindonesia.com/market/20261112121217-17-784607/mapi-nckl-pgeo-out-dari-lq45-ini-emiten-penggantinya",
+      "retrieved_at": "2026-12-03T03:11:27.822333Z",
+      "terms_note": "Verified public news source (HTTP 200)."
+    },
+    {
+      "name": "IndoPremier (IDX30 Feb-Jul 2021)",
+      "url": "https://www.indopremier.com/ipotnews/newsDetail.php?jdl=BEI%20rombak%20indeks%20IDX30,%20empat%20saham%20ini%20terdepak&news_id=379872&group_news=RESEARCHNEWS",
+      "retrieved_at": "2026-12-03T03:11:29.208335Z",
+      "terms_note": "Verified public news source (HTTP 200)."
+    },
+    {
+      "name": "Kontan (IDX30 Aug 2021-Jan 2022)",
+      "url": "https://investasi.kontan.co.id/news/bei-kocok-ulang-jajaran-indeks-idx30-simak-daftar-lengkapnya",
+      "retrieved_at": "2026-12-03T03:11:30.475006Z",
+      "terms_note": "Verified public news source (HTTP 200)."
+    },
+    {
+      "name": "Kontan (IDX30 Feb-Jul 2022)",
+      "url": "https://investasi.kontan.co.id/news/ggrm-dan-hmsp-keluar-ini-daftar-lengkap-penghuni-idx30-periode-februari-juli-2022-1",
+      "retrieved_at": "2026-12-03T03:11:30.724956Z",
+      "terms_note": "Verified public news source (HTTP 200)."
+    },
+    {
+      "name": "IDXChannel (IDX30 Aug 2022-Jan 2023)",
+      "url": "https://www.idxchannel.com/market-news/simak-daftar-saham-idx30-periode-agustus-2022-januari-2023-ada-3-saham-baru",
+      "retrieved_at": "2026-12-03T03:11:31.065560Z",
+      "terms_note": "Verified public news source (HTTP 200)."
+    },
+    {
+      "name": "Kontan (IDX30 Feb-Jul 2023)",
+      "url": "https://investasi.kontan.co.id/news/simak-daftar-lengkap-saham-idx30-periode-februari-juli-2023",
+      "retrieved_at": "2026-12-03T03:11:31.263375Z",
+      "terms_note": "Verified public news source (HTTP 200)."
+    },
+    {
+      "name": "Kontan (IDX30 Aug 2023-Jan 2024)",
+      "url": "https://investasi.kontan.co.id/news/simak-daftar-lengkap-saham-idx30-periode-agustus-2023-januari-2024",
+      "retrieved_at": "2026-12-03T03:11:31.458363Z",
+      "terms_note": "Verified public news source (HTTP 200)."
+    },
+    {
+      "name": "Kontan (IDX30 Feb-Jul 2024)",
+      "url": "https://investasi.kontan.co.id/news/4-saham-masuk-ini-daftar-lengkap-saham-idx30-periode-februari-juli-2024",
+      "retrieved_at": "2026-12-03T03:11:31.652733Z",
+      "terms_note": "Verified public news source (HTTP 200)."
+    },
+    {
+      "name": "IDXChannel (IDX30 Nov 2024-Jan 2025)",
+      "url": "https://www.idxchannel.com/market-news/saham-buka-dan-itmg-keluar-dari-indeks-idx30",
+      "retrieved_at": "2026-12-03T03:11:31.991703Z",
+      "terms_note": "Verified public news source (HTTP 200)."
+    },
+    {
+      "name": "Kontan (IDX30 Feb-Apr 2025)",
+      "url": "https://pusatdata.kontan.co.id/news/excl-dan-isat-masuk-ini-daftar-lengkap-saham-indeks-idx30-mulai-3-februari-2025",
+      "retrieved_at": "2026-12-03T03:11:33.765910Z",
+      "terms_note": "Verified public news source (HTTP 200)."
+    },
+    {
+      "name": "Kontan (IDX30 May-Jul 2025)",
+      "url": "https://investasi.kontan.co.id/news/idx30-dan-idx80-dikocok-ulang-simak-pergerakan-saham-konstituen-barunya",
+      "retrieved_at": "2026-12-03T03:11:33.957288Z",
+      "terms_note": "Verified public news source (HTTP 200)."
+    },
+    {
+      "name": "IDXChannel (IDX30 Aug-Oct 2025)",
+      "url": "https://www.idxchannel.com/playlists/itmg-jpfa-masuk-indeks-idx30-saham-bbtn-mapi-tersingkir",
+      "retrieved_at": "2026-12-03T03:11:34.328486Z",
+      "terms_note": "Verified public news source (HTTP 200)."
+    },
+    {
+      "name": "IDN Financials (IDX30 Nov 2025-Jan 2026)",
+      "url": "https://www.idnfinancials.com/id/news/58227/evaluasi-indeks-terbaru-bumi-dssa-emtk-masuk-lq45",
+      "retrieved_at": "2026-12-03T03:11:35.692583Z",
+      "terms_note": "Verified public news source (HTTP 200)."
+    },
+    {
+      "name": "Kontan (IDX30 Feb-Apr 2026)",
+      "url": "https://pusatdata.kontan.co.id/news/peluang-cuan-saham-bumi-emtk-resmi-masuk-idx30-februari-2026",
+      "retrieved_at": "2026-12-03T03:11:35.929267Z",
+      "terms_note": "Verified public news source (HTTP 200)."
+    },
+    {
+      "name": "Kontan (IDX30 May-Jul 2026)",
+      "url": "https://pusatdata.kontan.co.id/news/admr-masuk-idx30-saham-ini-yang-keluar-dari-indeks-tersebut-hingga-juli-2026",
+      "retrieved_at": "2026-12-03T03:11:36.190502Z",
+      "terms_note": "Verified public news source (HTTP 200)."
+    },
+    {
+      "name": "Kontan (IDX30 Aug-Oct 2026)",
+      "url": "https://pusatdata.kontan.co.id/news/saham-dewa-masuk-menggantikan-ptba-pada-idx30-mulai-3-agustus-2026",
+      "retrieved_at": "2026-12-03T03:11:36.493050Z",
+      "terms_note": "Verified public news source (HTTP 200)."
+    },
+    {
+      "name": "Kontan (IDX30 Nov 2026-Jan 2027)",
+      "url": "https://investasi.kontan.co.id/news/ada-2-pendatang-baru-inilah-daftar-anggota-indeks-idx30-mulai-2-november-2026",
+      "retrieved_at": "2026-12-03T03:11:36.685296Z",
+      "terms_note": "Verified public news source (HTTP 200)."
+    },
+    {
+      "name": "CNBC Indonesia (MSCI Feb 2021 QIR)",
+      "url": "https://www.cnbcindonesia.com/market/20210210084213-17-222330/wow-saham-antm-masuk-daftar-msci-aces-terdepak",
+      "retrieved_at": "2026-12-03T03:11:38.987329Z",
+      "terms_note": "Verified public news source (HTTP 200)."
+    },
+    {
+      "name": "CNBC Indonesia (MSCI May 2021 SAIR)",
+      "url": "https://www.cnbcindonesia.com/market/20210512103420-17-245210/tbig-pindah-ke-global-standard-pgas-masuk-small-cap-msci",
+      "retrieved_at": "2026-12-03T03:11:39.332239Z",
+      "terms_note": "Verified public news source (HTTP 200)."
+    },
+    {
+      "name": "CNBC Indonesia (MSCI Feb 2022 QIR)",
+      "url": "https://www.cnbcindonesia.com/market/20220210152931-17-314446/arto-masuk-indeks-msci-kok-malah-nyaris-arb",
+      "retrieved_at": "2026-12-03T03:11:39.632310Z",
+      "terms_note": "Verified public news source (HTTP 200)."
+    },
+    {
+      "name": "Kontan (MSCI May 2022 SAIR)",
+      "url": "https://investasi.kontan.co.id/news/dampak-masuknya-saham-admr-amrt-dan-inco-ke-indeks-msci",
+      "retrieved_at": "2026-12-03T03:11:39.851221Z",
+      "terms_note": "Verified public news source (HTTP 200)."
+    },
+    {
+      "name": "Investor.id (MSCI Nov 2022 SAIR)",
+      "url": "https://investor.id/market-and-corporate/312558/msci-bongkar-indeks-saham-bumi-masuk",
+      "retrieved_at": "2026-12-03T03:11:42.445525Z",
+      "terms_note": "Verified public news source (HTTP 200)."
+    },
+    {
+      "name": "BloombergTechnoz (MSCI Feb 2023 QIR)",
+      "url": "https://www.bloombergtechnoz.com/detail-news/1460/bank-jago-terdepak-dari-msci-global-index",
+      "retrieved_at": "2026-12-03T03:11:45.792747Z",
+      "terms_note": "Verified public news source (HTTP 200)."
+    },
+    {
+      "name": "Kontan via TradingView (MSCI May 2023 SAIR)",
+      "url": "https://id.tradingview.com/news/kontan:999a480cf87ea:0/",
+      "retrieved_at": "2026-12-03T03:11:49.900153Z",
+      "terms_note": "Verified public news source (HTTP 200)."
+    },
+    {
+      "name": "Kontan (MSCI Nov 2023 SAIR)",
+      "url": "https://investasi.kontan.co.id/news/ammn-geser-inco-ini-hasil-kocok-ulang-indeks-msci-global-standard-small-cap",
+      "retrieved_at": "2026-12-03T03:11:54.934415Z",
+      "terms_note": "Verified public news source (HTTP 200)."
+    },
+    {
+      "name": "Kontan (MSCI May 2024 SAIR)",
+      "url": "https://investasi.kontan.co.id/news/rebalancing-indeks-msci-tpia-masuk-gantikan-towr-dan-smgr",
+      "retrieved_at": "2026-12-03T03:11:55.158637Z",
+      "terms_note": "Verified public news source (HTTP 200)."
+    },
+    {
+      "name": "BloombergTechnoz (MSCI Aug 2024 QIR)",
+      "url": "https://www.bloombergtechnoz.com/detail-news/46131/rebalancing-msci-konstituen-baru-kompak-menguat-wika-nyaris-ara",
+      "retrieved_at": "2026-12-03T03:12:01.390570Z",
+      "terms_note": "Verified public news source (HTTP 200)."
+    },
+    {
+      "name": "CNBC Indonesia (MSCI Feb 2025 QIR)",
+      "url": "https://www.cnbcindonesia.com/research/20250212105511-128-609993/rebalancing-msci-edisi-2025-ini-deretan-siapa-masuk-keluar",
+      "retrieved_at": "2026-12-03T03:12:08.718803Z",
+      "terms_note": "Verified public news source (HTTP 200)."
+    },
+    {
+      "name": "Kontan (MSCI Aug 2025 QIR)",
+      "url": "https://investasi.kontan.co.id/news/msci-umumkan-rebalancing-agustus-2025-dssa-dan-cuan-masuk-adro-terdepak",
+      "retrieved_at": "2026-12-03T03:12:15.476832Z",
+      "terms_note": "Verified public news source (HTTP 200)."
+    },
+    {
+      "name": "CNBC Indonesia (MSCI Nov 2025 SAIR)",
+      "url": "https://www.cnbcindonesia.com/research/20251106063651-128-682689/hasil-rebalancing-indeks-msci-bren-brms-masuk--icbp-keluar",
+      "retrieved_at": "2026-12-03T03:12:22.172098Z",
+      "terms_note": "Verified public news source (HTTP 200)."
+    },
+    {
+      "name": "Ajaib (MSCI Feb 2026 QIR)",
+      "url": "https://ajaib.co.id/belajar/berita/rebalancing-msci-terbaru-indf-turun-aces-cleo-didepak",
+      "retrieved_at": "2026-12-03T03:12:28.602344Z",
+      "terms_note": "Verified public news source (HTTP 200)."
+    },
+    {
+      "name": "Bareksa (MSCI May 2026 SAIR)",
+      "url": "https://www.bareksa.com/berita/saham/2026-05-13/msci-mei-2026-amrt-turun-ke-small-cap-ammn-hingga-bren-keluar-dari-msci-standard-index",
+      "retrieved_at": "2026-12-03T03:12:36.254894Z",
+      "terms_note": "Verified public news source (HTTP 200)."
+    },
+    {
+      "name": "Kontan Insight (MSCI Aug 2026 QIR)",
+      "url": "https://insight.kontan.co.id/news/msci-umumkan-hasil-index-review-pada-13-agustus-2026-penentuan-nasib-cpin-dan-goto",
+      "retrieved_at": "2026-12-03T03:12:45.051146Z",
+      "terms_note": "Verified public news source (HTTP 200)."
+    },
+    {
+      "name": "Investor.id (MSCI Nov 2026 SAIR)",
+      "url": "https://investor.id/market/463538/awas-msci-lagi",
+      "retrieved_at": "2026-12-03T03:12:52.762818Z",
+      "terms_note": "Verified public news source (HTTP 200)."
+    }
+  ],
+  "files": [
+    {
+      "path": "events_panel.parquet",
+      "sha256": "d89a38f6a9b4c923626107836b353e8da0851aa873abcc5c438a20586b9affe4",
+      "rows": 214,
+      "columns": [
+        "event_id",
+        "index_name",
+        "index_type",
+        "review_cycle",
+        "review_kind",
+        "ticker",
+        "action",
+        "announce_date",
+        "effective_date",
+        "impl_close_date",
+        "announce_anchor_date",
+        "impl_anchor_date",
+        "event_year",
+        "impl_trading_days",
+        "is_dual_domestic",
+        "pre_adv20_idr_b",
+        "log_pre_adv",
+        "car_pre_pct",
+        "car_impl_pct",
+        "car_post_pct",
+        "reversal_ratio",
+        "vol_ratio_em1",
+        "vol_ratio_e",
+        "vol_ratio_ep1",
+        "n_pre_days",
+        "n_impl_days",
+        "n_post_days",
+        "source_name",
+        "source_url"
+      ]
+    },
+    {
+      "path": "events_panel.csv",
+      "sha256": "a43143cdea12a41a147f04862b91d0cb641db04e74c7c1525c8613c3ff6e5d9d",
+      "rows": 214,
+      "columns": [
+        "event_id",
+        "index_name",
+        "index_type",
+        "review_cycle",
+        "review_kind",
+        "ticker",
+        "action",
+        "announce_date",
+        "effective_date",
+        "impl_close_date",
+        "announce_anchor_date",
+        "impl_anchor_date",
+        "event_year",
+        "impl_trading_days",
+        "is_dual_domestic",
+        "pre_adv20_idr_b",
+        "log_pre_adv",
+        "car_pre_pct",
+        "car_impl_pct",
+        "car_post_pct",
+        "reversal_ratio",
+        "vol_ratio_em1",
+        "vol_ratio_e",
+        "vol_ratio_ep1",
+        "n_pre_days",
+        "n_impl_days",
+        "n_post_days",
+        "source_name",
+        "source_url"
+      ]
+    },
+    {
+      "path": "car_paths.parquet",
+      "sha256": "a366b522779948b675c4684375d55a6166ec82e83153f9be604796faf2be5579",
+      "rows": 670,
+      "columns": [
+        "anchor_type",
+        "group_name",
+        "action",
+        "t",
+        "n",
+        "car_from_t0_mean_pct",
+        "car_from_t0_median_pct",
+        "car_from_t0_ci_lo_pct",
+        "car_from_t0_ci_hi_pct",
+        "car_from_lo_mean_pct",
+        "car_from_lo_median_pct",
+        "car_from_lo_ci_lo_pct",
+        "car_from_lo_ci_hi_pct",
+        "t_stat"
+      ]
+    },
+    {
+      "path": "car_paths.csv",
+      "sha256": "fe6b876a8ebaa22bbf8e88f9dd4f2ad1c50f2dc8811058c683fd83620e12067a",
+      "rows": 670,
+      "columns": [
+        "anchor_type",
+        "group_name",
+        "action",
+        "t",
+        "n",
+        "car_from_t0_mean_pct",
+        "car_from_t0_median_pct",
+        "car_from_t0_ci_lo_pct",
+        "car_from_t0_ci_hi_pct",
+        "car_from_lo_mean_pct",
+        "car_from_lo_median_pct",
+        "car_from_lo_ci_lo_pct",
+        "car_from_lo_ci_hi_pct",
+        "t_stat"
+      ]
+    },
+    {
+      "path": "abnormal_volume_paths.parquet",
+      "sha256": "4859a2d226278b7da09c70ced2ff11647016308b028b9ad5b3abe1041a6dd393",
+      "rows": 165,
+      "columns": [
+        "group_name",
+        "action",
+        "t",
+        "n",
+        "vol_median",
+        "vol_mean",
+        "vol_p25",
+        "vol_p75",
+        "vol_p90",
+        "boot_med_lo",
+        "boot_med_hi"
+      ]
+    },
+    {
+      "path": "abnormal_volume_paths.csv",
+      "sha256": "70fe8ae1d491f0c4216aed5ab07cf021da7c845178148c897d718e619b15c8c0",
+      "rows": 165,
+      "columns": [
+        "group_name",
+        "action",
+        "t",
+        "n",
+        "vol_median",
+        "vol_mean",
+        "vol_p25",
+        "vol_p75",
+        "vol_p90",
+        "boot_med_lo",
+        "boot_med_hi"
+      ]
+    },
+    {
+      "path": "window_summary.parquet",
+      "sha256": "07e1442e41108d08445be6fb7ba64eb704707d974c26b8f301d9c3468a233039",
+      "rows": 48,
+      "columns": [
+        "group_name",
+        "action",
+        "metric",
+        "metric_label",
+        "n",
+        "mean",
+        "median",
+        "sd",
+        "win_rate_pct",
+        "boot_point",
+        "boot_ci_lo",
+        "boot_ci_hi",
+        "t_stat",
+        "p_val"
+      ]
+    },
+    {
+      "path": "window_summary.csv",
+      "sha256": "bd2fb2ed5e807379dd783bb0f8b41eef381a3d8dd0802834342c1558ba1a5d5f",
+      "rows": 48,
+      "columns": [
+        "group_name",
+        "action",
+        "metric",
+        "metric_label",
+        "n",
+        "mean",
+        "median",
+        "sd",
+        "win_rate_pct",
+        "boot_point",
+        "boot_ci_lo",
+        "boot_ci_hi",
+        "t_stat",
+        "p_val"
+      ]
+    },
+    {
+      "path": "regression_table.parquet",
+      "sha256": "cb2295e436f1d998fe7dce6657acf2456c5bfa0c3bb39bd1dd8638b9e9fc4a59",
+      "rows": 48,
+      "columns": [
+        "model_name",
+        "dep_var",
+        "term",
+        "coef",
+        "se_hc3",
+        "t_stat",
+        "p_val",
+        "ci_lo",
+        "ci_hi",
+        "n_obs",
+        "r2",
+        "adj_r2"
+      ]
+    },
+    {
+      "path": "regression_table.csv",
+      "sha256": "979465fbb2e1c9d08fea3c166d750a3acc3cd0ea9754f044fae2435a2c1598d4",
+      "rows": 48,
+      "columns": [
+        "model_name",
+        "dep_var",
+        "term",
+        "coef",
+        "se_hc3",
+        "t_stat",
+        "p_val",
+        "ci_lo",
+        "ci_hi",
+        "n_obs",
+        "r2",
+        "adj_r2"
+      ]
+    },
+    {
+      "path": "event_daily_grid.parquet",
+      "sha256": "40a2b2c65cd7218d0de75908a4b60cfd59909abf6df20191c5551d1cc5d2acab",
+      "rows": 14134,
+      "columns": [
+        "event_id",
+        "anchor_type",
+        "t",
+        "ar_pct",
+        "vol_ratio"
+      ]
+    },
+    {
+      "path": "event_daily_grid.csv",
+      "sha256": "ad5108e13b9c72371b5fda095ff36c238352425ffe19b082665f0c08469c6e67",
+      "rows": 14134,
+      "columns": [
+        "event_id",
+        "anchor_type",
+        "t",
+        "ar_pct",
+        "vol_ratio"
+      ]
+    }
+  ],
+  "notes": "Verified 219 LQ45, IDX30, and MSCI Indonesia Global Standard rebalancing events (2021-01-01 to 2026-11-30 WIB); matched 214/219 events across 74/76 Yahoo Finance .JK tickers (unmatched delisted/suspended: SRIL, WSKT). Implementation day E_close is the close-auction execution trading day before the official effective date (empirical close-auction volume spikes at E_close across all three indices)."
+}

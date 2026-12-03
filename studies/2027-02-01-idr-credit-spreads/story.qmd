@@ -1,0 +1,208 @@
+---
+title: "What a BBB Bond Is Really Paying You For"
+subtitle: "At +303 bps over Indonesian government debt, a five-year BBB corporate bond looks like easy income — until you price PEFINDO's default history and see why domestic funds crowd into AAA and A."
+date: 2027-02-01
+categories: [bonds, story]
+description: "Why IDR BBB corporate bonds pay +303 bps over SBN yet make up just 1.2% of INDOBeX Corporate — and how corporate debt outperformed sovereigns by +5.4 percentage points in 2026."
+image: figures/hero.png
+params:
+  cutoff: "2026-12-01"
+---
+
+<span class="piece-tag">Story</span><span class="cutoff-badge">Data as of {{< meta params.cutoff >}}</span>
+
+```{python}
+#| include: false
+import polars as pl
+import plotly.graph_objects as go
+from qlib.charts import apply_theme, shade_period, GOLD, TEAL, GREEN, GREY, RED
+
+CUTOFF = "2026-12-01"
+SRC_PHEI = "PHEI Credit Spread Matrix & INDOBeX Fact Sheet"
+SRC_PEF = "PHEI Credit Spread Matrix & PEFINDO Default Study (2007–2025)"
+SRC_IDX = "PHEI INDOBeX Daily Total Return Series (2025-12-02 → 2026-12-01)"
+
+csm = pl.read_parquet("data/frozen/credit_spread_matrix.parquet")
+be = pl.read_parquet("data/frozen/breakeven_default_table.parquet")
+pef = pl.read_parquet("data/frozen/pefindo_default_rates.parquet")
+ind_prof = pl.read_parquet("data/frozen/indobex_rating_profile.parquet")
+ind_d = pl.read_parquet("data/frozen/indobex_daily.parquet")
+hb = pl.read_parquet("data/frozen/holder_breakdown.parquet")
+
+csm5 = {r["rating"]: r for r in csm.filter(pl.col("tenor_y") == 5.0).iter_rows(named=True)}
+be5 = {r["rating"]: r for r in be.filter((pl.col("tenor_y") == 5) & (pl.col("recovery_pct") == 40)).iter_rows(named=True)}
+prof_r = {r["segment"]: r for r in ind_prof.filter(pl.col("group_type") == "Rating").iter_rows(named=True)}
+prof_h = {r["segment"]: r for r in ind_prof.filter(pl.col("group_type") == "Headline").iter_rows(named=True)}
+
+end_idx = ind_d.tail(1).row(0, named=True)
+min_govt = ind_d.sort("dd_govt_pct").head(1).row(0, named=True)
+
+hb26 = {
+    r["holder_type"]: r
+    for r in hb.filter((pl.col("snapshot_date") == pl.date(2026, 11, 30)) & (pl.col("asset_class") == "Corporate Bond Only")).iter_rows(named=True)
+}
+inst_share = (
+    hb26["Mutual Funds (MF)"]["share_pct"]
+    + hb26["Banks (IB)"]["share_pct"]
+    + hb26["Insurance (IS)"]["share_pct"]
+    + hb26["Pension Funds (PF)"]["share_pct"]
+)
+```
+
+## Opening
+
+Pull up Indonesia's official corporate bond pricing screen at the end of 2026 and one number jumps straight off the page. While five-year Indonesian government bonds (`IGSYC`) yield **`{python} f"{csm5['AAA']['igsyc_yield_pct']:.2f}%"`**, a five-year `BBB`-rated corporate bond is priced at **`{python} f"{csm5['BBB']['corp_yield_pct']:.2f}%"`** — a headline pickup of **`{python} f"+{csm5['BBB']['spread_bps']:.0f}"` bps** (over three percentage points a year).
+
+Next to `AAA` paper yielding **`{python} f"{csm5['AAA']['corp_yield_pct']:.2f}%"`** (**`{python} f"+{csm5['AAA']['spread_bps']:.0f}"` bps** over sovereign) or `AA` paper at **`{python} f"{csm5['AA']['corp_yield_pct']:.2f}%"`** (**`{python} f"+{csm5['AA']['spread_bps']:.0f}"` bps**), that `BBB` yield looks irresistible. Every retail newsletter and income pitch eventually asks the same question: why would an investor ever settle for `+59 bps` on `AAA` when `BBB` pays five times as much spread?
+
+Yet when you look inside Indonesia's flagship `INDOBeX Corporate` bond index, `BBB` barely exists. Out of **`{python} f"{prof_h['Corporate']['n_bonds']}"`** bonds worth **Rp `{python} f"{prof_h['Corporate']['market_value_rp_t']:.1f}"` T**, just **`{python} f"{prof_r['BBB']['n_bonds']}"`** issues carrying **Rp `{python} f"{prof_r['BBB']['market_value_rp_t']:.2f}"` T** — a mere **`{python} f"{prof_r['BBB']['corp_share_pct']:.1f}%"`** of the entire corporate market — sit in `BBB`. Nearly **`99%`** of IDR corporate bonds cluster in `AAA`, `AA`, and `A`.
+
+## What everyone assumed
+
+Outside credit desks, corporate credit spreads are often treated like bonus carry: take the extra `300 bps`, collect fatter quarterly coupons, and hold to maturity. That shorthand assumes two things that rarely hold simultaneously in emerging-market credit. First, it assumes `BBB` default rates in Indonesia look like textbook global investment-grade averages (around `0.1%–0.3%` a year). Second, it assumes that when Indonesian bond and equity markets sell off, corporate credit widens in lockstep with risk-off sentiment.
+
+Both assumptions break down when you check the actual Indonesian records.
+
+## What the data shows
+
+```{python}
+#| label: fig-story-1
+#| fig-cap: "PHEI credit spreads step sharply from AAA (+59 bps) and AA (+80 bps) to A (+158 bps) and BBB (+303 bps) at the 5-year point, mirroring a steepening jump in historical default rates."
+fig1 = go.Figure()
+colors = {"AAA": GREEN, "AA": TEAL, "A": GOLD, "BBB": RED}
+for rtg in ["AAA", "AA", "A", "BBB"]:
+    sub = csm.filter((pl.col("rating") == rtg) & (pl.col("tenor_y") >= 1.0)).sort("tenor_y")
+    fig1.add_trace(
+        go.Scatter(
+            x=sub["tenor_y"].to_list(),
+            y=sub["spread_bps"].to_list(),
+            name=f"{rtg} (5Y: +{csm5[rtg]['spread_bps']:.0f} bps)",
+            mode="lines+markers",
+            line=dict(color=colors[rtg], width=2.8),
+            marker=dict(size=6),
+            hovertemplate="%{x:.0f}Y " + rtg + ": +%{y:.1f} bps<extra></extra>",
+        )
+    )
+fig1.update_xaxes(title_text="Maturity tenor (years)", tickvals=[1, 2, 3, 4, 5, 6, 7, 8, 9, 10])
+fig1.update_yaxes(title_text="Spread over IGSYC (bps)", range=[0, 350])
+fig1.update_layout(height=420, margin=dict(l=60, r=25, t=65, b=90))
+apply_theme(
+    fig1,
+    title="IDR corporate credit spread term structure by rating (1Y–10Y)",
+    source=SRC_PHEI,
+    cutoff=CUTOFF,
+).show()
+```
+
+Look first at **PEFINDO's 2007–2025 Default Study** (published August 2026), which tracks every rated Indonesian corporate debt instrument over 19 years. Across `AAA`-rated instruments, the cumulative default rate from year 1 through year 18 was **`0.00%`**. Across `AA`-rated instruments, it stayed at **`0.00%`** through year 4 and ticked up to just **`0.20%`** from year 5 onward (a single shipping default back in 2012). Single-`A` instruments averaged **`0.31%`** in year 1 and **`5.49%`** by year 5.
+
+Then comes the cliff at `BBB`: **`5.67%`** of `BBB`-rated issuance defaulted in **year 1 alone**, climbing to **`17.34%`** by year 3, **`18.66%`** by year 5, and **`19.34%`** by year 6 — nearly one rupiah in five. In 2024–2025 alone, construction stress culminated in Rp `7.54 T` of defaults at PT Wijaya Karya (Persero) Tbk (`WIKA`), pushing non-financial instrument defaults to `3.75%` against `0.07%` in financial institutions.
+
+```{python}
+#| label: fig-story-2
+#| fig-cap: "At a 40% recovery assumption and 10% bond interest tax, BBB's +303 bps headline 5Y spread leaves only +29.5 bps of net excess compensation above historical expected credit loss — less than AAA, AA, or A."
+rtgs = ["AAA", "AA", "A", "BBB"]
+after_tax = [be5[r]["after_tax_pickup_bps"] for r in rtgs]
+emp_el = [be5[r]["empirical_el_bps"] for r in rtgs]
+net_ex = [be5[r]["net_spread_over_el_bps"] for r in rtgs]
+
+fig2 = go.Figure()
+fig2.add_trace(
+    go.Bar(
+        x=rtgs,
+        y=after_tax,
+        name="After-tax spread pickup (10% tax, bps)",
+        marker_color=TEAL,
+        hovertemplate="%{x}: +%{y:.1f} bps after-tax<extra></extra>",
+    )
+)
+fig2.add_trace(
+    go.Bar(
+        x=rtgs,
+        y=emp_el,
+        name="PEFINDO empirical expected loss (R=40%, bps/yr)",
+        marker_color=RED,
+        hovertemplate="%{x}: -%{y:.1f} bps/yr expected loss<extra></extra>",
+    )
+)
+fig2.add_trace(
+    go.Bar(
+        x=rtgs,
+        y=net_ex,
+        name="Net excess spread over EL (bps)",
+        marker_color=GOLD,
+        hovertemplate="%{x}: +%{y:.1f} bps net excess<extra></extra>",
+    )
+)
+fig2.update_xaxes(title_text="Credit rating tier")
+fig2.update_yaxes(title_text="Annualized basis points (bps)")
+fig2.update_layout(barmode="group", height=420, margin=dict(l=60, r=25, t=65, b=90))
+apply_theme(
+    fig2,
+    title="5-Year spread decomposition: After-tax pickup vs PEFINDO expected credit loss",
+    source=SRC_PEF,
+    cutoff=CUTOFF,
+).show()
+```
+
+Plug those numbers into simple credit arithmetic (`LGD = 60%` at `40%` recovery, plus Indonesia's `10%` final withholding tax on bond interest under `PP 91/2021`) and the illusion vanishes:
+
+- **`AAA` (`+59.3 bps`):** **`{python} f"+{be5['AAA']['after_tax_pickup_bps']:.1f}"` bps** after tax minus **`0.0 bps`** historical loss = **`{python} f"+{be5['AAA']['net_spread_over_el_bps']:.1f}"` bps** net excess.
+- **`AA` (`+80.4 bps`):** **`{python} f"+{be5['AA']['after_tax_pickup_bps']:.1f}"` bps** after tax minus **`{python} f"{be5['AA']['empirical_el_bps']:.1f}"` bps** loss = **`{python} f"+{be5['AA']['net_spread_over_el_bps']:.1f}"` bps** net excess.
+- **`A` (`+158.2 bps`):** **`{python} f"+{be5['A']['after_tax_pickup_bps']:.1f}"` bps** after tax minus **`{python} f"{be5['A']['empirical_el_bps']:.1f}"` bps** loss = **`{python} f"+{be5['A']['net_spread_over_el_bps']:.1f}"` bps** net excess.
+- **`BBB` (`+302.5 bps`):** **`{python} f"+{be5['BBB']['after_tax_pickup_bps']:.1f}"` bps** after tax minus **`{python} f"{be5['BBB']['empirical_el_bps']:.1f}"` bps** empirical expected loss = just **`{python} f"+{be5['BBB']['net_spread_over_el_bps']:.1f}"` bps** net excess — *before* subtracting illiquidity or downgrade risk.
+
+That arithmetic explains why Indonesia's institutional base refuses to chase `BBB`. According to KSEI custody records as of `2026-11-30`, domestic **mutual funds (`{python} f"{hb26['Mutual Funds (MF)']['share_pct']:.1f}%"`)**, **banks (`{python} f"{hb26['Banks (IB)']['share_pct']:.1f}%"`)**, **insurance companies (`{python} f"{hb26['Insurance (IS)']['share_pct']:.1f}%"`)**, and **pension funds (`{python} f"{hb26['Pension Funds (PF)']['share_pct']:.1f}%"`)** together hold **`{python} f"{inst_share:.1f}%"`** of Indonesia's **Rp `{python} f"{hb26['Banks (IB)']['total_rp_t']:.1f}"` T** corporate bond market, while foreign investors hold just **`{python} f"{hb26['Foreign (All)']['share_pct']:.2f}%"`**. Regulated balance sheets optimize capital charges and survival, squeezing `AAA–AA` spreads tight while starving `BBB` of a natural bid.
+
+## The turn
+
+Yet if `BBB` is a minefield, high-grade IDR corporate debt delivered a surprise during 2026's bond-market turbulence. While Indonesian government bonds (`INDOBeX Government TR`) suffered a **`{python} f"{min_govt['dd_govt_pct']:.2f}%"`** drawdown during June's rupiah and SRBI shock and ended the 12 months through `2026-12-01` down **`{python} f"{end_idx['cum_govt_pct']:.2f}%"`**, `INDOBeX Corporate TR` marched steadily higher to finish **`{python} f"+{end_idx['cum_corp_pct']:.2f}%"`** — outperforming government bonds by **`{python} f"+{end_idx['cum_excess_pct']:.2f}"` percentage points**.
+
+```{python}
+#| label: fig-story-3
+#| fig-cap: "Across 12 months ending 2026-12-01, INDOBeX Corporate returned +3.76% against -1.63% for INDOBeX Government (+5.39 percentage points outperformance), cushioned by shorter duration (2.67 vs 5.93 years) and higher coupon carry."
+fig3 = go.Figure()
+shade_period(fig3, "2026-05-01", "2026-07-15", label="May–Jul FX & SRBI shock")
+shade_period(fig3, "2026-10-15", "2026-11-25", label="Oct–Nov sell-off")
+fig3.add_hline(y=0, line=dict(color=GREY, width=1, dash="dot"))
+fig3.add_trace(
+    go.Scatter(
+        x=ind_d["date"].to_list(),
+        y=ind_d["cum_corp_pct"].to_list(),
+        name=f"INDOBeX Corporate TR ({end_idx['cum_corp_pct']:+.2f}%)",
+        line=dict(color=GOLD, width=2.8),
+        hovertemplate="%{x|%d %b %Y}: %{y:+.2f}%<extra></extra>",
+    )
+)
+fig3.add_trace(
+    go.Scatter(
+        x=ind_d["date"].to_list(),
+        y=ind_d["cum_govt_pct"].to_list(),
+        name=f"INDOBeX Government TR ({end_idx['cum_govt_pct']:+.2f}%)",
+        line=dict(color=TEAL, width=2.2),
+        hovertemplate="%{x|%d %b %Y}: %{y:+.2f}%<extra></extra>",
+    )
+)
+fig3.update_xaxes(title_text="Date")
+fig3.update_yaxes(title_text="Cumulative total return (%)")
+fig3.update_layout(height=410, margin=dict(l=60, r=25, t=65, b=90))
+apply_theme(
+    fig3,
+    title="INDOBeX Corporate vs Government cumulative total return (Dec 2025 – Dec 2026)",
+    source=SRC_IDX,
+    cutoff=CUTOFF,
+).show()
+```
+
+That `+5.39` percentage-point cushion had nothing to do with chasing `BBB` credit. It came from **duration math and coupon carry**: `INDOBeX Corporate` carries an average modified duration of just **`{python} f"{prof_h['Corporate']['avg_duration']:.2f}"` years** (and **`{python} f"{prof_h['Corporate']['avg_coupon_pct']:.2f}%"`** average coupon) compared with **`{python} f"{prof_h['Government']['avg_duration']:.2f}"` years** (`{python} f"{prof_h['Government']['avg_coupon_pct']:.2f}%"` coupon) on `INDOBeX Government`. When 10-year SBN yields jumped over `160 bps` in 2026, short-dated `AAA–A` corporates took less than half the mark-to-market duration hit while compounding nearly `8%` coupon carry every day.
+
+## Why it matters
+
+In Indonesian fixed income, the headline spread over SBN mixes two very different trades. At `AAA`, `AA`, and `A`, corporate bonds behave primarily as a **short-duration, domestic-institution carry vehicle** whose `+59` to `+158 bps` spread comfortably outpaces historical losses. At `BBB`, that `+303 bps` headline spread is mostly **an advance down payment against real default risk** — and one that quickly shrinks once taxes, recovery uncertainty, and thin secondary liquidity enter the ledger.
+
+::: {.study-links}
+[**▶ Try the simulator**Adjust rating, tenor, recovery, tax, and liquidity haircut yourself.](simulator.qmd)
+[**Read the case study**Full transition matrices, 2026 stress betas, and 1,269 KSEI primary spreads.](case-study.qmd)
+:::
+
+{{< include /_partials/disclaimer.md >}}

@@ -1,0 +1,247 @@
+---
+title: "Following the Foreign Money Out of Jakarta, and Back"
+subtitle: "Foreign capital does not trickle into Indonesian equities one stock at a time—it arrives in multi-quarter waves concentrated in a dozen blue chips, and exits the same way."
+date: 2027-01-08
+categories: [stocks, story]
+description: "71 months of split-adjusted KSEI ownership data (2021–Nov 2026) reveal how IDX foreign equity flows form persistent regimes, concentrate in 10 stocks, and lean against the rupiah."
+image: figures/hero.png
+params:
+  cutoff: "2026-11-30"
+---
+
+<span class="piece-tag">Story</span><span class="cutoff-badge">Data as of {{< meta params.cutoff >}}</span>
+
+```{python}
+#| include: false
+import numpy as np
+import polars as pl
+import plotly.graph_objects as go
+from plotly.subplots import make_subplots
+from scipy import stats as sp_stats
+from qlib.charts import apply_theme, annotate_event, GOLD, TEAL, GREEN, GREY, GREY_DARK, RED, TEXT
+
+CUTOFF = "2026-11-30"
+SRC_KSEI = "PT KSEI (BalanceposEfek, 72 monthly archives 2020-12 → 2026-11)"
+SRC_CROSS = "PT KSEI, DJPPR SBN Ownership & ECB USD/IDR via Frankfurter API"
+
+mf = pl.read_parquet("data/frozen/monthly_flows.parquet")
+rt = pl.read_parquet("data/frozen/regime_transitions.parquet")
+cm = pl.read_parquet("data/frozen/concentration_monthly.parquet")
+tm = pl.read_parquet("data/frozen/top_movers_stocks.parquet")
+
+first = mf.head(1).row(0, named=True)
+last = mf.tail(1).row(0, named=True)
+
+all_sum = float(mf["eq_flow_idr_t"].sum())
+core_sum = float(mf["eq_core_flow_idr_t"].sum())
+sbn_sum = float(mf["sbn_flow_idr_t"].sum())
+peak_core = mf.sort("eq_core_cum_flow_idr_t", descending=True).head(1).row(0, named=True)
+
+med_top10 = float(cm["top10_abs_share_pct"].median())
+med_eff_n = float(cm["effective_n_stocks"].median())
+med_banks = float(cm["banks_abs_share_pct"].median())
+
+big3 = tm.filter(pl.col("code").is_in(["BBCA", "BBRI", "BMRI"]))
+big3_net = float(big3["cum_core_flow_idr_t"].sum())
+big3_abs = float(big3["cum_abs_flow_idr_t"].sum())
+
+r_fx_all, _ = sp_stats.pearsonr(mf["eq_flow_idr_t"].to_numpy(), mf["usdidr_ret_1m_pct"].to_numpy())
+r_fx_3m, _ = sp_stats.pearsonr(mf["eq_flow_3m_t"].to_numpy(), mf["usdidr_ret_3m_pct"].to_numpy())
+
+hmm2_rows = rt.filter(pl.col("model") == "HMM 2-State (Core 3M)")
+hmm_in_dur = float(hmm2_rows.filter(pl.col("from_regime") == "Inflow (HMM)")["hmm_expected_duration_m"][0])
+hmm_out_dur = float(hmm2_rows.filter(pl.col("from_regime") == "Outflow (HMM)")["hmm_expected_duration_m"][0])
+hmm_in_fx = float(hmm2_rows.filter(pl.col("from_regime") == "Inflow (HMM)")["mean_usdidr_1m_pct"][0])
+hmm_out_fx = float(hmm2_rows.filter(pl.col("from_regime") == "Outflow (HMM)")["mean_usdidr_1m_pct"][0])
+
+q2_2026 = mf.filter((pl.col("year") == 2026) & (pl.col("date").dt.month().is_in([4, 5, 6])))
+q2_26_eq = float(q2_2026["eq_core_flow_idr_t"].sum())
+q2_26_sbn = float(q2_2026["sbn_flow_idr_t"].sum())
+oct26 = mf.filter(pl.col("year_month") == "2026-10").row(0, named=True)
+```
+
+## Opening
+
+Every trading desk in Jakarta watches the daily foreign-net-buy ticker like a weather vane. When offshore funds buy Rp 1 trillion of Indonesian equities in a session, sentiment lifts; when they sell for three days straight, dealers immediately check the rupiah.
+
+Yet staring at day-to-day flow ticks misses the larger physics of how foreign capital actually moves in and out of the Indonesia Stock Exchange (IDX). Across **71 months** from January 2021 through November 2026—measured directly from PT KSEI's official month-end equity custody records covering every listed stock (**`{python} f"{first['n_idx_stocks']:,}"`** to **`{python} f"{last['n_idx_stocks']:,}"`** issuers)—foreign money does not behave like random daily noise. It travels in slow, persistent waves that last half a year to more than a year at a time, concentrates overwhelmingly in a tiny handful of blue-chip stocks, and leaves clear footprints on the rupiah—even when headline bond flows tell a different story.
+
+## What everyone misses in headline flows
+
+Before you can read foreign flow waves, you have to strip out the optical illusions baked into custody data.
+
+Between January 2021 and November 2026, headline split-adjusted KSEI foreign equity ownership implies cumulative net inflows of **`{python} f"Rp {all_sum:,.1f} T"`**. Take that number at face value and you would conclude foreign funds steadily poured money into Jakarta for six years. Look inside the individual stock records, however, and **`{python} f"Rp {all_sum - core_sum:,.1f} T"`** of that total comes from just **23 stock-month events**—giant off-market block crossings, strategic stakes, and post-IPO lock-up dematerializations (such as GoTo's December 2022 lock-up conversion and Bayan Resources' August 2024 founder transfer).
+
+Strip out those 23 mega-crossings and lock-up conversions, and the **core secondary-market flow** tells a sharper story. Foreign investors accumulated **`{python} f"+Rp {peak_core['eq_core_cum_flow_idr_t']:.1f} T"`** net between January 2021 and **`{python} f"{peak_core['year_month']}"`**, before rotating into a sustained two-year unwind that pulled cumulative core inflows back down to **`{python} f"+Rp {core_sum:.1f} T"`** by 30 November 2026.
+
+```{python}
+#| label: fig-story-1
+#| fig-cap: "Core secondary-market foreign equity flows rose steadily through September 2024 (+Rp 234.8 T) before entering recurring outflow regimes across 2025–2026; shading shows the 2-state Markov-switching Outflow regime."
+dates = mf["date"].to_list()
+regs = mf["hmm2_core_regime"].to_list()
+
+fig = go.Figure()
+
+# Shade contiguous Outflow (HMM) spans
+in_span = False
+span_start = None
+for i, (d, r_lbl) in enumerate(zip(dates, regs)):
+    if "Outflow" in r_lbl and not in_span:
+        in_span = True
+        span_start = d
+    elif "Outflow" not in r_lbl and in_span:
+        fig.add_vrect(x0=span_start, x1=dates[i - 1], fillcolor=RED, opacity=0.14, line_width=0)
+        in_span = False
+if in_span:
+    fig.add_vrect(x0=span_start, x1=dates[-1], fillcolor=RED, opacity=0.14, line_width=0)
+
+fig.add_trace(
+    go.Scatter(
+        x=dates,
+        y=mf["eq_cum_flow_idr_t"].to_list(),
+        name="All IDX equities (incl. crossings)",
+        line=dict(color=TEAL, width=1.8, dash="dot"),
+        hovertemplate="%{x|%b %Y}: Rp %{y:+,.1f} T<extra></extra>",
+    )
+)
+fig.add_trace(
+    go.Scatter(
+        x=dates,
+        y=mf["eq_core_cum_flow_idr_t"].to_list(),
+        name="Core IDX equities (ex-crossings)",
+        line=dict(color=GOLD, width=2.8),
+        hovertemplate="%{x|%b %Y}: Rp %{y:+,.1f} T<extra></extra>",
+    )
+)
+annotate_event(fig, "2024-09-30", "Core peak (+235T)", color=GOLD)
+annotate_event(fig, "2026-06-30", "2026 sell-off", color=RED)
+fig.update_layout(
+    height=420,
+    yaxis_title="Cumulative net foreign equity flow (Rp T)",
+    margin=dict(l=60, r=20, t=65, b=85),
+)
+apply_theme(
+    fig,
+    title="Cumulative foreign equity flows on the IDX: Core vs All-Equity (2021–Nov 2026)",
+    source=SRC_KSEI,
+    cutoff=CUTOFF,
+).show()
+```
+
+## Regimes, not coin flips
+
+Because core secondary-market flows are positively autocorrelated on a three-month rolling basis (`AR(1) = +0.74`), they naturally cluster into regimes rather than flipping randomly each month. Fitting a two-state Markov-switching model to rolling three-month core flows isolates two distinct climates:
+
+- **Inflow regime:** averages **`+Rp 18.6 T`** per three-month window and has an expected duration of **`{python} f"{hmm_in_dur:.1f} months"`**, staying in the same state **`93.9%`** of the time from one month to the next.
+- **Outflow regime:** averages **`-Rp 22.3 T`** per three-month window and persists for an expected **`{python} f"{hmm_out_dur:.1f} months"`** (`90.5%` empirical stay probability).
+
+That persistence explains why foreign selling feels relentless once it begins. When Jakarta slipped into a core outflow regime in mid-2024, late-2024/early-2025, and again across February–November 2026, outflows did not clear in a single bad week—they ground on for two to three quarters.
+
+## Twelve stocks carry the market
+
+Just as striking as the persistence in time is the concentration across names. Across roughly **717 to 962** listed equities each month, the **top 10 stocks alone account for a median `{python} f"{med_top10:.1f}%"`** of total monthly absolute foreign equity flow (`60.0%` on average even after stripping out mega-crossings). Expressed as a Herfindahl concentration index, foreign flow activity behaves as if the entire IDX consisted of just **`{python} f"{med_eff_n:.1f}"` active stocks**.
+
+And at the center of that funnel sit Indonesia's largest commercial banks. Banking stocks alone carried a median **`{python} f"{med_banks:.1f}%"`** of monthly gross foreign flows—and **`BBCA`**, **`BBRI`**, and **`BMRI`** together accounted for **`{python} f"Rp {big3_abs:,.1f} T"`** of cumulative monthly turnover and **`{python} f"Rp {big3_net:+,.1f} T"`** of cumulative net foreign selling over the six-year window. When global emerging-market funds cut Indonesia weightings, they do not sell 500 mid-caps; they hit the bid on the big three banks.
+
+```{python}
+#| label: fig-story-2
+#| fig-cap: "Three banks (BBCA, BBRI, BMRI) absorbed Rp 104.0 T of cumulative net foreign selling between Jan 2021 and Nov 2026, while top net inflows clustered in TPIA, IMPC, TLKM, and MAPI."
+top_core = (
+    tm.with_columns(pl.col("cum_core_flow_idr_t").abs().alias("_abs_c"))
+    .sort("_abs_c", descending=True)
+    .head(14)
+    .sort("cum_core_flow_idr_t")
+)
+colors_bar = [RED if v < 0 else GREEN for v in top_core["cum_core_flow_idr_t"].to_list()]
+
+fig = go.Figure(
+    go.Bar(
+        y=top_core["code"].to_list(),
+        x=top_core["cum_core_flow_idr_t"].to_list(),
+        orientation="h",
+        marker_color=colors_bar,
+        text=[f"{v:+.1f} T" for v in top_core["cum_core_flow_idr_t"].to_list()],
+        textposition="outside",
+        hovertemplate="%{y}: Rp %{x:+.1f} T<extra></extra>",
+    )
+)
+fig.add_vline(x=0, line=dict(color=GREY_DARK, width=1.2))
+fig.update_layout(
+    height=440,
+    xaxis=dict(title="Cumulative core net foreign flow 2021–Nov 2026 (Rp T)", range=[-62, 34]),
+    margin=dict(l=65, r=30, t=65, b=80),
+)
+apply_theme(
+    fig,
+    title="Biggest cumulative foreign equity buyers & sellers (ex-crossings, 2021–Nov 2026)",
+    source=SRC_KSEI,
+    cutoff=CUTOFF,
+).show()
+```
+
+## The cross-asset twist: equities, bonds, and the rupiah
+
+Does foreign equity selling automatically mean foreign investors are pulling out of *all* Indonesian assets? Here the cross-asset record delivers a sharp surprise.
+
+On the **FX side**, the link is tight and reliable: equity outflows coincide directly with rupiah depreciation (`{python} f"r = {r_fx_all:.2f}"` monthly, tightening to `{python} f"r = {r_fx_3m:.2f}"` over three-month windows). During 2-state HMM Outflow months, USD/IDR weakened at an average pace of **`{python} f"{hmm_out_fx:+.2f}%"` per month**, more than double the **`{python} f"{hmm_in_fx:+.2f}%"` per month** drift during Inflow months.
+
+Between **equities and sovereign bonds**, however, foreign capital often rotated *across* asset classes rather than fleeing in lockstep. Over three-month rolling windows, core equity flows and DJPPR foreign SBN flows were actually **negatively correlated** (`r = -0.30`). In Q2 2026—right in the middle of Jakarta's equity sell-off—foreign investors pulled **`{python} f"Rp {abs(q2_26_eq):.1f} T"`** in core equity flows while simultaneously adding **`{python} f"+Rp {q2_26_sbn:.1f} T"`** of government bonds and **`+$8.5 billion`** of central bank securities (SRBI) as carry yields widened. Only when global dollar stress hit both markets together did the rupiah take the full brunt—as in October 2026, when core equity selling (`{python} f"Rp {oct26['eq_core_flow_idr_t']:+.1f} T"`) and a **`{python} f"{oct26['ihsg_ret_1m_pct']:+.1f}%"`** IHSG drop pushed USD/IDR **`{python} f"{oct26['usdidr_ret_1m_pct']:+.1f}%"`** weaker in a single month.
+
+```{python}
+#| label: fig-story-3
+#| fig-cap: "Foreign equity and SBN flows frequently rotated in opposite directions (r = -0.30 on 3M core flows), while prolonged equity outflows coincided with rupiah weakness toward Rp 16,900."
+fig = make_subplots(specs=[[{"secondary_y": True}]])
+fig.add_trace(
+    go.Scatter(
+        x=dates,
+        y=mf["eq_core_cum_flow_idr_t"].to_list(),
+        name="Core Equity Flow (cum. Rp T)",
+        line=dict(color=GOLD, width=2.5),
+        hovertemplate="%{x|%b %Y}: Rp %{y:+,.1f} T<extra></extra>",
+    ),
+    secondary_y=False,
+)
+fig.add_trace(
+    go.Scatter(
+        x=dates,
+        y=mf["sbn_cum_flow_idr_t"].to_list(),
+        name="Foreign SBN Flow (cum. Rp T)",
+        line=dict(color=TEAL, width=2.2),
+        hovertemplate="%{x|%b %Y}: Rp %{y:+,.1f} T<extra></extra>",
+    ),
+    secondary_y=False,
+)
+fig.add_trace(
+    go.Scatter(
+        x=dates,
+        y=mf["usdidr"].to_list(),
+        name="USD/IDR (rhs)",
+        line=dict(color=GREY, width=1.6, dash="dash"),
+        hovertemplate="%{x|%b %Y}: Rp %{y:,.0f}<extra></extra>",
+    ),
+    secondary_y=True,
+)
+fig.add_hline(y=0, line=dict(color=GREY_DARK, width=1), secondary_y=False)
+fig.update_yaxes(title_text="Cumulative foreign flow (Rp T)", secondary_y=False)
+fig.update_yaxes(title_text="USD/IDR spot", secondary_y=True)
+fig.update_layout(height=420, margin=dict(l=60, r=60, t=65, b=85))
+apply_theme(
+    fig,
+    title="Cumulative foreign Equity vs SBN flows and USD/IDR (2021–Nov 2026)",
+    source=SRC_CROSS,
+    cutoff=CUTOFF,
+).show()
+```
+
+## Why it matters
+
+For an equity investor, the most counterintuitive lesson in the data is what happens *next*: chasing three-month foreign inflow surges does not produce outsized forward IHSG gains. In fact, extreme outflow spells have often marked washed-out entry points with wide confidence bands, while crossing-driven inflow spikes have preceded negative three-month index returns.
+
+For treasury desks, FX risk managers, and exchange operators, however, the regime structure is immediately practical. Foreign equity flows in Jakarta are concentrated in a dozen liquid bellwethers, persist in multi-quarter waves, and transmit reliably into the rupiah—making flow regimes a crisp **contemporaneous liquidity and FX stress input** even when they are a poor timing signal.
+
+::: {.study-links}
+[**▶ Try the simulator**Adjust the rolling window (1M/3M/6M) and threshold (±Rp T) to inspect live regime transitions and FX/return stats.](simulator.qmd)
+[**Read the case study**Full Markov-switching vs threshold diagnostics, concentration HHI, BOP cross-checks, Newey-West forward return tests, and limitations.](case-study.qmd)
+:::
+
+{{< include /_partials/disclaimer.md >}}
