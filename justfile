@@ -53,6 +53,12 @@ publish slug:
     git tag study/{{slug}}/v1
     git push origin study/{{slug}}/v1
 
+# render + deploy static site to Cloudflare Workers (research.delomite.com)
+deploy-cf:
+    rm -rf _site
+    just render
+    NODE_OPTIONS=--dns-result-order=ipv4first npx wrangler deploy
+
 # orderbook collector for the listing readiness study
 collect *symbols:
     uv run python tools/orderbook_collector.py --symbols {{symbols}} --venues bybit binance --interval 300
